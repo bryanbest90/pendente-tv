@@ -627,6 +627,29 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   percebeu foi o Bryan pela barra de tarefas, não o log. Número antes:
   164 etapas em 5 minutos. Era só olhar.
 
+- **Umas 6% das fotos levam 20 segundos, e isso é para esperar.**
+  Medido na VPS em 29/11/2026, em 454 fotos: 26 delas (5,7%) levaram
+  entre 20,1 e 20,3 segundos — nunca 15, nunca 25 — e o tamanho não
+  importava, 12 KB demorou o mesmo que 159 KB. São fotos que a Sabesp
+  demora a achar; o atraso é de lá e não se conserta daqui. O limite
+  do `BAIXAR` fica em **30s, duas tentativas**: folgado para a foto
+  chegar, mas existindo, para conexão pendurada de verdade não
+  prender a rodada.
+
+  **Cortar em 4s custou foto, e é o pior preço deste robô.** Eu li o
+  tempo constante como "relógio estourando, não trabalho" e pus o
+  limite em 4s. No teste, a foto de 20s se perdeu nas três
+  tentativas: a etapa subiu 1 de 2 fotos e o pedido saiu
+  `PRONTO: 4 de 4 OS`. **A regra do relógio vale para quem estoura
+  SEM ENTREGAR** — essas entregavam, e dava para ver no próprio log,
+  que a linha de 20,1s não tinha `✗` depois. Aqui a troca é sempre
+  ruim: 16 segundos de espera valem menos que uma foto, porque quem
+  julga a reposição não vê a foto e nem fica sabendo que havia uma.
+
+  Por isso **foto que o GEOCALL tinha e não baixou agora é número na
+  tela**, não só um `✗` no log — ninguém lê o log antes de julgar.
+  *(29/11/2026)*
+
 - **As bolinhas do "Status de Validação" dizem se pode haver foto.**
   Azul (`rgb(33,150,243)`) é baixa pelo PDA, no campo; verde
   (`rgb(139,195,74)`) é baixa interna, feita no sistema — e baixa
