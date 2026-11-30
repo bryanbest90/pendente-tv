@@ -6512,6 +6512,22 @@ async function fetchPedidos(tok){
   return res.json();
 }
 
+/* Quanto de cada pedido já foi julgado — uma linha por pedido, da
+   `v_analise_andamento` (sql/analise_andamento.sql). A conta é no
+   banco porque fazê-la aqui exigiria baixar fotos e vereditos de
+   TODOS os pedidos da lista só para desenhar uma caixinha, e a lista
+   recarrega de 20 em 20 segundos enquanto há coleta andando.
+
+   View que ainda não existe devolve `null`, e quem chama avisa na
+   tela — plano B calado já escondeu defeito por quatro dias aqui. */
+async function fetchAndamento(tok){
+  const res=await fetch(SUPABASE_URL+
+    "/rest/v1/v_analise_andamento?select=pedido_id,fotos,julgadas,ultimo_julgado_em&order=pedido_id.asc&limit=500",
+    {headers:authHeaders(tok)});
+  if(!res.ok) return null;
+  const m={};for(const r of await res.json())m[r.pedido_id]=r;return m;
+}
+
 async function criarPedido(tok,dia,equipes,uid,nome){
   /* O nome vai junto, no momento do pedido. Buscar depois pelo uuid
      daria o nome de hoje; o que interessa é quem pediu naquele dia. */
@@ -6636,6 +6652,8 @@ function AnaliseView({sess}){
   const [busca,setBusca]=useState("");
   const [sel,setSel]=useState(new Set());
   const [pedidos,setPedidos]=useState([]);
+  const [andamento,setAndamento]=useState({});  // pedido_id -> {fotos,julgadas}
+  const [semAndamento,setSemAndamento]=useState(false);
   const [aberto,setAberto]=useState(null);      // pedido sendo julgado
   const [fotos,setFotos]=useState([]);
   const [urls,setUrls]=useState({});
@@ -6665,7 +6683,13 @@ function AnaliseView({sess}){
   // ---------- pedidos já feitos ----------
   const recarregarPedidos=useCallback(()=>{
     if(!tok)return;
-    nova().then(t=>fetchPedidos(t)).then(setPedidos).catch(e=>setErro(e.message));
+    /* Os dois juntos, no mesmo token: a lista e o quanto já foi
+       julgado de cada um. Buscar em momentos diferentes faria o
+       cartão piscar de "julgado" para "julgar" entre uma resposta e
+       outra. */
+    nova().then(t=>Promise.all([fetchPedidos(t),fetchAndamento(t)]))
+      .then(([ps,and])=>{setPedidos(ps);setSemAndamento(and===null);setAndamento(and||{});})
+      .catch(e=>setErro(e.message));
   },[tok,nova]);
   useEffect(()=>{recarregarPedidos();},[recarregarPedidos]);
 
@@ -6823,7 +6847,10 @@ function AnaliseView({sess}){
       <div ref={barraRef} style={{display:"flex",alignItems:"center",gap:12,marginBottom:16,flexWrap:"wrap",
         position:"sticky",top:0,zIndex:20,padding:"10px 12px",marginLeft:-12,marginRight:-12,
         background:C.bg,borderBottom:`1px solid ${C.border}`}}>
-        <button onClick={()=>{setAberto(null);setFotos([]);setUrls({});}}
+        {/* Recarrega ao voltar, senão o cartão que acabou de ser
+            terminado continua dizendo "julgar": a releitura de 20s só
+            roda enquanto há coleta andando. (30/11/2026) */}
+        <button onClick={()=>{setAberto(null);setFotos([]);setUrls({});recarregarPedidos();}}
           style={{padding:"8px 16px",borderRadius:8,border:`1px solid ${C.border}`,background:"transparent",
             color:C.textMuted,cursor:"pointer",fontSize:13}}>← voltar</button>
         {/* AS EQUIPES DO PEDIDO SAÍRAM DAQUI. Elas ficavam grudadas no
@@ -6963,6 +6990,109 @@ function AnaliseView({sess}){
     </div>;
   }
 
+  /* UM CARTÃO SÓ, usado nas duas listas. A lista de finalizados
+     nasceu de uma reclamação do Bryan — pedido inteiro julgado
+     ficava igualzinho a um intocado, e confundia —, mas desenhar
+     dois cartões parecidos seria a mesma regra escrita duas vezes,
+     e regra copiada é regra que diverge. O que muda é a moldura, o
+     selo e o verbo do botão. (30/11/2026) */
+  const cartaoPedido=(p)=>{
+    const and=andamento[p.id];
+    const feito=p.estado==="pronto"&&and&&and.fotos>0&&and.julgadas>=and.fotos;
+    const cor=feito?C.green:({pronto:C.green,coletando:C.accent,na_fila:C.textDim,falhou:C.red}[p.estado]||C.textDim);
+    /* Enquanto coleta, mostra em que OS está. Sem isso um pedido de
+       200 OS fica meia hora dizendo só "buscando as fotos", e não há
+       como saber se anda ou travou. O robô grava o andamento a cada
+       OS, justamente para isto. */
+    const andamentoTxt=p.estado==="coletando"&&p.os_previstas
+      ? `buscando as fotos… ${p.os_coletadas||0} de ${p.os_previstas} OS`
+      : null;
+    const texto=feito?"julgado":(andamentoTxt||{pronto:"pronto",coletando:"buscando as fotos…",
+      na_fila:"na fila — o robô pega em até 1 min",falhou:"falhou"}[p.estado]||p.estado);
+    return <div key={p.id} style={{display:"flex",alignItems:"center",gap:12,flexWrap:"wrap",
+      padding:"12px 16px",borderRadius:11,marginBottom:8,
+      border:`1px solid ${feito?"rgba(34,197,94,0.35)":C.border}`,
+      background:feito?"rgba(34,197,94,0.06)":C.card}}>
+      <div style={{minWidth:0,flex:1}}>
+        <div style={{fontSize:14,fontWeight:600}}>
+          {feito&&<span style={{color:C.green,marginRight:7}}>✓</span>}
+          {fmtDiaFull(p.dia)}
+        </div>
+        <div style={{fontSize:12,color:C.textDim,overflow:"hidden",textOverflow:"ellipsis"}}>{p.equipes.join(", ")}</div>
+        {/* Quem pediu só aparece para quem administra. Vale dizer
+            que isto é a TELA escondendo: o nome está numa coluna
+            comum e quem consultar a tabela lê. Virar segredo de
+            verdade pede uma view separada. */}
+        {admin&&p.pedido_por_nome&&
+          <div style={{fontSize:11,color:C.textDim,marginTop:2}}>pedido por {p.pedido_por_nome}</div>}
+        {/* QUANTO FALTA JULGAR, no pedido pronto. É o que separa "não
+            comecei" de "parei no meio" — sem isso, voltar no dia
+            seguinte é abrir e procurar onde se estava. */}
+        {p.estado==="pronto"&&and&&and.fotos>0&&
+          <div style={{fontSize:12,marginTop:3,color:feito?C.green:C.textDim}}>
+            {feito?`${and.fotos} fotos julgadas`
+                  :`${and.julgadas} de ${and.fotos} fotos julgadas`}
+          </div>}
+        {/* A ressalva vale em qualquer estado, não só no falhou. Um
+            pedido pronto onde 5 de 28 OS não abriram precisa dizer
+            isso aqui, senão quem julga acha que viu o dia inteiro. */}
+        {p.erro&&<div style={{fontSize:12,marginTop:3,
+          color:p.estado==="falhou"?C.red:C.amber}}>{p.erro}</div>}
+        {/* A BARRA. Um número que muda de 3 em 3 minutos não dá para
+            distinguir de uma tela travada; a barra anda e se vê. Ela
+            só aparece quando há o que medir — sem os_previstas não
+            existe fração, e barra chutada é pior que número nenhum. */}
+        {p.estado==="coletando"&&p.os_previstas>0&&
+          <div style={{height:5,borderRadius:3,marginTop:7,background:C.border,overflow:"hidden"}}>
+            <div style={{height:"100%",borderRadius:3,background:C.accent,
+              width:`${Math.min(100,Math.round(100*(p.os_coletadas||0)/p.os_previstas))}%`,
+              transition:"width .6s ease"}}/>
+          </div>}
+        {/* Na fila ainda não há fração nenhuma: uma barra que anda
+            sozinha diz "estou vivo" sem fingir que sabe o quanto falta. */}
+        {p.estado==="na_fila"&&
+          <div style={{height:5,borderRadius:3,marginTop:7,background:C.border,overflow:"hidden"}}>
+            <div style={{height:"100%",width:"30%",borderRadius:3,background:C.textDim,
+              animation:"analiseFila 1.6s ease-in-out infinite"}}/>
+          </div>}
+      </div>
+      <span style={{fontSize:12,color:cor,fontWeight:feito?700:400}}>{texto}</span>
+      {admin&&<button
+        onClick={async()=>{
+          /* Duas etapas de propósito: o primeiro clique pergunta, o
+             segundo faz. Não tem volta — leva as fotos do bucket e
+             os vereditos junto. */
+          if(apagando!==p.id){ setApagando(p.id); setTimeout(()=>setApagando(a=>a===p.id?null:a),5000); return; }
+          setApagando("indo");
+          try{ await apagarPedido(await nova(),p.id); recarregarPedidos(); }
+          catch(e){ setErro(e.message); }
+          setApagando(null);
+        }}
+        title="apaga o pedido, as fotos e os vereditos"
+        style={{padding:"6px 11px",borderRadius:8,fontSize:12,cursor:"pointer",
+          border:`1px solid ${apagando===p.id?C.redBorder:C.border}`,
+          background:apagando===p.id?C.redBg:"transparent",
+          color:apagando===p.id?C.red:C.textDim}}>
+        {apagando===p.id?"apagar mesmo?":"apagar"}
+      </button>}
+      {p.estado==="pronto"&&<>
+        <span style={{fontSize:12,color:C.textDim,fontFamily:FONTE_NUM}}>{p.fotos??"?"} fotos</span>
+        <button onClick={()=>abrir(p)} disabled={carregando}
+          style={{padding:"7px 16px",borderRadius:8,fontSize:13,fontWeight:700,cursor:"pointer",
+            border:`1px solid ${feito?"rgba(34,197,94,0.45)":"rgba(59,130,246,0.45)"}`,
+            background:feito?"rgba(34,197,94,0.12)":C.accentBg,
+            color:feito?C.green:C.accent}}>
+          {carregando?"abrindo…":(feito?"rever":"julgar")}
+        </button>
+      </>}
+    </div>;
+  };
+
+  const terminado=(p)=>{const a=andamento[p.id];
+    return p.estado==="pronto"&&a&&a.fotos>0&&a.julgadas>=a.fotos;};
+  const pedidosAbertos=pedidos.filter(p=>!terminado(p));
+  const pedidosFeitos=pedidos.filter(terminado);
+
   // ====================== TELA DE PEDIR ======================
   return <div>
     {erro&&<div style={{padding:"10px 14px",borderRadius:10,marginBottom:16,fontSize:13,
@@ -7074,80 +7204,26 @@ function AnaliseView({sess}){
 
     <div style={{fontSize:13,fontWeight:700,color:C.textMuted,marginBottom:10}}>Pedidos</div>
     {pedidos.length===0&&<div style={{fontSize:13,color:C.textDim}}>Nenhum pedido ainda.</div>}
-    {pedidos.map(p=>{
-      const cor={pronto:C.green,coletando:C.accent,na_fila:C.textDim,falhou:C.red}[p.estado]||C.textDim;
-      /* Enquanto coleta, mostra em que OS está. Sem isso um pedido de
-         200 OS fica meia hora dizendo só "buscando as fotos", e não há
-         como saber se anda ou travou. O robô grava o andamento a cada
-         OS, justamente para isto. */
-      const andamento=p.estado==="coletando"&&p.os_previstas
-        ? `buscando as fotos… ${p.os_coletadas||0} de ${p.os_previstas} OS`
-        : null;
-      const texto=andamento||{pronto:"pronto",coletando:"buscando as fotos…",
-        na_fila:"na fila — o robô pega em até 1 min",falhou:"falhou"}[p.estado]||p.estado;
-      return <div key={p.id} style={{display:"flex",alignItems:"center",gap:12,flexWrap:"wrap",
-        padding:"12px 16px",borderRadius:11,marginBottom:8,border:`1px solid ${C.border}`,background:C.card}}>
-        <div style={{minWidth:0,flex:1}}>
-          <div style={{fontSize:14,fontWeight:600}}>{fmtDiaFull(p.dia)}</div>
-          <div style={{fontSize:12,color:C.textDim,overflow:"hidden",textOverflow:"ellipsis"}}>{p.equipes.join(", ")}</div>
-          {/* Quem pediu só aparece para quem administra. Vale dizer
-              que isto é a TELA escondendo: o nome está numa coluna
-              comum e quem consultar a tabela lê. Virar segredo de
-              verdade pede uma view separada. */}
-          {admin&&p.pedido_por_nome&&
-            <div style={{fontSize:11,color:C.textDim,marginTop:2}}>pedido por {p.pedido_por_nome}</div>}
-          {/* A ressalva vale em qualquer estado, não só no falhou. Um
-              pedido pronto onde 5 de 28 OS não abriram precisa dizer
-              isso aqui, senão quem julga acha que viu o dia inteiro. */}
-          {p.erro&&<div style={{fontSize:12,marginTop:3,
-            color:p.estado==="falhou"?C.red:C.amber}}>{p.erro}</div>}
-          {/* A BARRA. Um número que muda de 3 em 3 minutos não dá para
-              distinguir de uma tela travada; a barra anda e se vê. Ela
-              só aparece quando há o que medir — sem os_previstas não
-              existe fração, e barra chutada é pior que número nenhum. */}
-          {p.estado==="coletando"&&p.os_previstas>0&&
-            <div style={{height:5,borderRadius:3,marginTop:7,background:C.border,overflow:"hidden"}}>
-              <div style={{height:"100%",borderRadius:3,background:C.accent,
-                width:`${Math.min(100,Math.round(100*(p.os_coletadas||0)/p.os_previstas))}%`,
-                transition:"width .6s ease"}}/>
-            </div>}
-          {/* Na fila ainda não há fração nenhuma: uma barra que anda
-              sozinha diz "estou vivo" sem fingir que sabe o quanto falta. */}
-          {p.estado==="na_fila"&&
-            <div style={{height:5,borderRadius:3,marginTop:7,background:C.border,overflow:"hidden"}}>
-              <div style={{height:"100%",width:"30%",borderRadius:3,background:C.textDim,
-                animation:"analiseFila 1.6s ease-in-out infinite"}}/>
-            </div>}
-        </div>
-        <span style={{fontSize:12,color:cor}}>{texto}</span>
-        {admin&&<button
-          onClick={async()=>{
-            /* Duas etapas de propósito: o primeiro clique pergunta, o
-               segundo faz. Não tem volta — leva as fotos do bucket e
-               os vereditos junto. */
-            if(apagando!==p.id){ setApagando(p.id); setTimeout(()=>setApagando(a=>a===p.id?null:a),5000); return; }
-            setApagando("indo");
-            try{ await apagarPedido(await nova(),p.id); recarregarPedidos(); }
-            catch(e){ setErro(e.message); }
-            setApagando(null);
-          }}
-          title="apaga o pedido, as fotos e os vereditos"
-          style={{padding:"6px 11px",borderRadius:8,fontSize:12,cursor:"pointer",
-            border:`1px solid ${apagando===p.id?C.redBorder:C.border}`,
-            background:apagando===p.id?C.redBg:"transparent",
-            color:apagando===p.id?C.red:C.textDim}}>
-          {apagando===p.id?"apagar mesmo?":"apagar"}
-        </button>}
-        {p.estado==="pronto"&&<>
-          <span style={{fontSize:12,color:C.textDim,fontFamily:FONTE_NUM}}>{p.fotos??"?"} fotos</span>
-          <button onClick={()=>abrir(p)} disabled={carregando}
-            style={{padding:"7px 16px",borderRadius:8,fontSize:13,fontWeight:700,cursor:"pointer",
-              border:"1px solid rgba(59,130,246,0.45)",background:C.accentBg,color:C.accent}}>
-            {carregando?"abrindo…":"julgar"}
-          </button>
-        </>}
-      </div>;
-    })}
+    {pedidosAbertos.map(cartaoPedido)}
+
+    {/* OS FINALIZADOS EM OUTRO CANTO. Pedido inteiro julgado no meio
+        dos outros, com o mesmo botao "julgar", faz quem volta no dia
+        seguinte reabrir o que ja acabou. (Bryan, 30/11/2026) */}
+    {pedidosFeitos.length>0&&<>
+      <div style={{fontSize:13,fontWeight:700,color:C.green,margin:"18px 0 10px"}}>
+        Finalizados <span style={{fontWeight:400,color:C.textDim}}>· {pedidosFeitos.length}</span>
+      </div>
+      {pedidosFeitos.map(cartaoPedido)}
+    </>}
+
+    {/* Sem a view, NENHUM pedido e marcado como finalizado — e isso
+        seria um plano B silencioso, do tipo que ja escondeu defeito
+        por quatro dias neste projeto. Entao ele fala. */}
+    {semAndamento&&pedidos.some(p=>p.estado==="pronto")&&
+      <div style={{fontSize:12,color:C.amber,marginTop:8}}>
+        Falta rodar o <code>sql/analise_andamento.sql</code> no Supabase — sem ele
+        nao da para saber quais pedidos ja foram julgados por inteiro.
+      </div>}
   </div>;
 }
 

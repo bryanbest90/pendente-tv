@@ -665,6 +665,30 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   tela**, não só um `✗` no log — ninguém lê o log antes de julgar.
   *(29/11/2026)*
 
+- **Pedido inteiramente julgado sai da lista e vai para
+  "Finalizados", de verde.** Ficando no meio dos outros, com a mesma
+  moldura e o mesmo botão "julgar", quem volta no dia seguinte não
+  tem como saber onde parou e reabre o que já acabou. O pedido pronto
+  que ainda não terminou mostra `12 de 73 fotos julgadas`, que é o
+  que separa "não comecei" de "parei no meio". *(Bryan, 30/11/2026)*
+
+  **"Julgada" é por FOTO e por QUALQUER PESSOA.** A
+  `analise_veredito` tem uma linha por pessoa, de propósito — duas
+  podem julgar a mesma foto e discordar, e isso é informação. Mas
+  para dizer se o PEDIDO acabou o que importa é não ter sobrado foto
+  sem ninguém olhar: com a regra "julgado por mim", o pedido que o
+  Yuri terminou apareceria intocado para o Bryan e os dois
+  julgariam tudo duas vezes.
+
+  **A conta é da `v_analise_andamento`** (`sql/analise_andamento.sql`),
+  e fica no banco porque fazê-la na tela exigiria baixar fotos e
+  vereditos de TODOS os pedidos da lista só para desenhar uma
+  caixinha — e a lista recarrega de 20 em 20 segundos enquanto há
+  coleta andando. A junção passa por um `GROUP BY foto_id` antes de
+  contar: juntando direto na `analise_veredito`, a foto julgada por
+  duas pessoas contaria duas vezes e um pedido de 3 fotos apareceria
+  com 4 julgadas. Conferido num Postgres local com esse caso montado.
+
 - **As bolinhas do "Status de Validação" dizem se pode haver foto.**
   Azul (`rgb(33,150,243)`) é baixa pelo PDA, no campo; verde
   (`rgb(139,195,74)`) é baixa interna, feita no sistema — e baixa
