@@ -42,6 +42,20 @@ registro, volta a ser "corrigida" errado meses depois.
   Entradas não tem esse buraco — o gatilho da `os_entrada` nunca
   filtrou, e as 18 linhas de 18/11 já estavam lá.
 
+- **QUALIDADE DE ÁGUA não faz parte da carteira.** Está nas duas
+  listas de exclusão desde 30/11/2026. Em 29/11 chegou a **primeira OS
+  dessa família em toda a história da base** — uma `ANALISAR ÁGUA OP`
+  no ATC 923 —, e ela apareceu na tela só porque nunca tinha chegado
+  uma antes, não porque alguém mexeu na regra.
+
+  **A empresa nunca executou nenhuma:** zero linhas de `ANALISAR ÁGUA
+  OP` na tabela de execuções, em qualquer família. As duas execuções
+  que o GEOCALL rotula como QUALIDADE DE ÁGUA são `CAVALETE VAZANDO`,
+  resolvidas com troca e reparo de registro de cavalete — o de sempre,
+  o GEOCALL acerta o nome do serviço e erra a família. Elas não valem
+  como argumento de que a família é nossa.
+  *(Bryan, 30/11/2026: "qualidade de água pode sempre desconsiderar")*
+
 As duas listas precisam ser olhadas juntas quando uma família muda de
 status: `EXCLUDED_DISPLAY` em `src/App.jsx` controla o que a tela mostra;
 `EXCLUDED_FAMILIES` em `robo-geocall/index.js` controla o que entra na

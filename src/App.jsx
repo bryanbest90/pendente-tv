@@ -110,7 +110,16 @@ const RAIO      = 2;
 // TSS_LIBERADAS logo abaixo: a unica TSS dessa familia passou a ser
 // nossa em 18/11/2026, e a excecao e por NOME de servico, nao pela
 // familia inteira.
-const EXCLUDED_DISPLAY = ["VISTORIA","CORTE SUPRESSÃO ADM","FISCALIZAÇÃO","SERV COMPLEMENTAR","ABASTECIMENTO","GARANTIA"];
+// QUALIDADE DE ÁGUA entrou em 30/11/2026. No dia 29 chegou a PRIMEIRA
+// OS dessa família em toda a história da base — uma "ANALISAR ÁGUA OP"
+// no ATC 923 —, e a empresa nunca executou nenhuma: zero linhas na
+// tabela de execuções, em qualquer família. (As duas execuções que o
+// GEOCALL rotula como QUALIDADE DE ÁGUA são CAVALETE VAZANDO, resolvidas
+// com troca e reparo de registro — é o de sempre, o GEOCALL acerta o
+// nome do serviço e erra a família.) Ela apareceu na tela porque nunca
+// tinha chegado uma, não porque alguém mexeu na regra.
+// (Bryan, 30/11/2026: "qualidade de água pode sempre desconsiderar")
+const EXCLUDED_DISPLAY = ["VISTORIA","CORTE SUPRESSÃO ADM","FISCALIZAÇÃO","SERV COMPLEMENTAR","ABASTECIMENTO","GARANTIA","QUALIDADE DE ÁGUA"];
 // Também saíram três TSS de OUTROS SERVIÇOS DE ESGOTO, na mesma
 // data e pelo mesmo motivo: TESTE DE CORANTE OP, LAVAR REDE DE
 // ESGOTO PREVENTIVA e LIMPAR POÇO INSPEÇÃO/VISITA A VACUO.
