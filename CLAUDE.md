@@ -572,6 +572,32 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   a gente puxa de novo. Este deixa OS errada no sistema da Sabesp, e
   desfazer é na mão. *(15/10/2026)*
 
+- **O download termina quando o ARQUIVO diz que terminou, não quando
+  o tamanho para de crescer.** Em 30/11/2026 o `robo-execucoes` falhou
+  duas rodadas seguidas com `Unsupported ZIP Compression method NaN` —
+  que é o leitor de planilha caindo dentro de um zip pela metade. Ele
+  leu **781.939 bytes de um arquivo que tem 999.083**, 78% dele,
+  porque media assim: `tamanho; dorme 1,5s; tamanho igual? pronto`.
+
+  **A causa é a mesma das fotos de 29/11: o GEOCALL para ~20 segundos
+  no meio da transferência.** Qualquer pausa dessas é mais longa que
+  1,5s, e o cronômetro confunde "parado" com "acabou". O
+  `robo-resumo-dia` tinha o mesmo código e deu
+  `Download nao concluiu no tempo esperado` no mesmo dia.
+
+  **O robô do pendente já estava certo desde 19/11** — ele pergunta ao
+  arquivo, conferindo a assinatura de fim do zip (`PK\x05\x06`), que é
+  a última coisa escrita nele. Os outros dois ficaram para trás com a
+  versão pior da mesma ideia, e foi essa cópia divergente que custou o
+  dia 29 de execuções. A função passou a morar no
+  `robos-pendente-tv/comum/arquivo.js` e os três usam a mesma.
+
+  **O estrago não foi o erro, foi o silêncio:** o robô gritou, saiu com
+  código 1, a fila seguiu — e o site continuou mostrando 929 execuções
+  com cara de número pronto. Quem descobriu foi o Bryan, puxando um
+  relatório do GEOCALL à mão para conferir uma equipe.
+  *(30/11/2026)*
+
 - **O export do GEOCALL NÃO trunca, e o aviso da tela engana.** A tela diz
   "foram encontradas 5.117 ordens, serão exibidas somente as 3.000
   primeiras" — isso vale para a TELA. Medido em 14/10/2026: o arquivo
