@@ -886,6 +886,30 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   quem tem daltonismo não separa — e num mapa não há legenda ao lado
   de cada ponto. O tamanho é o segundo canal.
 
+## Cadastro de ligações
+
+- **O RGI é a porta de entrada que não erra, e por isso a busca
+  aceita ele direto.** O `rua` da tabela `ligacao` não é dado
+  original da Sabesp: foi deduzido pela posição, no voto do trecho de
+  via mais próximo (o pacote veio com o endereço vazio em 100% das
+  linhas). Então a busca por rua + número depende justamente do campo
+  mais frágil que a tabela tem — e nem o nome certo resolve, porque
+  "RUA DOIS" existe várias vezes no polo. O RGI é chave primária: um
+  por imóvel, sem grafia e sem repetição. E a equipe sempre o tem,
+  porque é o número usado para abrir a OS no imóvel do vizinho.
+
+  **Entrando pelo RGI, o endereço vira resposta em vez de pergunta** —
+  a tela mostra a rua, o número e o setor do imóvel achado. Os
+  vizinhos continuam saindo da COORDENADA, como já saíam, então nada
+  do resto da tela muda.
+
+  **A busca tenta o RGI com e sem o zero da frente.** Ele tem dez
+  dígitos e começa com zero (`0566413035`), mas quem escreveu a
+  tabela foi a importação do CSV, e importador que trata a coluna
+  como número engole o zero. Perguntar pelas duas formas na mesma
+  consulta custa o mesmo numa chave primária e dispensa saber qual
+  delas ficou gravada. *(Bryan, 30/11/2026)*
+
 ## PostgREST
 
 - **`Range` sem `order` único é bug, sempre.** Sem `order` o PostgREST

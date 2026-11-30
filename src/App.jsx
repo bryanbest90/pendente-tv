@@ -6246,6 +6246,35 @@ async function fetchEnderecoCadastro(sess,ruaBusca,numero){
   return r.json();
 }
 
+/* BUSCA PELO RGI — a porta de entrada que não erra.
+
+   POR QUE ELA EXISTE. O nome da rua DESTA tabela não é dado original
+   da Sabesp: foi deduzido pela posição, no voto do trecho de via mais
+   próximo (ver o cabeçalho do sql/ligacao.sql). Ou seja, a busca por
+   endereço depende justamente do campo mais frágil que ela tem — e
+   "RUA DOIS" existe várias vezes no polo, então nem o nome certo
+   resolve. O RGI é a CHAVE PRIMÁRIA: um por imóvel, sem grafia, sem
+   repetição. E o Bryan sempre o tem, porque é o número que ele usa
+   para abrir a OS no imóvel do vizinho. (Bryan, 30/11/2026)
+
+   ACEITA COM E SEM O ZERO DA FRENTE. O RGI que ele digita tem dez
+   dígitos e começa com zero — `0566413035`. Mas quem escreveu esta
+   tabela foi a importação do CSV, e importador que trata a coluna
+   como número engole o zero. Em vez de adivinhar qual das duas formas
+   ficou gravada, pergunta pelas duas na mesma consulta: é chave
+   primária, custa o mesmo, e erra zero. */
+async function fetchLigacaoPorRgi(sess,rgi){
+  const so=String(rgi).replace(/\D/g,"");
+  if(!so) return null;
+  const formas=[...new Set([so,so.replace(/^0+/,""),so.padStart(10,"0")])].filter(Boolean);
+  const cab=authHeaders(await tokenFresco(sess));
+  const q="or=("+formas.map(f=>`rgi.eq.${f}`).join(",")+")";
+  const r=await fetch(SUPABASE_URL+`/rest/v1/ligacao?${q}&select=${CAMPOS_LIG}&limit=5`,{headers:cab});
+  if(!r.ok) throw new Error("Cadastro: "+r.status+" "+(await r.text()).slice(0,140));
+  const d=await r.json();
+  return d?.[0]||null;
+}
+
 /* Vizinhos pela POSIÇÃO, não pelo número da porta. O número pula,
    repete e às vezes não existe; a coordenada do cavalete não mente.
    A caixa é quadrada e o filtro redondo vem depois, no navegador. */
@@ -7697,6 +7726,7 @@ function CadastroView({sess,rawRows}){
   const [ruas,setRuas]=useState(null);
   const [rua,setRua]=useState("");
   const [numero,setNumero]=useState("");
+  const [rgi,setRgi]=useState("");
   const [sug,setSug]=useState([]);
   const [res,setRes]=useState(null);
   const [busy,setBusy]=useState(false);
@@ -7729,7 +7759,30 @@ function CadastroView({sess,rawRows}){
     setSug([...comeca,...contem].slice(0,8));
   },[rua,ruas]);
 
+  /* O RGI MANDA, quando está preenchido. É o caminho mais curto e o
+     que não erra, então não faz sentido exigir que ele apague a rua
+     antes. A exceção é o clique na lista de sugestões, que passa o
+     nome da rua: ali a pessoa escolheu o endereço de propósito. */
+  const buscarPorRgi=async()=>{
+    const so=String(rgi).replace(/\D/g,"");
+    if(!so){setErro("Digite o RGI.");return;}
+    setBusy(true);setErro("");setRes(null);setSug([]);
+    try{
+      const alvo=await fetchLigacaoPorRgi(sess,so);
+      if(!alvo){
+        setErro(`Não achei o RGI ${so} no cadastro. Confira os dígitos — `
+          +`o zero da frente não faz diferença aqui, procuro com e sem ele.`);
+        setBusy(false);return;
+      }
+      const perto=await fetchLigacoesPerto(sess,alvo.x,alvo.y,45);
+      setRes({alvo,rua:alvo.rua||"(rua sem nome no cadastro)",pedido:alvo.imovel,
+        viaCarteira:null,viaRgi:alvo.rgi,...arrumarVizinhos(alvo,perto)});
+    }catch(e){setErro(String(e.message||e));}
+    setBusy(false);
+  };
+
   const buscar=async(nomeRua)=>{
+    if(nomeRua==null&&String(rgi).replace(/\D/g,"")) return buscarPorRgi();
     const alvoRua=nomeRua??rua;
     const n=parseInt(String(numero).replace(/\D/g,""),10);
     if(!alvoRua||!Number.isFinite(n)){setErro("Preencha a rua e o número.");return;}
@@ -7793,13 +7846,23 @@ function CadastroView({sess,rawRows}){
           onChange={e=>setRua(e.target.value)} onKeyDown={e=>e.key==="Enter"&&buscar()}/>
         <input style={{...inp,flex:"0 0 92px"}} value={numero} placeholder="nº" inputMode="numeric"
           onChange={e=>setNumero(e.target.value)} onKeyDown={e=>e.key==="Enter"&&buscar()}/>
-        <button onClick={()=>buscar()} disabled={busy||!ruas}
+        <input style={{...inp,flex:"0 0 150px",
+            borderColor:rgi.trim()?"rgba(59,130,246,0.45)":C.border}}
+          value={rgi} placeholder="RGI" inputMode="numeric"
+          onChange={e=>setRgi(e.target.value)} onKeyDown={e=>e.key==="Enter"&&buscarPorRgi()}/>
+        <button onClick={()=>buscar()} disabled={busy||(!ruas&&!rgi.trim())}
           style={{padding:"9px 20px",borderRadius:9,fontSize:12.5,fontWeight:700,cursor:busy?"wait":"pointer",
-            border:"1px solid rgba(59,130,246,0.4)",background:C.accentBg,color:C.accent,opacity:ruas?1:0.5}}>
+            border:"1px solid rgba(59,130,246,0.4)",background:C.accentBg,color:C.accent,
+            opacity:(ruas||rgi.trim())?1:0.5}}>
           {busy?"Procurando…":"Buscar"}
         </button>
       </div>
-      {!ruas&&!erro&&<div style={{fontSize:11,color:C.textDim,marginTop:8}}>carregando a lista de ruas…</div>}
+      <div style={{fontSize:11,color:rgi.trim()?C.accent:C.textDim,marginTop:8}}>
+        {rgi.trim()
+          ? "Com o RGI preenchido, a busca vai direto no imóvel e ignora a rua e o número."
+          : "Tem o RGI do imóvel? Digite só ele — não depende do nome da rua."}
+      </div>
+      {!ruas&&!erro&&!rgi.trim()&&<div style={{fontSize:11,color:C.textDim,marginTop:4}}>carregando a lista de ruas…</div>}
       {sug.length>0&&<div style={{position:"absolute",left:16,right:16,top:"100%",marginTop:-6,zIndex:50,
         background:C.card,border:`1px solid ${C.border}`,borderRadius:10,overflow:"hidden",
         boxShadow:"0 18px 40px rgba(2,6,16,0.6)"}}>
@@ -7833,12 +7896,22 @@ function CadastroView({sess,rawRows}){
           justifyContent:"space-between",gap:10,flexWrap:"wrap",alignItems:"baseline"}}>
           <span style={{fontSize:13,fontWeight:700}}>
             {res.rua}
+            {/* ENTROU PELO RGI: o endereço é a RESPOSTA, não a pergunta.
+                É para isso que ele serve — "qual das RUA DOIS é essa"
+                se responde aqui, com o número e o setor ao lado. */}
+            {res.viaRgi&&<>
+              <span style={{color:C.accent}}>, nº {res.alvo.imovel??"—"}</span>
+              {res.alvo.setor!=null&&<span style={{fontSize:11,fontWeight:400,color:C.textDim,marginLeft:8}}>
+                setor {res.alvo.setor}
+              </span>}
+            </>}
             {res.alvo.rua&&chaveRua(res.alvo.rua)!==chaveRua(res.rua)&&
               <span style={{fontSize:11,fontWeight:400,color:C.amber,marginLeft:8}}>
                 no cadastro da Sabesp: {res.alvo.rua}
               </span>}
           </span>
           <span style={{fontSize:11,color:C.textDim}}>
+            {res.viaRgi?`achado pelo RGI ${res.viaRgi} · `:""}
             {res.alvo.imovel!==res.pedido?`o ${res.pedido} não existe no cadastro — mostrando o ${res.alvo.imovel}, o mais próximo · `:""}
             {res.todas.length} ligações num raio de 45 m
           </span>
