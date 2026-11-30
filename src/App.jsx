@@ -9031,7 +9031,22 @@ export default function App(){
     (async()=>{try{const e=await fetchEntradasDoDia(diaEntrada);if(vivo)setEntradasDia(e);}
       catch{if(vivo)setEntradasDia(null);}})();
     return()=>{vivo=false;};
-  },[diaEntrada]);
+  /* `updatedAt` ENTRA AQUI, e não é enfeite. Antes a dependência era
+     só a data, então a coluna Entradas era lida UMA vez — na abertura
+     da aba — e congelava ali, enquanto a carteira ao lado continuava
+     se atualizando sozinha pelo vigia do `pendente_meta`.
+
+     Em 30/11/2026 o Bryan abriu ~30 vazamentos de manhã, viu os
+     serviços aparecerem na tabela e a coluna Entradas marcando 1. O
+     banco estava certo: 47 vazamentos e 165 entradas no dia. A tela
+     mostrava o retrato das 07:00 — 1 e 9 —, que é a hora em que ele
+     tinha aberto a página. Número velho ao lado de número novo, sem
+     nada dizendo qual era qual.
+
+     Amarrando no `updatedAt`, as entradas são relidas toda vez que a
+     carteira é relida, e as duas colunas passam a falar do mesmo
+     instante. (30/11/2026) */
+  },[diaEntrada,updatedAt]);
 
   /* Contagem por família e por TSS, já na unidade da lateral e com as
      mesmas TSS que a tabela mostra — senão a coluna contaria o que as
@@ -9187,7 +9202,11 @@ export default function App(){
           const data=await fetchRows();
           if(vivo&&data.rows?.length>0){setRawRows(aplicarPrazoIsap(data.rows));setUpdatedAt(data.updatedAt);cacheRows(data.rows,data.updatedAt);
             flash("Pendente atualizado ✓ ("+data.rows.length+" OS)");
-            try{const hist=await fetchHistorico();if(vivo&&hist?.length>0)setHistorico(hist);}catch{}}
+            try{const hist=await fetchHistorico();if(vivo&&hist?.length>0)setHistorico(hist);}catch{}
+            // A série de entradas da Produção tinha o mesmo defeito da
+            // coluna Entradas: era lida uma vez e envelhecia calada
+            // enquanto a carteira se atualizava. (30/11/2026)
+            try{const es=await fetchEntradaSerie();if(vivo&&es?.length>0)setEntradaSerie(es);}catch{}}
         }
         if(n&&v.notas&&n!==v.notas){
           const todas=await fetchTodasNotas();

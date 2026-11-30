@@ -91,6 +91,21 @@ foto diária e no histórico, que é o que alimenta o gráfico.
 - **A coluna Entradas não subtrai.** Ela mede quantos serviços foram
   solicitados; executar a OS não apaga o pedido.
 
+- **E ela tem de ser RELIDA junto com a carteira.** Em 30/11/2026 o
+  Bryan abriu uns 30 vazamentos de manhã, viu os serviços entrarem na
+  tabela e a coluna Entradas marcando 1. O banco estava certo — 47
+  vazamentos e 165 entradas no dia, gravados pelo gatilho sem falha
+  nenhuma. A tela é que mostrava o retrato das **07:00** (1 e 9), a
+  hora em que ele tinha aberto a página: o `useEffect` das entradas
+  dependia só da data, então lia uma vez e congelava, enquanto o vigia
+  do `pendente_meta` continuava atualizando a carteira ao lado.
+  **Número velho encostado em número novo, sem nada dizendo qual era
+  qual** — e a conclusão natural de quem olha é que o dado está
+  faltando, não que a tela está velha. O conserto é a dependência
+  `updatedAt` no efeito, que amarra as entradas à mesma releitura da
+  carteira. A série de entradas da Produção tinha o mesmo defeito e
+  entrou no mesmo conserto. *(Bryan, 30/11/2026)*
+
 ## IDG / ISAP
 
 - **A conta do IDG foi decifrada da planilha ISAP e conferida contra ela.**
