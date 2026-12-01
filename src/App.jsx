@@ -6658,6 +6658,181 @@ async function assinarFotos(tok,caminhos,segundos=8*3600){
   return mapa;
 }
 
+/* ── Frentes das equipes ──────────────────────────────────
+   Tela à parte, aberta por um botão da aba Análise.
+
+   POR QUE NÃO FICA NOS CARTÕES. Foi onde nasceu, e estava errado por
+   duas razões que o Bryan apontou no mesmo dia (01/12/2026): o
+   seletor espremia o nome da equipe, que é o que se precisa ler; e
+   sugeria que a troca era daquele dia, quando a frente mora na TURMA
+   e vale para todos os dias, para trás e para frente.
+
+   Aqui ela também fica completa: a lista do dia mostra só quem baixou
+   naquele dia, e esta mostra TODAS as turmas que já apareceram no
+   Resumo do Dia — dá para arrumar as 12 que faltam de uma vez, em vez
+   de esperar cada uma aparecer num dia.
+
+   Não busca nada: recebe o mesmo mapa que a aba já carregou. */
+function FrentesModal({frentes,canteiros,sess,onFechar,onMudou}){
+  const [filtro,setFiltro]=useState("");
+  const [trocando,setTrocando]=useState(null);
+  const [criando,setCriando]=useState(null);    // {turma,frente}
+  const [erro,setErro]=useState(null);
+  const [feito,setFeito]=useState(null);        // {turma,de,para}
+
+  const turmas=useMemo(()=>{
+    const m=new Map();
+    for(const [lider,i] of Object.entries(frentes||{})){
+      if(!i?.turma) continue;
+      if(!m.has(i.turma)) m.set(i.turma,{turma:i.turma,frente:i.frente,cadastrada:i.cadastrada,lideres:[]});
+      m.get(i.turma).lideres.push(lider);
+    }
+    /* As que não estão no cadastro vêm primeiro: são as que exigem
+       decisão, e as outras só estão aqui para conferência. */
+    return [...m.values()].sort((a,b)=>
+      Number(!!a.cadastrada)-Number(!!b.cadastrada)
+      ||String(a.frente||"~").localeCompare(String(b.frente||"~"))
+      ||a.turma.localeCompare(b.turma));
+  },[frentes]);
+
+  /* AS OPÇÕES SÃO A LISTA OFICIAL MAIS O QUE ESTÁ GRAVADO.
+     A `TIPOS_ORD` não tem OUTROS — e OUTROS é o tipo de 15 das 59
+     turmas, o mais comum de todos. Montando o seletor só com ela, a
+     turma que é OUTROS apareceria como VAZAMENTO, que é a primeira
+     opção: o seletor mentiria sobre o que está gravado, e em 25% dos
+     casos. Isso apareceu desenhando a tela antes de subir. */
+  const opcoes=useMemo(()=>{
+    const s=new Set(TIPOS_ORD);
+    for(const t of turmas) if(t.frente) s.add(t.frente);
+    return [...s];
+  },[turmas]);
+
+  const norm=s=>String(s||"").normalize("NFD").replace(/[̀-ͯ]/g,"").toUpperCase();
+  const vistas=filtro.trim()
+    ? turmas.filter(t=>norm(t.turma+" "+(t.frente||"")+" "+t.lideres.join(" ")).includes(norm(filtro)))
+    : turmas;
+  const faltando=turmas.filter(t=>!t.cadastrada).length;
+
+  const trocar=async(t,nova_)=>{
+    if(nova_===(t.frente||"")) return;
+    if(!t.cadastrada){ setCriando({turma:t.turma,frente:nova_}); return; }
+    setTrocando(t.turma); setErro(null);
+    try{
+      const r=await salvarEquipe(t.turma,{tipo:nova_,tipos:[nova_]},sess);
+      if(!r) throw new Error(`A gravação não achou a turma "${t.turma}".`);
+      setFeito({turma:t.turma,de:t.frente,para:nova_}); onMudou();
+    }catch(e){ setErro(String(e.message||e)); }
+    setTrocando(null);
+  };
+
+  /* A turma nasce INATIVA para o Itinerário: o que falta nela é o que
+     o Sugerir usa (OS por dia, TSS bloqueadas), e entrar ativa com
+     esses campos chutados encheria o Sugerir de equipe pela metade. */
+  const criar=async(canteiro)=>{
+    const c=criando; if(!c) return;
+    setTrocando(c.turma); setErro(null);
+    try{
+      const cab=authHeaders(await tokenFresco(sess));
+      const r=await fetch(SUPABASE_URL+"/rest/v1/equipe",
+        {method:"POST",headers:{...cab,"Prefer":"return=representation"},
+         body:JSON.stringify({nome:c.turma,tipo:c.frente,tipos:[c.frente],
+           canteiro_id:canteiro,ativa:false,os_por_dia:0,
+           tss_extra:[],tss_bloqueado:[],atualizado_em:new Date().toISOString()})});
+      if(!r.ok) throw new Error(`${r.status} ${(await r.text()).slice(0,180)}`);
+      setCriando(null); setFeito({turma:c.turma,de:null,para:c.frente}); onMudou();
+    }catch(e){ setErro(String(e.message||e)); }
+    setTrocando(null);
+  };
+
+  return <div onClick={onFechar} style={{position:"fixed",inset:0,zIndex:60,
+    background:"rgba(2,6,16,0.72)",display:"flex",alignItems:"flex-start",
+    justifyContent:"center",padding:"5vh 16px",overflowY:"auto"}}>
+    <div onClick={e=>e.stopPropagation()} style={{width:"100%",maxWidth:720,
+      border:`1px solid ${C.border}`,borderRadius:14,background:C.card,padding:18}}>
+
+      <div style={{display:"flex",alignItems:"baseline",gap:10,marginBottom:4,flexWrap:"wrap"}}>
+        <span style={{fontSize:15,fontWeight:700}}>Frentes das equipes</span>
+        <span style={{fontSize:12,color:C.textDim}}>{turmas.length} turmas</span>
+        <button onClick={onFechar} style={{marginLeft:"auto",fontSize:13,color:C.textDim,
+          background:"none",border:"none",cursor:"pointer"}}>fechar</button>
+      </div>
+      <div style={{fontSize:11.5,color:C.textDim,marginBottom:12}}>
+        A frente é da turma e vale para <b>todos os dias</b>, para trás e para frente —
+        arrumar aqui conserta a tela de qualquer dia. Mexe no mesmo cadastro do Itinerário.
+      </div>
+
+      {faltando>0&&<div style={{fontSize:12,color:C.amber,marginBottom:10}}>
+        {faltando} turma(s) aparecem no Resumo do Dia mas não estão no cadastro de equipes.
+      </div>}
+      {erro&&<div style={{fontSize:12,color:C.red,marginBottom:10}}>{erro}</div>}
+
+      <input value={filtro} onChange={e=>setFiltro(e.target.value)}
+        placeholder="filtrar por turma, frente ou nome do líder…"
+        style={{width:"100%",boxSizing:"border-box",marginBottom:12,padding:"8px 11px",
+          borderRadius:9,border:`1px solid ${C.border}`,background:C.bg,color:C.text,fontSize:13}}/>
+
+      {vistas.map(t=>
+        <div key={t.turma} style={{padding:"9px 11px",borderRadius:9,marginBottom:7,
+          border:`1px solid ${t.cadastrada?C.border:"rgba(245,158,11,0.4)"}`,
+          background:C.bg,opacity:trocando===t.turma?0.5:1}}>
+          <div style={{display:"flex",alignItems:"center",gap:9,flexWrap:"wrap"}}>
+            <span style={{flex:1,minWidth:160,fontSize:13,overflow:"hidden",
+              textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{t.turma}</span>
+            <select value={t.frente||""} disabled={trocando===t.turma}
+              onChange={ev=>trocar(t,ev.target.value)}
+              style={{fontSize:11.5,padding:"3px 6px",borderRadius:7,cursor:"pointer",
+                border:`1px solid ${C.border}`,background:C.card,
+                color:t.frente?C.text:C.amber}}>
+              {!t.frente&&<option value="">sem frente</option>}
+              {opcoes.map(x=><option key={x} value={x}>{x}</option>)}
+            </select>
+          </div>
+          {/* Quem lidera, para reconhecer a turma pelo nome de quem
+              aparece na lista do dia — que é a pessoa, não a turma. */}
+          <div style={{fontSize:10.5,color:C.textDim,marginTop:3,overflow:"hidden",
+            textOverflow:"ellipsis",whiteSpace:"nowrap"}}>
+            {t.lideres.join(" · ")}
+          </div>
+
+          {criando?.turma===t.turma&&
+            <div style={{marginTop:8,padding:"8px 10px",borderRadius:8,fontSize:12,
+              border:`1px solid ${C.amber}`,background:C.card}}>
+              <div style={{marginBottom:7}}>
+                Não está no cadastro. Criar como <b>{criando.frente}</b>, em que canteiro?
+              </div>
+              <div style={{display:"flex",gap:7,alignItems:"center",flexWrap:"wrap"}}>
+                {(canteiros?.length?canteiros:[{id:"INTERLAGOS",nome:"Interlagos"}]).map(c=>
+                  <button key={c.id} disabled={!!trocando} onClick={()=>criar(c.id)}
+                    style={{padding:"5px 11px",borderRadius:8,fontSize:12,fontWeight:700,
+                      cursor:trocando?"wait":"pointer",border:"1px solid rgba(59,130,246,0.45)",
+                      background:C.accentBg,color:C.accent}}>{c.nome||c.id}</button>)}
+                <button onClick={()=>setCriando(null)} style={{fontSize:12,color:C.textDim,
+                  background:"none",border:"none",cursor:"pointer"}}>cancelar</button>
+              </div>
+              <div style={{marginTop:6,color:C.textDim,fontSize:11}}>
+                Entra inativa no Itinerário — o Sugerir só a usa depois que você completar
+                quantas OS cabem no dia, lá.
+              </div>
+            </div>}
+
+          {feito?.turma===t.turma&&
+            <div style={{marginTop:7,fontSize:11.5,color:C.green,display:"flex",gap:9,
+              alignItems:"center",flexWrap:"wrap"}}>
+              <span>agora é {feito.para}{feito.de?` (era ${feito.de})`:""}</span>
+              {feito.de&&<button onClick={async()=>{
+                  const f=feito; setFeito(null);
+                  try{ await salvarEquipe(f.turma,{tipo:f.de,tipos:[f.de]},sess); onMudou(); }
+                  catch(e){ setErro(String(e.message||e)); }
+                }} style={{fontSize:11.5,color:C.accent,background:"none",border:"none",
+                  cursor:"pointer",textDecoration:"underline"}}>desfazer</button>}
+            </div>}
+        </div>)}
+
+      {!vistas.length&&<div style={{fontSize:13,color:C.textDim}}>Nenhuma turma com esse texto.</div>}
+    </div>
+  </div>;
+}
+
 function AnaliseView({sess}){
   const ontem=()=>{const d=new Date();d.setDate(d.getDate()-1);return fmtISO(d);};
   const hojeISO=fmtISO(new Date());
@@ -6711,22 +6886,6 @@ function AnaliseView({sess}){
   },[tok,nova,dia]);
   useEffect(recarregarFrentes,[recarregarFrentes]);
 
-  /* TROCAR A FRENTE DAQUI.
-
-     O que muda é o `tipo` da TURMA, no cadastro — não um rótulo desta
-     tela. Então vale para todo o resto do sistema (o Sugerir, a aba
-     Cadastro) e para todos os dias, passados inclusive, porque a
-     frente não é guardada por dia. É o certo: equipe que mudou de
-     frente mudou mesmo. Mas é o tipo de coisa que, feita sem querer
-     num arrastar de mouse, ninguém descobre — por isso o aviso fica
-     escrito na tela e todo troca tem desfazer.
-
-     Turma que não está no cadastro NÃO é criada aqui: a linha tem
-     canteiro, OS por dia e TSS bloqueadas, e existem dois canteiros
-     (INTERLAGOS e EMBU). Chutar isso daqui encheria o Sugerir de
-     equipe meia-boca. Essas vão para a aba Cadastro. */
-  const [trocando,setTrocando]=useState(null);
-  const [desfazer,setDesfazer]=useState(null);   // {turma, de, para}
   /* QUEM TROCA A FRENTE é quem administra esta aba, não quem só
      julga foto. O Bryan pediu que ficasse visível só para ele e o
      Yuri (01/12/2026), e `analise_admin` é exatamente essa chave —
@@ -6734,50 +6893,9 @@ function AnaliseView({sess}){
      Lista de e-mail no código seria a mesma regra em dois lugares, e
      quebraria calada no dia em que alguém mudasse de função. */
   const podeTrocar=!!sess?.perfil?.analise_admin;
-  const [criando,setCriando]=useState(null);   // {pessoa,turma,frente}
+  const [verFrentes,setVerFrentes]=useState(false);
   const [canteiros,setCanteiros]=useState([]);
-  useEffect(()=>{fetchCanteiros().then(c=>setCanteiros(c||[])).catch(()=>{});},[]);
-  const trocarFrente=async(pessoa,nova_)=>{
-    const info=frentes[pessoa]; const t=info?.turma; if(!t) return;
-    const antes=info?.frente||null;
-    if(nova_===antes) return;
-    /* TURMA FORA DO CADASTRO NÃO SE GRAVA, SE CRIA. Até 01/12/2026 a
-       tela mandava um PATCH por nome, que não achava linha nenhuma e
-       voltava sem erro visível: o Bryan escolhia a frente e nada
-       acontecia. Agora a view diz quem está cadastrada, e quem não
-       está abre a barra de criar — porque criar exige o canteiro, que
-       não dá para adivinhar (existem dois). */
-    if(!info.cadastrada){ setCriando({pessoa,turma:t,frente:nova_}); return; }
-    setTrocando(pessoa); setErro(null);
-    try{
-      const r=await salvarEquipe(t,{tipo:nova_,tipos:[nova_]},sess);
-      if(!r) throw new Error(`A gravação não achou a turma "${t}" no cadastro.`);
-      setDesfazer({turma:t,de:antes,para:nova_,pessoa});
-      recarregarFrentes();
-    }catch(e){ setErro(String(e.message||e)); }
-    setTrocando(null);
-  };
-
-  /* A turma nasce INATIVA para o Itinerário. O que falta nela é o que
-     o Sugerir usa — quantas OS cabem no dia, TSS bloqueadas —, e
-     entrar ativa com esses campos chutados encheria o Sugerir de
-     equipe pela metade. Inativa, ela serve para o que foi criada:
-     agrupar esta tela por frente. Completar depois é no Itinerário. */
-  const criarTurma=async(canteiro)=>{
-    const c=criando; if(!c) return;
-    setTrocando(c.pessoa); setErro(null);
-    try{
-      const cab=authHeaders(await tokenFresco(sess));
-      const r=await fetch(SUPABASE_URL+"/rest/v1/equipe",
-        {method:"POST",headers:{...cab,"Prefer":"return=representation"},
-         body:JSON.stringify({nome:c.turma,tipo:c.frente,tipos:[c.frente],
-           canteiro_id:canteiro,ativa:false,os_por_dia:0,
-           tss_extra:[],tss_bloqueado:[],atualizado_em:new Date().toISOString()})});
-      if(!r.ok) throw new Error(`${r.status} ${(await r.text()).slice(0,180)}`);
-      setCriando(null); setDesfazer(null); recarregarFrentes();
-    }catch(e){ setErro(String(e.message||e)); }
-    setTrocando(null);
-  };
+  useEffect(()=>{if(podeTrocar)fetchCanteiros().then(c=>setCanteiros(c||[])).catch(()=>{});},[podeTrocar]);
 
   useEffect(()=>{
     if(!tok||!dia)return;
@@ -7213,10 +7331,20 @@ function AnaliseView({sess}){
           style={{padding:"7px 10px",borderRadius:8,border:`1px solid ${C.border}`,background:C.bg,
             color:C.text,fontSize:13,fontFamily:FONTE_NUM}}/>
         {dia>=hojeISO&&<span style={{fontSize:12,color:C.amber}}>o dia tem de ser anterior a hoje</span>}
+        {/* O botão das frentes fica aqui e só para quem administra a
+            aba. Quem só julga foto vê a tela inteira, menos ele. */}
+        {podeTrocar&&<button onClick={()=>setVerFrentes(true)}
+          style={{padding:"6px 13px",borderRadius:8,fontSize:12,cursor:"pointer",
+            border:`1px solid ${C.border}`,background:"transparent",color:C.textMuted}}>
+          Frentes das equipes
+        </button>}
         <span style={{marginLeft:"auto",fontSize:12,color:C.textDim}}>
           {equipes===null?"procurando equipes…":`${equipes.length} equipes baixaram serviço neste dia`}
         </span>
       </div>
+
+      {verFrentes&&<FrentesModal frentes={frentes} canteiros={canteiros} sess={sess}
+        onFechar={()=>setVerFrentes(false)} onMudou={recarregarFrentes}/>}
 
       {equipes!==null&&equipes.length>0&&<>
         {/* Buscar por nome. Com 40 equipes no dia, varrer a lista com
@@ -7233,16 +7361,6 @@ function AnaliseView({sess}){
           Falta rodar o <code>sql/frente_das_equipes.sql</code> no Supabase — sem ele
           não dá para saber de que frente é cada equipe, e todas ficam em "sem frente".
         </div>}
-
-        {/* O DESFAZER, e o aviso de que a troca é do cadastro.
-            Trocar a frente aqui muda a turma para o sistema inteiro e
-            para todos os dias — quem não souber disso acha que está
-            só arrumando a tela de hoje. */}
-        {podeTrocar&&!semFrenteView&&!desfazer&&
-          <div style={{fontSize:11,color:C.textDim,marginBottom:10}}>
-            Trocando a frente aqui, você muda a turma no cadastro — vale para o Sugerir
-            e para todos os dias, não só para este.
-          </div>}
 
         {(()=>{
           /* AGRUPADAS POR FRENTE, com a frente vinda da tabela
@@ -7284,109 +7402,23 @@ function AnaliseView({sess}){
               <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(280px,1fr))",gap:8}}>
           {doGrupo.map(e=>{
             const on=sel.has(e.equipe);
-            const info=frentes[e.equipe];
-            /* DUAS LINHAS, e não uma. Na primeira versão o nome, a
-               contagem, o seletor e o aviso disputavam os 280px do
-               cartão — e quem encolhia era o nome, justamente o que
-               se precisa ler para escolher a frente: sobrava uma
-               letra. O nome fica em cima, o resto embaixo. */
-            return <div key={e.equipe} style={{padding:"8px 11px",
-              borderRadius:9,fontSize:13,
+            /* O CARTÃO VOLTOU A SER SÓ O NOME. O seletor de frente
+               morou aqui por uma hora, em 01/12/2026, e saiu por dois
+               motivos do Bryan: espremia o nome da equipe, que é o
+               que se precisa ler, e dava a entender que a troca valia
+               só para aquele dia. A frente é da turma e vale para
+               todos os dias — então mora no botão "Frentes", em cima. */
+            return <label key={e.equipe} style={{display:"flex",alignItems:"center",gap:9,
+              padding:"8px 11px",borderRadius:9,cursor:"pointer",fontSize:13,
               border:`1px solid ${on?"rgba(59,130,246,0.45)":C.border}`,
-              background:on?C.accentBg:"transparent",opacity:trocando===e.equipe?0.5:1}}>
-              <label style={{display:"flex",alignItems:"flex-start",gap:9,cursor:"pointer"}}>
-              <input type="checkbox" checked={on} style={{marginTop:3}} onChange={()=>setSel(s=>{
+              background:on?C.accentBg:"transparent"}}>
+              <input type="checkbox" checked={on} onChange={()=>setSel(s=>{
                 const n=new Set(s); n.has(e.equipe)?n.delete(e.equipe):n.add(e.equipe); return n;})}/>
-              <span style={{flex:1,minWidth:0}}>
-                <span style={{display:"block",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{e.equipe}</span>
-                {/* A TURMA, embaixo do nome de quem baixou. É ela que
-                    decide a frente, então mostrá-la deixa conferir o
-                    vínculo sem abrir o cadastro — e é assim que um
-                    vínculo errado aparece, em vez de passar batido. */}
-                {frentes[e.equipe]?.turma&&
-                  <span style={{display:"block",fontSize:10.5,color:C.textDim,
-                    overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>
-                    {frentes[e.equipe].turma}
-                  </span>}
-              </span>
-                {!podeTrocar&&<span style={{fontSize:11,color:C.textDim,fontFamily:FONTE_NUM,
-                  whiteSpace:"nowrap",marginTop:2}}>{e.qtd} serv · {e.os} OS</span>}
-              </label>
-              {/* A troca fica FORA do <label>: dentro dele, clicar no
-                  seletor marcaria a caixa de seleção junto. E a
-                  contagem desce para cá junto com ela, senão o nome
-                  divide a primeira linha e volta a ser cortado. */}
-              {podeTrocar&&info?.turma&&
-                <div style={{display:"flex",alignItems:"center",gap:7,marginTop:7,
-                  paddingLeft:24,flexWrap:"wrap"}}>
-                  <span style={{fontSize:11,color:C.textDim,fontFamily:FONTE_NUM,
-                    whiteSpace:"nowrap"}}>{e.qtd} serv · {e.os} OS</span>
-                  <select value={info.frente||""} disabled={trocando===e.equipe}
-                    onChange={ev=>trocarFrente(e.equipe,ev.target.value)}
-                    title={`muda a frente da turma ${info.turma}`}
-                    style={{fontSize:11,padding:"3px 5px",borderRadius:7,cursor:"pointer",maxWidth:"100%",
-                      border:`1px solid ${C.border}`,background:C.bg,color:info.frente?C.text:C.amber}}>
-                    {!info.frente&&<option value="">sem frente</option>}
-                    {TIPOS_ORD.map(t=><option key={t} value={t}>{t}</option>)}
-                  </select>
-                  {!info.cadastrada&&
-                    <span title="a turma existe no Resumo do Dia mas não no cadastro de equipes"
-                      style={{fontSize:10,color:C.amber,whiteSpace:"nowrap"}}>fora do cadastro</span>}
-                </div>}
-
-              {/* A PERGUNTA NASCE NO CARTÃO CLICADO, não no topo da
-                  lista. Na primeira versão ela aparecia lá em cima,
-                  perto do filtro — e quem clica num cartão do meio da
-                  lista não vê nada acontecer. */}
-              {criando?.pessoa===e.equipe&&
-                <div style={{marginTop:8,padding:"9px 10px",borderRadius:8,fontSize:12,
-                  border:`1px solid ${C.amber}`,background:C.card}}>
-                  <div style={{marginBottom:7}}>
-                    Esta turma não está no cadastro. Criar como <b>{criando.frente}</b>, em que canteiro?
-                  </div>
-                  <div style={{display:"flex",gap:7,alignItems:"center",flexWrap:"wrap"}}>
-                    {(canteiros.length?canteiros:[{id:"INTERLAGOS",nome:"Interlagos"}]).map(c=>
-                      <button key={c.id} disabled={!!trocando} onClick={()=>criarTurma(c.id)}
-                        style={{padding:"5px 11px",borderRadius:8,fontSize:12,fontWeight:700,
-                          cursor:trocando?"wait":"pointer",border:"1px solid rgba(59,130,246,0.45)",
-                          background:C.accentBg,color:C.accent}}>
-                        {c.nome||c.id}
-                      </button>)}
-                    <button onClick={()=>setCriando(null)}
-                      style={{fontSize:12,color:C.textDim,background:"none",border:"none",
-                        cursor:"pointer"}}>cancelar</button>
-                  </div>
-                  <div style={{marginTop:7,color:C.textDim,fontSize:11}}>
-                    Entra <b>inativa no Itinerário</b> — o Sugerir só vai usá-la depois que você
-                    completar quantas OS cabem no dia, lá.
-                  </div>
-                </div>}
-
-              {desfazer?.pessoa===e.equipe&&
-                <div style={{marginTop:8,padding:"7px 10px",borderRadius:8,fontSize:11.5,
-                  border:`1px solid ${C.border}`,background:C.card,display:"flex",gap:9,
-                  alignItems:"center",flexWrap:"wrap"}}>
-                  <span>agora é <b>{desfazer.para}</b>{desfazer.de?` (era ${desfazer.de})`:""}</span>
-                  <button onClick={async()=>{
-                      const d=desfazer; setDesfazer(null);
-                      try{ await salvarEquipe(d.turma,{tipo:d.de,tipos:d.de?[d.de]:[]},sess);
-                           recarregarFrentes(); }
-                      catch(err){ setErro(String(err.message||err)); }
-                    }}
-                    style={{fontSize:11.5,color:C.accent,background:"none",border:"none",
-                      cursor:"pointer",textDecoration:"underline"}}>desfazer</button>
-                  <button onClick={()=>setDesfazer(null)}
-                    style={{marginLeft:"auto",fontSize:11.5,color:C.textDim,background:"none",
-                      border:"none",cursor:"pointer"}}>ok</button>
-                </div>}
-              {podeTrocar&&!info?.turma&&
-                <div style={{display:"flex",gap:7,marginTop:7,paddingLeft:24,flexWrap:"wrap"}}>
-                  <span style={{fontSize:11,color:C.textDim,fontFamily:FONTE_NUM,
-                    whiteSpace:"nowrap"}}>{e.qtd} serv · {e.os} OS</span>
-                  <span title="esta pessoa nunca apareceu como líder no Resumo do Dia"
-                    style={{fontSize:10.5,color:C.textDim}}>sem turma no Resumo do Dia</span>
-                </div>}
-            </div>;
+              <span style={{flex:1,minWidth:0,overflow:"hidden",textOverflow:"ellipsis",
+                whiteSpace:"nowrap"}}>{e.equipe}</span>
+              <span style={{fontSize:11,color:C.textDim,fontFamily:FONTE_NUM,
+                whiteSpace:"nowrap"}}>{e.qtd} serv · {e.os} OS</span>
+            </label>;
           })}
               </div>
             </div>;
