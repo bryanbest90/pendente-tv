@@ -6700,13 +6700,48 @@ function AnaliseView({sess}){
   const admin=!!sess?.perfil?.analise_admin;
 
   // ---------- lista de equipes do dia escolhido ----------
-  useEffect(()=>{
+  /* `dia` entra na dependência porque a turma é do dia: a mesma
+     pessoa pode ter liderado outra turma na semana passada. */
+  const recarregarFrentes=useCallback(()=>{
     if(!tok)return;
-    /* `dia` entra na dependência porque a turma é do dia: a mesma
-       pessoa pode ter liderado outra turma na semana passada. */
     nova().then(t=>fetchFrentesDasEquipes(t,dia))
       .then(m=>{setSemFrenteView(m===null);setFrentes(m||{});}).catch(()=>{});
   },[tok,nova,dia]);
+  useEffect(recarregarFrentes,[recarregarFrentes]);
+
+  /* TROCAR A FRENTE DAQUI.
+
+     O que muda é o `tipo` da TURMA, no cadastro — não um rótulo desta
+     tela. Então vale para todo o resto do sistema (o Sugerir, a aba
+     Cadastro) e para todos os dias, passados inclusive, porque a
+     frente não é guardada por dia. É o certo: equipe que mudou de
+     frente mudou mesmo. Mas é o tipo de coisa que, feita sem querer
+     num arrastar de mouse, ninguém descobre — por isso o aviso fica
+     escrito na tela e todo troca tem desfazer.
+
+     Turma que não está no cadastro NÃO é criada aqui: a linha tem
+     canteiro, OS por dia e TSS bloqueadas, e existem dois canteiros
+     (INTERLAGOS e EMBU). Chutar isso daqui encheria o Sugerir de
+     equipe meia-boca. Essas vão para a aba Cadastro. */
+  const [trocando,setTrocando]=useState(null);
+  const [desfazer,setDesfazer]=useState(null);   // {turma, de, para}
+  /* Quem edita o cadastro em outro lugar edita aqui. Não inventei
+     permissão nova: trocar a frente daqui é mexer no mesmo cadastro
+     da aba Cadastro, então é a mesma chave. */
+  const podeTrocar=!!sess?.perfil?.pode_cadastro;
+  const trocarFrente=async(pessoa,nova_)=>{
+    const t=frentes[pessoa]?.turma; if(!t) return;
+    const antes=frentes[pessoa]?.frente||null;
+    if(nova_===antes) return;
+    setTrocando(pessoa); setErro(null);
+    try{
+      const r=await salvarEquipe(t,{tipo:nova_,tipos:[nova_]},sess);
+      if(!r) throw new Error(`A turma "${t}" não está no cadastro — crie-a na aba Cadastro.`);
+      setDesfazer({turma:t,de:antes,para:nova_,pessoa});
+      recarregarFrentes();
+    }catch(e){ setErro(String(e.message||e)); }
+    setTrocando(null);
+  };
 
   useEffect(()=>{
     if(!tok||!dia)return;
@@ -7163,6 +7198,31 @@ function AnaliseView({sess}){
           não dá para saber de que frente é cada equipe, e todas ficam em "sem frente".
         </div>}
 
+        {/* O DESFAZER, e o aviso de que a troca é do cadastro.
+            Trocar a frente aqui muda a turma para o sistema inteiro e
+            para todos os dias — quem não souber disso acha que está
+            só arrumando a tela de hoje. */}
+        {podeTrocar&&!semFrenteView&&!desfazer&&
+          <div style={{fontSize:11,color:C.textDim,marginBottom:10}}>
+            Trocando a frente aqui, você muda a turma no cadastro — vale para o Sugerir
+            e para todos os dias, não só para este.
+          </div>}
+        {desfazer&&<div style={{fontSize:12,marginBottom:10,padding:"8px 11px",borderRadius:9,
+          border:`1px solid ${C.border}`,background:C.card,display:"flex",gap:10,
+          alignItems:"center",flexWrap:"wrap"}}>
+          <span><b>{desfazer.turma}</b> passou de {desfazer.de||"sem frente"} para {desfazer.para}.</span>
+          <button onClick={async()=>{
+              const d=desfazer; setDesfazer(null);
+              try{ await salvarEquipe(d.turma,{tipo:d.de,tipos:d.de?[d.de]:[]},sess); recarregarFrentes(); }
+              catch(e){ setErro(String(e.message||e)); }
+            }}
+            style={{fontSize:12,color:C.accent,background:"none",border:"none",cursor:"pointer",
+              textDecoration:"underline"}}>desfazer</button>
+          <button onClick={()=>setDesfazer(null)}
+            style={{marginLeft:"auto",fontSize:12,color:C.textDim,background:"none",
+              border:"none",cursor:"pointer"}}>ok</button>
+        </div>}
+
         {(()=>{
           /* AGRUPADAS POR FRENTE, com a frente vinda da tabela
              `equipe` — a mesma que o Sugerir usa. Escrever aqui uma
@@ -7203,10 +7263,12 @@ function AnaliseView({sess}){
               <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(280px,1fr))",gap:8}}>
           {doGrupo.map(e=>{
             const on=sel.has(e.equipe);
-            return <label key={e.equipe} style={{display:"flex",alignItems:"center",gap:9,padding:"8px 11px",
-              borderRadius:9,cursor:"pointer",fontSize:13,
+            const info=frentes[e.equipe];
+            return <div key={e.equipe} style={{display:"flex",alignItems:"center",gap:9,padding:"8px 11px",
+              borderRadius:9,fontSize:13,
               border:`1px solid ${on?"rgba(59,130,246,0.45)":C.border}`,
-              background:on?C.accentBg:"transparent"}}>
+              background:on?C.accentBg:"transparent",opacity:trocando===e.equipe?0.5:1}}>
+              <label style={{display:"flex",alignItems:"center",gap:9,flex:1,minWidth:0,cursor:"pointer"}}>
               <input type="checkbox" checked={on} onChange={()=>setSel(s=>{
                 const n=new Set(s); n.has(e.equipe)?n.delete(e.equipe):n.add(e.equipe); return n;})}/>
               <span style={{flex:1,minWidth:0}}>
@@ -7221,8 +7283,23 @@ function AnaliseView({sess}){
                     {frentes[e.equipe].turma}
                   </span>}
               </span>
-              <span style={{fontSize:11,color:C.textDim,fontFamily:FONTE_NUM}}>{e.qtd} serv · {e.os} OS</span>
-            </label>;
+              </label>
+              <span style={{fontSize:11,color:C.textDim,fontFamily:FONTE_NUM,whiteSpace:"nowrap"}}>{e.qtd} serv · {e.os} OS</span>
+              {/* A troca fica fora do <label> de propósito: dentro
+                  dele, clicar no seletor marcaria a caixa junto. */}
+              {podeTrocar&&info?.turma&&
+                <select value={info.frente||""} disabled={trocando===e.equipe}
+                  onChange={ev=>trocarFrente(e.equipe,ev.target.value)}
+                  title={`muda a frente da turma ${info.turma} no cadastro`}
+                  style={{fontSize:11,padding:"3px 5px",borderRadius:7,cursor:"pointer",
+                    border:`1px solid ${C.border}`,background:C.bg,color:info.frente?C.text:C.amber}}>
+                  {!info.frente&&<option value="">sem frente</option>}
+                  {TIPOS_ORD.map(t=><option key={t} value={t}>{t}</option>)}
+                </select>}
+              {podeTrocar&&!info?.turma&&
+                <span title="esta pessoa nunca apareceu como líder no Resumo do Dia"
+                  style={{fontSize:10.5,color:C.textDim}}>sem turma</span>}
+            </div>;
           })}
               </div>
             </div>;
