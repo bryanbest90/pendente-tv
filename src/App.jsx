@@ -6558,6 +6558,21 @@ async function criarPedido(tok,dia,equipes,uid,nome){
    CASCADE leva a analise_foto) e os arquivos ficam órfãos no bucket,
    ocupando espaço que ninguém mais sabe de quem é.
    Quem pode isso é decidido no banco, não aqui. */
+/* DEVOLVE O PEDIDO PARA A FILA. O robô pega o mais antigo que esteja
+   em "na_fila", então isto é tudo que uma segunda tentativa precisa.
+
+   Não apaga o que já veio: ele pula as OS que já têm foto e continua
+   de onde parou — num pedido de 60 OS que morreu na 50ª, a segunda
+   tentativa faz 10, não 60. Por isso o botão aparece também quando a
+   falha deixou fotos para trás. */
+async function reenfileirarPedido(tok,pedidoId){
+  const r=await fetch(SUPABASE_URL+`/rest/v1/analise_pedido?id=eq.${pedidoId}`,
+    {method:"PATCH",headers:{...authHeaders(tok),"Prefer":"return=representation"},
+     body:JSON.stringify({estado:"na_fila",erro:null,comecou_em:null})});
+  if(!r.ok) throw new Error(`${r.status} ${(await r.text()).slice(0,160)}`);
+  return (await r.json())[0]||null;
+}
+
 async function apagarPedido(tok,pedidoId){
   const r=await fetch(SUPABASE_URL+`/rest/v1/analise_foto?pedido_id=eq.${pedidoId}`+
     `&select=caminho,caminho_min`,{headers:authHeaders(tok)});
@@ -6874,6 +6889,7 @@ function AnaliseView({sess}){
   const [sóFaltando,setSóFaltando]=useState(false);
   const [lupa,setLupa]=useState(null);
   const [apagando,setApagando]=useState(null);
+  const [tentando,setTentando]=useState(null);
   const admin=!!sess?.perfil?.analise_admin;
 
   // ---------- lista de equipes do dia escolhido ----------
@@ -7282,6 +7298,32 @@ function AnaliseView({sess}){
           </div>}
       </div>
       <span style={{fontSize:12,color:cor,fontWeight:feito?700:400}}>{texto}</span>
+      {/* TENTAR DE NOVO. Falha de coleta quase sempre é de fora — o
+          GEOCALL fora do ar, a sessão disputada, o relatório que não
+          saiu — e nisso a segunda tentativa costuma passar. Sem o
+          botão, o jeito era apagar o pedido e refazer na mão,
+          perdendo as fotos que já tinham vindo.
+
+          Ele continua de onde parou: o robô pula as OS que já têm
+          foto. (Bryan, 01/12/2026) */}
+      {p.estado==="falhou"&&<button
+        onClick={async()=>{
+          setTentando(p.id);
+          try{ await reenfileirarPedido(await nova(),p.id); recarregarPedidos(); }
+          catch(e){ setErro(e.message); }
+          setTentando(null);
+        }}
+        disabled={tentando===p.id}
+        title="põe o pedido de volta na fila — ele continua de onde parou"
+        style={{display:"flex",alignItems:"center",gap:6,padding:"6px 11px",borderRadius:8,
+          fontSize:12,cursor:tentando===p.id?"wait":"pointer",
+          border:"1px solid rgba(59,130,246,0.45)",background:C.accentBg,color:C.accent}}>
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+          strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/>
+        </svg>
+        {tentando===p.id?"indo…":"tentar de novo"}
+      </button>}
       {admin&&<button
         onClick={async()=>{
           /* Duas etapas de propósito: o primeiro clique pergunta, o
