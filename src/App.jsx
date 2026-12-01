@@ -6727,10 +6727,13 @@ function AnaliseView({sess}){
      equipe meia-boca. Essas vão para a aba Cadastro. */
   const [trocando,setTrocando]=useState(null);
   const [desfazer,setDesfazer]=useState(null);   // {turma, de, para}
-  /* Quem edita o cadastro em outro lugar edita aqui. Não inventei
-     permissão nova: trocar a frente daqui é mexer no mesmo cadastro
-     da aba Cadastro, então é a mesma chave. */
-  const podeTrocar=!!sess?.perfil?.pode_cadastro;
+  /* QUEM TROCA A FRENTE é quem administra esta aba, não quem só
+     julga foto. O Bryan pediu que ficasse visível só para ele e o
+     Yuri (01/12/2026), e `analise_admin` é exatamente essa chave —
+     já é ela que libera apagar pedido e ver quem pediu cada um.
+     Lista de e-mail no código seria a mesma regra em dois lugares, e
+     quebraria calada no dia em que alguém mudasse de função. */
+  const podeTrocar=!!sess?.perfil?.analise_admin;
   const [criando,setCriando]=useState(null);   // {pessoa,turma,frente}
   const [canteiros,setCanteiros]=useState([]);
   useEffect(()=>{fetchCanteiros().then(c=>setCanteiros(c||[])).catch(()=>{});},[]);
@@ -7240,49 +7243,6 @@ function AnaliseView({sess}){
             Trocando a frente aqui, você muda a turma no cadastro — vale para o Sugerir
             e para todos os dias, não só para este.
           </div>}
-        {/* CRIAR A TURMA. Só o canteiro é perguntado, porque é a única
-            coisa que não dá para deduzir — existem dois. O resto a
-            turma recebe inativa, e quem quiser que o Sugerir a use
-            completa no Itinerário. */}
-        {criando&&<div style={{fontSize:12,marginBottom:10,padding:"10px 12px",borderRadius:9,
-          border:`1px solid ${C.amber}`,background:C.card}}>
-          <div style={{marginBottom:7}}>
-            A turma <b>{criando.turma}</b> não está no cadastro. Criar como <b>{criando.frente}</b>?
-          </div>
-          <div style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap"}}>
-            <span style={{color:C.textDim}}>canteiro:</span>
-            {(canteiros.length?canteiros:[{id:"INTERLAGOS",nome:"Interlagos"}]).map(c=>
-              <button key={c.id} disabled={!!trocando} onClick={()=>criarTurma(c.id)}
-                style={{padding:"6px 13px",borderRadius:8,fontSize:12,fontWeight:700,
-                  cursor:trocando?"wait":"pointer",border:"1px solid rgba(59,130,246,0.45)",
-                  background:C.accentBg,color:C.accent}}>
-                criar em {c.nome||c.id}
-              </button>)}
-            <button onClick={()=>setCriando(null)}
-              style={{marginLeft:"auto",fontSize:12,color:C.textDim,background:"none",
-                border:"none",cursor:"pointer"}}>cancelar</button>
-          </div>
-          <div style={{marginTop:7,color:C.textDim}}>
-            Ela entra <b>inativa no Itinerário</b> — o Sugerir não vai usá-la até você
-            completar quantas OS cabem no dia, lá na aba Itinerário.
-          </div>
-        </div>}
-
-        {desfazer&&<div style={{fontSize:12,marginBottom:10,padding:"8px 11px",borderRadius:9,
-          border:`1px solid ${C.border}`,background:C.card,display:"flex",gap:10,
-          alignItems:"center",flexWrap:"wrap"}}>
-          <span><b>{desfazer.turma}</b> passou de {desfazer.de||"sem frente"} para {desfazer.para}.</span>
-          <button onClick={async()=>{
-              const d=desfazer; setDesfazer(null);
-              try{ await salvarEquipe(d.turma,{tipo:d.de,tipos:d.de?[d.de]:[]},sess); recarregarFrentes(); }
-              catch(e){ setErro(String(e.message||e)); }
-            }}
-            style={{fontSize:12,color:C.accent,background:"none",border:"none",cursor:"pointer",
-              textDecoration:"underline"}}>desfazer</button>
-          <button onClick={()=>setDesfazer(null)}
-            style={{marginLeft:"auto",fontSize:12,color:C.textDim,background:"none",
-              border:"none",cursor:"pointer"}}>ok</button>
-        </div>}
 
         {(()=>{
           /* AGRUPADAS POR FRENTE, com a frente vinda da tabela
@@ -7372,6 +7332,52 @@ function AnaliseView({sess}){
                   {!info.cadastrada&&
                     <span title="a turma existe no Resumo do Dia mas não no cadastro de equipes"
                       style={{fontSize:10,color:C.amber,whiteSpace:"nowrap"}}>fora do cadastro</span>}
+                </div>}
+
+              {/* A PERGUNTA NASCE NO CARTÃO CLICADO, não no topo da
+                  lista. Na primeira versão ela aparecia lá em cima,
+                  perto do filtro — e quem clica num cartão do meio da
+                  lista não vê nada acontecer. */}
+              {criando?.pessoa===e.equipe&&
+                <div style={{marginTop:8,padding:"9px 10px",borderRadius:8,fontSize:12,
+                  border:`1px solid ${C.amber}`,background:C.card}}>
+                  <div style={{marginBottom:7}}>
+                    Esta turma não está no cadastro. Criar como <b>{criando.frente}</b>, em que canteiro?
+                  </div>
+                  <div style={{display:"flex",gap:7,alignItems:"center",flexWrap:"wrap"}}>
+                    {(canteiros.length?canteiros:[{id:"INTERLAGOS",nome:"Interlagos"}]).map(c=>
+                      <button key={c.id} disabled={!!trocando} onClick={()=>criarTurma(c.id)}
+                        style={{padding:"5px 11px",borderRadius:8,fontSize:12,fontWeight:700,
+                          cursor:trocando?"wait":"pointer",border:"1px solid rgba(59,130,246,0.45)",
+                          background:C.accentBg,color:C.accent}}>
+                        {c.nome||c.id}
+                      </button>)}
+                    <button onClick={()=>setCriando(null)}
+                      style={{fontSize:12,color:C.textDim,background:"none",border:"none",
+                        cursor:"pointer"}}>cancelar</button>
+                  </div>
+                  <div style={{marginTop:7,color:C.textDim,fontSize:11}}>
+                    Entra <b>inativa no Itinerário</b> — o Sugerir só vai usá-la depois que você
+                    completar quantas OS cabem no dia, lá.
+                  </div>
+                </div>}
+
+              {desfazer?.pessoa===e.equipe&&
+                <div style={{marginTop:8,padding:"7px 10px",borderRadius:8,fontSize:11.5,
+                  border:`1px solid ${C.border}`,background:C.card,display:"flex",gap:9,
+                  alignItems:"center",flexWrap:"wrap"}}>
+                  <span>agora é <b>{desfazer.para}</b>{desfazer.de?` (era ${desfazer.de})`:""}</span>
+                  <button onClick={async()=>{
+                      const d=desfazer; setDesfazer(null);
+                      try{ await salvarEquipe(d.turma,{tipo:d.de,tipos:d.de?[d.de]:[]},sess);
+                           recarregarFrentes(); }
+                      catch(err){ setErro(String(err.message||err)); }
+                    }}
+                    style={{fontSize:11.5,color:C.accent,background:"none",border:"none",
+                      cursor:"pointer",textDecoration:"underline"}}>desfazer</button>
+                  <button onClick={()=>setDesfazer(null)}
+                    style={{marginLeft:"auto",fontSize:11.5,color:C.textDim,background:"none",
+                      border:"none",cursor:"pointer"}}>ok</button>
                 </div>}
               {podeTrocar&&!info?.turma&&
                 <div style={{display:"flex",gap:7,marginTop:7,paddingLeft:24,flexWrap:"wrap"}}>
