@@ -7368,8 +7368,21 @@ function AnaliseView({sess}){
 
   const terminado=(p)=>{const a=andamento[p.id];
     return p.estado==="pronto"&&a&&a.fotos>0&&a.julgadas>=a.fotos;};
-  const pedidosAbertos=pedidos.filter(p=>!terminado(p));
-  const pedidosFeitos=pedidos.filter(terminado);
+  /* DO DIA MAIS ANTIGO PARA O MAIS NOVO, que é a ordem em que se
+     julga. (Bryan, 01/12/2026)
+
+     A ordenação é AQUI e não na busca de propósito: a busca pega os
+     40 pedidos mais RECENTES (`order=pedido_em.desc&limit=40`), e
+     isso é o que decide quais aparecem. Virando a ordem lá, o limite
+     passaria a guardar os 40 mais antigos e pedido novo sumiria da
+     lista sem ninguém entender por quê.
+
+     Dois pedidos do mesmo dia — um refeito, por exemplo — ficam na
+     ordem em que foram pedidos. */
+  const porDia=(a,b)=>String(a.dia).localeCompare(String(b.dia))
+    ||String(a.pedido_em||"").localeCompare(String(b.pedido_em||""));
+  const pedidosAbertos=pedidos.filter(p=>!terminado(p)).sort(porDia);
+  const pedidosFeitos=pedidos.filter(terminado).sort(porDia);
 
   // ====================== TELA DE PEDIR ======================
   return <div>
