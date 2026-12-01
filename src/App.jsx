@@ -7325,12 +7325,17 @@ function AnaliseView({sess}){
           {doGrupo.map(e=>{
             const on=sel.has(e.equipe);
             const info=frentes[e.equipe];
-            return <div key={e.equipe} style={{display:"flex",alignItems:"center",gap:9,padding:"8px 11px",
+            /* DUAS LINHAS, e não uma. Na primeira versão o nome, a
+               contagem, o seletor e o aviso disputavam os 280px do
+               cartão — e quem encolhia era o nome, justamente o que
+               se precisa ler para escolher a frente: sobrava uma
+               letra. O nome fica em cima, o resto embaixo. */
+            return <div key={e.equipe} style={{padding:"8px 11px",
               borderRadius:9,fontSize:13,
               border:`1px solid ${on?"rgba(59,130,246,0.45)":C.border}`,
               background:on?C.accentBg:"transparent",opacity:trocando===e.equipe?0.5:1}}>
-              <label style={{display:"flex",alignItems:"center",gap:9,flex:1,minWidth:0,cursor:"pointer"}}>
-              <input type="checkbox" checked={on} onChange={()=>setSel(s=>{
+              <label style={{display:"flex",alignItems:"flex-start",gap:9,cursor:"pointer"}}>
+              <input type="checkbox" checked={on} style={{marginTop:3}} onChange={()=>setSel(s=>{
                 const n=new Set(s); n.has(e.equipe)?n.delete(e.equipe):n.add(e.equipe); return n;})}/>
               <span style={{flex:1,minWidth:0}}>
                 <span style={{display:"block",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{e.equipe}</span>
@@ -7344,25 +7349,37 @@ function AnaliseView({sess}){
                     {frentes[e.equipe].turma}
                   </span>}
               </span>
+                {!podeTrocar&&<span style={{fontSize:11,color:C.textDim,fontFamily:FONTE_NUM,
+                  whiteSpace:"nowrap",marginTop:2}}>{e.qtd} serv · {e.os} OS</span>}
               </label>
-              <span style={{fontSize:11,color:C.textDim,fontFamily:FONTE_NUM,whiteSpace:"nowrap"}}>{e.qtd} serv · {e.os} OS</span>
-              {/* A troca fica fora do <label> de propósito: dentro
-                  dele, clicar no seletor marcaria a caixa junto. */}
+              {/* A troca fica FORA do <label>: dentro dele, clicar no
+                  seletor marcaria a caixa de seleção junto. E a
+                  contagem desce para cá junto com ela, senão o nome
+                  divide a primeira linha e volta a ser cortado. */}
               {podeTrocar&&info?.turma&&
-                <select value={info.frente||""} disabled={trocando===e.equipe}
-                  onChange={ev=>trocarFrente(e.equipe,ev.target.value)}
-                  title={`muda a frente da turma ${info.turma} no cadastro`}
-                  style={{fontSize:11,padding:"3px 5px",borderRadius:7,cursor:"pointer",
-                    border:`1px solid ${C.border}`,background:C.bg,color:info.frente?C.text:C.amber}}>
-                  {!info.frente&&<option value="">sem frente</option>}
-                  {TIPOS_ORD.map(t=><option key={t} value={t}>{t}</option>)}
-                </select>}
-              {podeTrocar&&info?.turma&&!info.cadastrada&&
-                <span title="a turma existe no Resumo do Dia mas não no cadastro de equipes"
-                  style={{fontSize:10,color:C.amber}}>fora do cadastro</span>}
+                <div style={{display:"flex",alignItems:"center",gap:7,marginTop:7,
+                  paddingLeft:24,flexWrap:"wrap"}}>
+                  <span style={{fontSize:11,color:C.textDim,fontFamily:FONTE_NUM,
+                    whiteSpace:"nowrap"}}>{e.qtd} serv · {e.os} OS</span>
+                  <select value={info.frente||""} disabled={trocando===e.equipe}
+                    onChange={ev=>trocarFrente(e.equipe,ev.target.value)}
+                    title={`muda a frente da turma ${info.turma}`}
+                    style={{fontSize:11,padding:"3px 5px",borderRadius:7,cursor:"pointer",maxWidth:"100%",
+                      border:`1px solid ${C.border}`,background:C.bg,color:info.frente?C.text:C.amber}}>
+                    {!info.frente&&<option value="">sem frente</option>}
+                    {TIPOS_ORD.map(t=><option key={t} value={t}>{t}</option>)}
+                  </select>
+                  {!info.cadastrada&&
+                    <span title="a turma existe no Resumo do Dia mas não no cadastro de equipes"
+                      style={{fontSize:10,color:C.amber,whiteSpace:"nowrap"}}>fora do cadastro</span>}
+                </div>}
               {podeTrocar&&!info?.turma&&
-                <span title="esta pessoa nunca apareceu como líder no Resumo do Dia"
-                  style={{fontSize:10.5,color:C.textDim}}>sem turma</span>}
+                <div style={{display:"flex",gap:7,marginTop:7,paddingLeft:24,flexWrap:"wrap"}}>
+                  <span style={{fontSize:11,color:C.textDim,fontFamily:FONTE_NUM,
+                    whiteSpace:"nowrap"}}>{e.qtd} serv · {e.os} OS</span>
+                  <span title="esta pessoa nunca apareceu como líder no Resumo do Dia"
+                    style={{fontSize:10.5,color:C.textDim}}>sem turma no Resumo do Dia</span>
+                </div>}
             </div>;
           })}
               </div>
