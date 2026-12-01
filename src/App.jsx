@@ -6581,12 +6581,35 @@ async function apagarPedido(tok,pedidoId){
    que o Sugerir usa. Agrupar por frente aqui com uma regra própria
    seria uma segunda definição de "equipe de vazamento" para divergir
    da primeira. */
-async function fetchFrentesDasEquipes(tok){
-  const r=await fetch(SUPABASE_URL+"/rest/v1/equipe?select=nome,tipo,tipos&order=nome.asc",
-    {headers:authHeaders(tok)});
-  if(!r.ok) return {};
+/* A FRENTE DE QUEM DEU A BAIXA.
+
+   Esta tela lista a PESSOA (`execucao.equipe` — "JOSUE RODRIGUES DE
+   SOUSA") e o cadastro de frentes é por TURMA (`equipe.nome` —
+   "SAN INT - VAZAMENTO - JOSUE RODRIGUES"). Até 01/12/2026 isto lia a
+   tabela `equipe` direto e cruzava um nome com o outro: das 20
+   equipes de 01/11, ZERO casavam, e a tela inteira caía em
+   "sem frente".
+
+   Casar por semelhança de nome está fora de questão — medido nos
+   pares de verdade, "AILSON DA SILVA ARAUJO" lidera a turma
+   "SAN INT - VAZAMENTO - GUSTAVO" e "FERNANDA DE SOUZA INACIO" a
+   "SAN INT-PROG - TIAGO ALVES (PROVISORIO)". A ponte verdadeira está
+   no Resumo do Dia, que grava turma e líder na mesma linha, e é ela
+   que as views do `sql/frente_das_equipes.sql` fazem.
+
+   Pede as duas: a do DIA (a turma em que a pessoa estava naquele dia)
+   e a de sempre, para o dia em que o Resumo do Dia falhou. */
+async function fetchFrentesDasEquipes(tok,dia){
+  const h=authHeaders(tok);
+  const [rg,rd]=await Promise.all([
+    fetch(SUPABASE_URL+"/rest/v1/v_lider_frente?select=lider,turma,frente&limit=1000",{headers:h}),
+    dia?fetch(SUPABASE_URL+`/rest/v1/v_lider_frente_dia?dia=eq.${dia}&select=lider,turma,frente&limit=1000`,
+      {headers:h}):Promise.resolve(null),
+  ]);
+  if(!rg.ok) return null;   // view ainda não criada: quem chama avisa na tela
   const m={};
-  for(const e of await r.json()) m[e.nome]=e.tipo||(e.tipos||[])[0]||null;
+  for(const x of await rg.json()) m[x.lider]={turma:x.turma,frente:x.frente,doDia:false};
+  if(rd&&rd.ok) for(const x of await rd.json()) m[x.lider]={turma:x.turma,frente:x.frente,doDia:true};
   return m;
 }
 
@@ -6657,7 +6680,8 @@ function AnaliseView({sess}){
 
   const [dia,setDia]=useState(ontem());
   const [equipes,setEquipes]=useState(null);
-  const [frentes,setFrentes]=useState({});
+  const [frentes,setFrentes]=useState({});   // pessoa -> {turma,frente,doDia}
+  const [semFrenteView,setSemFrenteView]=useState(false);
   const [busca,setBusca]=useState("");
   const [sel,setSel]=useState(new Set());
   const [pedidos,setPedidos]=useState([]);
@@ -6678,8 +6702,11 @@ function AnaliseView({sess}){
   // ---------- lista de equipes do dia escolhido ----------
   useEffect(()=>{
     if(!tok)return;
-    nova().then(t=>fetchFrentesDasEquipes(t)).then(setFrentes).catch(()=>{});
-  },[tok,nova]);
+    /* `dia` entra na dependência porque a turma é do dia: a mesma
+       pessoa pode ter liderado outra turma na semana passada. */
+    nova().then(t=>fetchFrentesDasEquipes(t,dia))
+      .then(m=>{setSemFrenteView(m===null);setFrentes(m||{});}).catch(()=>{});
+  },[tok,nova,dia]);
 
   useEffect(()=>{
     if(!tok||!dia)return;
@@ -7124,9 +7151,17 @@ function AnaliseView({sess}){
         {/* Buscar por nome. Com 40 equipes no dia, varrer a lista com
             o olho é mais lento que digitar três letras. */}
         <input value={busca} onChange={e=>setBusca(e.target.value)}
-          placeholder="filtrar equipe pelo nome…"
+          placeholder="filtrar pelo nome, pela turma ou pela frente…"
           style={{width:"100%",boxSizing:"border-box",marginBottom:12,padding:"8px 11px",
             borderRadius:9,border:`1px solid ${C.border}`,background:C.bg,color:C.text,fontSize:13}}/>
+
+        {/* Sem as views, TODAS caem em "sem frente" — que foi
+            exatamente o que a tela mostrou por semanas sem dizer o
+            motivo. Melhor falar. */}
+        {semFrenteView&&<div style={{fontSize:12,color:C.amber,marginBottom:10}}>
+          Falta rodar o <code>sql/frente_das_equipes.sql</code> no Supabase — sem ele
+          não dá para saber de que frente é cada equipe, e todas ficam em "sem frente".
+        </div>}
 
         {(()=>{
           /* AGRUPADAS POR FRENTE, com a frente vinda da tabela
@@ -7139,12 +7174,13 @@ function AnaliseView({sess}){
           // casa pelo nome da equipe OU pela frente: digitar "reposicao"
           // traz a frente inteira, e "josue" traz uma pessoa só
           const vistas=alvo?equipes.filter(e=>
-            norm(e.equipe).includes(alvo)||norm(frentes[e.equipe]||"").includes(alvo)):equipes;
+            norm(e.equipe).includes(alvo)||norm(frentes[e.equipe]?.frente||"").includes(alvo)
+            ||norm(frentes[e.equipe]?.turma||"").includes(alvo)):equipes;
           if(!vistas.length) return <div style={{fontSize:13,color:C.textDim,marginBottom:14}}>
             Nenhuma equipe com esse nome neste dia.</div>;
           const grupos=new Map();
           for(const e of vistas){
-            const f=frentes[e.equipe]||"sem frente";
+            const f=frentes[e.equipe]?.frente||"sem frente";
             if(!grupos.has(f)) grupos.set(f,[]);
             grupos.get(f).push(e);
           }
@@ -7173,7 +7209,18 @@ function AnaliseView({sess}){
               background:on?C.accentBg:"transparent"}}>
               <input type="checkbox" checked={on} onChange={()=>setSel(s=>{
                 const n=new Set(s); n.has(e.equipe)?n.delete(e.equipe):n.add(e.equipe); return n;})}/>
-              <span style={{flex:1,minWidth:0,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{e.equipe}</span>
+              <span style={{flex:1,minWidth:0}}>
+                <span style={{display:"block",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{e.equipe}</span>
+                {/* A TURMA, embaixo do nome de quem baixou. É ela que
+                    decide a frente, então mostrá-la deixa conferir o
+                    vínculo sem abrir o cadastro — e é assim que um
+                    vínculo errado aparece, em vez de passar batido. */}
+                {frentes[e.equipe]?.turma&&
+                  <span style={{display:"block",fontSize:10.5,color:C.textDim,
+                    overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>
+                    {frentes[e.equipe].turma}
+                  </span>}
+              </span>
               <span style={{fontSize:11,color:C.textDim,fontFamily:FONTE_NUM}}>{e.qtd} serv · {e.os} OS</span>
             </label>;
           })}
