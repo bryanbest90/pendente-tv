@@ -35,6 +35,11 @@
 DROP VIEW IF EXISTS v_lider_frente_dia;
 DROP VIEW IF EXISTS v_lider_frente;
 
+-- `cadastrada` separa duas coisas que "sem frente" misturava: a turma
+-- que está no cadastro mas sem frente marcada (é só marcar) e a que
+-- não está lá de jeito nenhum (precisa ser criada). Sem essa coluna a
+-- tela oferecia um seletor que não gravava nada. (01/12/2026)
+
 -- ── 1. A turma de cada pessoa NAQUELE dia ───────────────────
 -- É a resposta mais certa que existe: a tela pede as fotos de um dia,
 -- e a turma daquele dia está gravada. Pessoa que liderou duas turmas
@@ -51,7 +56,8 @@ WITH c AS (
    GROUP BY 1, 2, 3
 )
 SELECT DISTINCT ON (c.dia, c.lider)
-       c.dia, c.lider, c.turma, e.tipo AS frente, c.servicos
+       c.dia, c.lider, c.turma, e.tipo AS frente, c.servicos,
+       (e.nome IS NOT NULL) AS cadastrada
   FROM c
   LEFT JOIN equipe e ON e.nome = c.turma
  ORDER BY c.dia, c.lider, c.servicos DESC, c.turma;
@@ -74,7 +80,8 @@ WITH c AS (
    GROUP BY 1, 2
 )
 SELECT DISTINCT ON (c.lider)
-       c.lider, c.turma, e.tipo AS frente, c.servicos, c.ultimo_dia
+       c.lider, c.turma, e.tipo AS frente, c.servicos, c.ultimo_dia,
+       (e.nome IS NOT NULL) AS cadastrada
   FROM c
   LEFT JOIN equipe e ON e.nome = c.turma
  ORDER BY c.lider, c.ultimo_dia DESC, c.servicos DESC, c.turma;

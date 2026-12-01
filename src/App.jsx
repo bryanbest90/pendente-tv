@@ -6601,15 +6601,17 @@ async function apagarPedido(tok,pedidoId){
    e a de sempre, para o dia em que o Resumo do Dia falhou. */
 async function fetchFrentesDasEquipes(tok,dia){
   const h=authHeaders(tok);
+  const cols="lider,turma,frente,cadastrada";
   const [rg,rd]=await Promise.all([
-    fetch(SUPABASE_URL+"/rest/v1/v_lider_frente?select=lider,turma,frente&limit=1000",{headers:h}),
-    dia?fetch(SUPABASE_URL+`/rest/v1/v_lider_frente_dia?dia=eq.${dia}&select=lider,turma,frente&limit=1000`,
+    fetch(SUPABASE_URL+`/rest/v1/v_lider_frente?select=${cols}&limit=1000`,{headers:h}),
+    dia?fetch(SUPABASE_URL+`/rest/v1/v_lider_frente_dia?dia=eq.${dia}&select=${cols}&limit=1000`,
       {headers:h}):Promise.resolve(null),
   ]);
   if(!rg.ok) return null;   // view ainda não criada: quem chama avisa na tela
   const m={};
-  for(const x of await rg.json()) m[x.lider]={turma:x.turma,frente:x.frente,doDia:false};
-  if(rd&&rd.ok) for(const x of await rd.json()) m[x.lider]={turma:x.turma,frente:x.frente,doDia:true};
+  const põe=(x,doDia)=>{m[x.lider]={turma:x.turma,frente:x.frente,cadastrada:!!x.cadastrada,doDia};};
+  for(const x of await rg.json()) põe(x,false);
+  if(rd&&rd.ok) for(const x of await rd.json()) põe(x,true);
   return m;
 }
 
@@ -6729,16 +6731,47 @@ function AnaliseView({sess}){
      permissão nova: trocar a frente daqui é mexer no mesmo cadastro
      da aba Cadastro, então é a mesma chave. */
   const podeTrocar=!!sess?.perfil?.pode_cadastro;
+  const [criando,setCriando]=useState(null);   // {pessoa,turma,frente}
+  const [canteiros,setCanteiros]=useState([]);
+  useEffect(()=>{fetchCanteiros().then(c=>setCanteiros(c||[])).catch(()=>{});},[]);
   const trocarFrente=async(pessoa,nova_)=>{
-    const t=frentes[pessoa]?.turma; if(!t) return;
-    const antes=frentes[pessoa]?.frente||null;
+    const info=frentes[pessoa]; const t=info?.turma; if(!t) return;
+    const antes=info?.frente||null;
     if(nova_===antes) return;
+    /* TURMA FORA DO CADASTRO NÃO SE GRAVA, SE CRIA. Até 01/12/2026 a
+       tela mandava um PATCH por nome, que não achava linha nenhuma e
+       voltava sem erro visível: o Bryan escolhia a frente e nada
+       acontecia. Agora a view diz quem está cadastrada, e quem não
+       está abre a barra de criar — porque criar exige o canteiro, que
+       não dá para adivinhar (existem dois). */
+    if(!info.cadastrada){ setCriando({pessoa,turma:t,frente:nova_}); return; }
     setTrocando(pessoa); setErro(null);
     try{
       const r=await salvarEquipe(t,{tipo:nova_,tipos:[nova_]},sess);
-      if(!r) throw new Error(`A turma "${t}" não está no cadastro — crie-a na aba Cadastro.`);
+      if(!r) throw new Error(`A gravação não achou a turma "${t}" no cadastro.`);
       setDesfazer({turma:t,de:antes,para:nova_,pessoa});
       recarregarFrentes();
+    }catch(e){ setErro(String(e.message||e)); }
+    setTrocando(null);
+  };
+
+  /* A turma nasce INATIVA para o Itinerário. O que falta nela é o que
+     o Sugerir usa — quantas OS cabem no dia, TSS bloqueadas —, e
+     entrar ativa com esses campos chutados encheria o Sugerir de
+     equipe pela metade. Inativa, ela serve para o que foi criada:
+     agrupar esta tela por frente. Completar depois é no Itinerário. */
+  const criarTurma=async(canteiro)=>{
+    const c=criando; if(!c) return;
+    setTrocando(c.pessoa); setErro(null);
+    try{
+      const cab=authHeaders(await tokenFresco(sess));
+      const r=await fetch(SUPABASE_URL+"/rest/v1/equipe",
+        {method:"POST",headers:{...cab,"Prefer":"return=representation"},
+         body:JSON.stringify({nome:c.turma,tipo:c.frente,tipos:[c.frente],
+           canteiro_id:canteiro,ativa:false,os_por_dia:0,
+           tss_extra:[],tss_bloqueado:[],atualizado_em:new Date().toISOString()})});
+      if(!r.ok) throw new Error(`${r.status} ${(await r.text()).slice(0,180)}`);
+      setCriando(null); setDesfazer(null); recarregarFrentes();
     }catch(e){ setErro(String(e.message||e)); }
     setTrocando(null);
   };
@@ -7207,6 +7240,34 @@ function AnaliseView({sess}){
             Trocando a frente aqui, você muda a turma no cadastro — vale para o Sugerir
             e para todos os dias, não só para este.
           </div>}
+        {/* CRIAR A TURMA. Só o canteiro é perguntado, porque é a única
+            coisa que não dá para deduzir — existem dois. O resto a
+            turma recebe inativa, e quem quiser que o Sugerir a use
+            completa no Itinerário. */}
+        {criando&&<div style={{fontSize:12,marginBottom:10,padding:"10px 12px",borderRadius:9,
+          border:`1px solid ${C.amber}`,background:C.card}}>
+          <div style={{marginBottom:7}}>
+            A turma <b>{criando.turma}</b> não está no cadastro. Criar como <b>{criando.frente}</b>?
+          </div>
+          <div style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap"}}>
+            <span style={{color:C.textDim}}>canteiro:</span>
+            {(canteiros.length?canteiros:[{id:"INTERLAGOS",nome:"Interlagos"}]).map(c=>
+              <button key={c.id} disabled={!!trocando} onClick={()=>criarTurma(c.id)}
+                style={{padding:"6px 13px",borderRadius:8,fontSize:12,fontWeight:700,
+                  cursor:trocando?"wait":"pointer",border:"1px solid rgba(59,130,246,0.45)",
+                  background:C.accentBg,color:C.accent}}>
+                criar em {c.nome||c.id}
+              </button>)}
+            <button onClick={()=>setCriando(null)}
+              style={{marginLeft:"auto",fontSize:12,color:C.textDim,background:"none",
+                border:"none",cursor:"pointer"}}>cancelar</button>
+          </div>
+          <div style={{marginTop:7,color:C.textDim}}>
+            Ela entra <b>inativa no Itinerário</b> — o Sugerir não vai usá-la até você
+            completar quantas OS cabem no dia, lá na aba Itinerário.
+          </div>
+        </div>}
+
         {desfazer&&<div style={{fontSize:12,marginBottom:10,padding:"8px 11px",borderRadius:9,
           border:`1px solid ${C.border}`,background:C.card,display:"flex",gap:10,
           alignItems:"center",flexWrap:"wrap"}}>
@@ -7296,6 +7357,9 @@ function AnaliseView({sess}){
                   {!info.frente&&<option value="">sem frente</option>}
                   {TIPOS_ORD.map(t=><option key={t} value={t}>{t}</option>)}
                 </select>}
+              {podeTrocar&&info?.turma&&!info.cadastrada&&
+                <span title="a turma existe no Resumo do Dia mas não no cadastro de equipes"
+                  style={{fontSize:10,color:C.amber}}>fora do cadastro</span>}
               {podeTrocar&&!info?.turma&&
                 <span title="esta pessoa nunca apareceu como líder no Resumo do Dia"
                   style={{fontSize:10.5,color:C.textDim}}>sem turma</span>}
