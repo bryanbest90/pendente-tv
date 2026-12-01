@@ -53,6 +53,14 @@ WITH c AS (
     FROM em_rua r
    WHERE coalesce(btrim(r.lider), '')  <> ''
      AND coalesce(btrim(r.equipe), '') <> ''
+     -- NOME DE GENTE TEM LETRA. Em 27/08/2026 o robô do Resumo do Dia
+     -- leu uma tabela de totais como se fossem equipes e gravou 14
+     -- linhas em que TUDO é número — lider "121", equipe "7", os "42".
+     -- Elas viravam 13 turmas de mentira no alto desta tela, com nome
+     -- "1", "4", "25". Conferido: a trava descarta exatamente essas 14
+     -- linhas e nenhum nome de verdade. (01/12/2026)
+     AND btrim(r.lider)  ~ '[A-Za-zÀ-ÿ]'
+     AND btrim(r.equipe) ~ '[A-Za-zÀ-ÿ]'
    GROUP BY 1, 2, 3
 )
 SELECT DISTINCT ON (c.dia, c.lider)
@@ -77,6 +85,8 @@ WITH c AS (
     FROM em_rua
    WHERE coalesce(btrim(lider), '')  <> ''
      AND coalesce(btrim(equipe), '') <> ''
+     AND btrim(lider)  ~ '[A-Za-zÀ-ÿ]'      -- ver a nota na view do dia
+     AND btrim(equipe) ~ '[A-Za-zÀ-ÿ]'
    GROUP BY 1, 2
 )
 SELECT DISTINCT ON (c.lider)
