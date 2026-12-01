@@ -6570,7 +6570,17 @@ async function reenfileirarPedido(tok,pedidoId){
     {method:"PATCH",headers:{...authHeaders(tok),"Prefer":"return=representation"},
      body:JSON.stringify({estado:"na_fila",erro:null,comecou_em:null})});
   if(!r.ok) throw new Error(`${r.status} ${(await r.text()).slice(0,160)}`);
-  return (await r.json())[0]||null;
+  /* LISTA VAZIA AQUI NÃO É SUCESSO. Um UPDATE que o RLS esconde não
+     dá erro: o PostgREST responde 200 e devolve `[]`, porque para ele
+     "nenhuma linha visível mudou" é um resultado normal. Foi
+     exatamente o que aconteceu em 01/12/2026 — a tabela não tinha
+     política de UPDATE, o botão voltava na hora e nada acontecia, sem
+     uma mensagem sequer. */
+  const linhas=await r.json();
+  if(!linhas.length) throw new Error(
+    "O pedido não voltou para a fila: o banco não deixou alterar. "
+    +"Falta rodar o sql/analise_retentar.sql no Supabase.");
+  return linhas[0];
 }
 
 async function apagarPedido(tok,pedidoId){
@@ -7314,15 +7324,16 @@ function AnaliseView({sess}){
           setTentando(null);
         }}
         disabled={tentando===p.id}
-        title="põe o pedido de volta na fila — ele continua de onde parou"
-        style={{display:"flex",alignItems:"center",gap:6,padding:"6px 11px",borderRadius:8,
-          fontSize:12,cursor:tentando===p.id?"wait":"pointer",
-          border:"1px solid rgba(59,130,246,0.45)",background:C.accentBg,color:C.accent}}>
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+        title="tentar de novo — põe o pedido de volta na fila, continuando de onde parou"
+        aria-label="tentar de novo"
+        style={{display:"flex",alignItems:"center",justifyContent:"center",width:30,height:30,
+          borderRadius:8,cursor:tentando===p.id?"wait":"pointer",padding:0,
+          border:"1px solid rgba(59,130,246,0.45)",background:C.accentBg,color:C.accent,
+          opacity:tentando===p.id?0.5:1}}>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
           strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/>
         </svg>
-        {tentando===p.id?"indo…":"tentar de novo"}
       </button>}
       {admin&&<button
         onClick={async()=>{
