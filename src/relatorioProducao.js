@@ -376,30 +376,29 @@ export async function gerarRelatorioProducao({ag, modo, ini, fim, unidadeLabel, 
 
 
 /* ══════════════════════════════════════════════════════════
-   RELATÓRIO DE SERVIÇOS ABERTOS
+   RELATÓRIO DO PERÍODO — abertos de um lado, baixados do outro
 
-   OUTRA PERGUNTA, OUTRO ARQUIVO — e os números NÃO são os do
-   relatório acima. O de cima conta o trabalho DO PERÍODO; este conta
-   o destino DO QUE ENTROU no período. Medido em 23 a 30/11/2026, nas
-   quatro famílias de água: 164 executados ali, 109 aqui, 99 em comum.
-   As duas contas estão certas, e a aba Resumo escreve qual é qual —
-   é a única defesa contra alguém pôr os dois lado a lado numa reunião.
+   DOIS LADOS INDEPENDENTES, E A ABA RESUMO DIZ ISSO EM VOZ ALTA.
+   "Abertos" é datado pela inserção; "executados" e "não executados",
+   pelo dia da baixa. O serviço aberto em 20/11 e executado em 25/11
+   conta na execução da semana e não na abertura. Em 23 a 30/11/2026,
+   nas quatro famílias de água: 334 abertos, 371 baixas, 99 em comum.
+   Quem receber o arquivo vai tentar fechar uma coluna com a outra —
+   a nota existe para essa pessoa.
 
-   Mora no mesmo arquivo de propósito: o estilo (cabeçalho, listra,
-   filtro, impressão) é o mesmo e mora numa função só. Em arquivo
-   separado, o layout dos dois relatórios divergiria na primeira
-   mexida num deles.
+   Mora no mesmo arquivo do relatório de equipes de propósito: o
+   estilo (cabeçalho, listra, filtro, impressão) é o mesmo e mora numa
+   função só. Em arquivo separado, o layout dos dois divergiria na
+   primeira mexida num deles.
    (02/12/2026)
    ══════════════════════════════════════════════════════════ */
-export async function gerarRelatorioAbertos({ag, ini, fim, unidadeLabel, familiasLabel, usuario}){
+export async function gerarRelatorioPeriodo({ag, det, ini, fim, unidadeLabel, familiasLabel, usuario}){
   const {default:ExcelJS} = await import("exceljs");
   const wb = new ExcelJS.Workbook();
   wb.creator = "Pendente-TV";
   wb.created = new Date();
 
   const LARANJA = "FFF59E0B";
-  const VERMELHO = "FFEF4444";
-  const pct = q => ag.abertos>0 ? q/ag.abertos : 0;
 
   /* ─────────────── 1. Resumo ─────────────── */
   const rs = wb.addWorksheet("Resumo", {properties:{tabColor:{argb:AZUL}}});
@@ -407,7 +406,7 @@ export async function gerarRelatorioAbertos({ag, ini, fim, unidadeLabel, familia
 
   rs.mergeCells("A1:E1");
   const t1 = rs.getCell("A1");
-  t1.value = "SERVIÇOS ABERTOS E SEU DESTINO";
+  t1.value = "ABERTOS E EXECUTADOS NO PERÍODO";
   t1.font = {bold:true, size:18, color:{argb:"FFFFFFFF"}, name:"Calibri"};
   t1.fill = {type:"pattern", pattern:"solid", fgColor:{argb:TINTA}};
   t1.alignment = {vertical:"middle", horizontal:"left", indent:1};
@@ -415,18 +414,18 @@ export async function gerarRelatorioAbertos({ag, ini, fim, unidadeLabel, familia
 
   rs.mergeCells("A2:E2");
   const t2 = rs.getCell("A2");
-  t2.value = `Abertos de ${dataBR(ini)} a ${dataBR(fim)}  ·  ${unidadeLabel}  ·  ${familiasLabel}`;
+  t2.value = `${dataBR(ini)} a ${dataBR(fim)}  ·  ${unidadeLabel}  ·  ${familiasLabel}`;
   t2.font = {size:11, color:{argb:"FFFFFFFF"}, name:"Calibri"};
   t2.fill = {type:"pattern", pattern:"solid", fgColor:{argb:AZUL}};
   t2.alignment = {vertical:"middle", horizontal:"left", indent:1};
   rs.getRow(2).height = 22;
 
   const kpis = [
-    ["Abertos",          ag.abertos,        AZUL],
-    ["Executados",       ag.executados,     VERDE],
-    ["Não executados",   ag.naoExecutados,  LARANJA],
-    ["Sem baixa",        ag.semBaixa,       VERMELHO],
-    ["Equipes",          ag.equipes.length, ROXO],
+    ["Abertos no período", ag.abertos,        AZUL],
+    ["Executados",         ag.executados,     VERDE],
+    ["Não executados",     ag.naoExecutados,  LARANJA],
+    ["Total baixado",      ag.baixas,         TITULO],
+    ["Equipes",            ag.equipes.length, ROXO],
   ];
   kpis.forEach(([rot],i)=>{
     const c = rs.getRow(4).getCell(i+1);
@@ -446,16 +445,12 @@ export async function gerarRelatorioAbertos({ag, ini, fim, unidadeLabel, familia
   rs.getRow(5).height = 34;
 
   const ficha = [
-    ["Abertos entre",  `${dataBR(ini)} e ${dataBR(fim)}`],
+    ["Período",        `${dataBR(ini)} a ${dataBR(fim)}`],
     ["Unidade",        unidadeLabel],
     ["Famílias",       familiasLabel],
-    ["Executados",     `${ag.executados} de ${ag.abertos}  (${(100*pct(ag.executados)).toFixed(1)}%)`],
-    /* A data E A HORA, porque este número anda: a baixa de um serviço
-       aberto em 23/11 pode chegar em dezembro. Em 01/12 este recorte
-       tinha 85 sem baixa; em 02/12, 55. Duas impressões do "mesmo"
-       relatório discordando, sem nada dizendo qual é a mais nova, é o
-       defeito da coluna Entradas de 30/11 outra vez. */
-    ["Situação em",    new Date().toLocaleString("pt-BR")],
+    ["Aproveitamento", ag.baixas ? `${ag.executados} de ${ag.baixas} baixas `
+                                 + `(${(100*ag.executados/ag.baixas).toFixed(1).replace(".",",")}%)` : "—"],
+    ["Gerado em",      new Date().toLocaleString("pt-BR")],
     ["Gerado por",     usuario||"—"],
   ];
   ficha.forEach(([k,v],i)=>{
@@ -468,37 +463,32 @@ export async function gerarRelatorioAbertos({ag, ini, fim, unidadeLabel, familia
     r.height = 17;
   });
 
-  rs.mergeCells("A14:E17");
+  /* A nota é a parte mais importante da aba. Sem ela, a primeira
+     coisa que acontece é alguém subtrair uma coluna da outra. */
+  rs.mergeCells("A14:E18");
   const nota = rs.getCell("A14");
   nota.value =
-    "Este relatório segue os serviços ABERTOS no período até onde eles chegaram — a baixa pode "
-  + "ter acontecido depois do período, e o \"sem baixa\" é o que ainda não foi atendido. "
-  + "Não é o mesmo número da tela de Produção por Equipes, que conta o que foi BAIXADO no "
-  + "período, inclusive serviço aberto antes. "
-  + "A unidade contada é o par OS + serviço (TSS). Executado é a última baixa da OS, sem as "
-  + "baixas de fim do dia e de serviço não concluído, que não encerram a OS. "
+    "AS DUAS COLUNAS NÃO FECHAM ENTRE SI, E NÃO DEVEM. \"Abertos\" conta os serviços que "
+  + "entraram no período; \"executados\" e \"não executados\" contam as baixas do período, "
+  + "inclusive de serviço aberto antes dele — e o serviço aberto no fim do período pode ainda "
+  + "não ter baixa nenhuma. "
+  + "A unidade contada é o par OS + serviço (TSS): uma OS com duas etapas conta duas vezes, que "
+  + "é como a equipe é medida no contrato. "
+  + "Executado é a última baixa da OS, sem as baixas de fim do dia e de serviço não concluído, "
+  + "que não encerram a OS — a equipe passou e volta amanhã. "
   + "Não executado não é falha da equipe: duplicidade e \"trata-se de outro serviço\" são a "
   + "maioria, e significam que a equipe foi ao local e encontrou o serviço já aberto em outra OS.";
   nota.font = {size:9.5, color:{argb:CINZA}, name:"Calibri", italic:true};
   nota.alignment = {wrapText:true, vertical:"top"};
-  if(ag.pedidos !== ag.abertos){
-    rs.mergeCells("A19:E19");
-    const obs = rs.getCell("A19");
-    obs.value = `Observação: ${ag.pedidos} pedidos para ${ag.abertos} serviços — `
-              + `${ag.pedidos-ag.abertos} serviço(s) saiu da carteira e voltou no período, `
-              + `e o pedido foi registrado duas vezes. Cada serviço conta uma vez aqui.`;
-    obs.font = {size:9.5, color:{argb:LARANJA}, name:"Calibri"};
-    obs.alignment = {wrapText:true, vertical:"top"};
-  }
   configurarImpressao(rs, false);
 
   /* ─────────────── 2. Equipes (o ranking) ─────────────── */
   const colEq = [
-    {header:"Quem baixou",      key:"equipe", width:40},
-    {header:"Executados",       key:"ex",     width:14, align:"right",  formato:"#,##0", negrito:true},
-    {header:"Não executados",   key:"ne",     width:16, align:"center", formato:"#,##0", cor:LARANJA},
-    {header:"Total baixado",    key:"tot",    width:14, align:"center", formato:"#,##0"},
-    {header:"Aproveitamento",   key:"apr",    width:15, align:"center", formato:"0%", cor:CINZA},
+    {header:"Quem baixou",    key:"equipe", width:40},
+    {header:"Executados",     key:"ex",     width:14, align:"right",  formato:"#,##0", negrito:true},
+    {header:"Não executados", key:"ne",     width:16, align:"center", formato:"#,##0", cor:LARANJA},
+    {header:"Total baixado",  key:"tot",    width:14, align:"center", formato:"#,##0"},
+    {header:"Aproveitamento", key:"apr",    width:15, align:"center", formato:"0%", cor:CINZA},
   ];
   const we = wb.addWorksheet("Equipes", {properties:{tabColor:{argb:ROXO}}});
   montarCabecalho(we, colEq);
@@ -507,79 +497,94 @@ export async function gerarRelatorioAbertos({ag, ini, fim, unidadeLabel, familia
   vestirCorpo(we, colEq, 2, we.rowCount);
   aplicarFiltro(we, colEq.length, we.rowCount);
   if(ag.equipes.length) barraNaColuna(we, `B2:B${we.rowCount}`, ROXO);
-  const totBx = ag.executados + ag.naoExecutados;
   linhaTotal(we, colEq, {equipe:"TOTAL", ex:ag.executados, ne:ag.naoExecutados,
-                         tot:totBx, apr:totBx?ag.executados/totBx:0});
+                         tot:ag.baixas, apr:ag.baixas?ag.executados/ag.baixas:0});
   configurarImpressao(we, false);
 
   /* ─────────────── 3. Por família ─────────────── */
   const colFam = [
-    {header:"Família",         key:"familia", width:32},
-    {header:"Abertos",         key:"ab",  width:12, align:"right", formato:"#,##0", negrito:true},
-    {header:"Executados",      key:"ex",  width:13, align:"center", formato:"#,##0", cor:VERDE},
-    {header:"Não executados",  key:"ne",  width:16, align:"center", formato:"#,##0", cor:LARANJA},
-    {header:"Sem baixa",       key:"sem", width:12, align:"center", formato:"#,##0", cor:VERMELHO},
-    {header:"Executados / abertos", key:"apr", width:18, align:"center", formato:"0%", cor:CINZA},
+    {header:"Família",        key:"familia", width:32},
+    {header:"Abertos",        key:"ab",  width:12, align:"right",  formato:"#,##0", negrito:true},
+    {header:"Executados",     key:"ex",  width:13, align:"center", formato:"#,##0", cor:VERDE},
+    {header:"Não executados", key:"ne",  width:16, align:"center", formato:"#,##0", cor:LARANJA},
+    {header:"Total baixado",  key:"tot", width:14, align:"center", formato:"#,##0", cor:CINZA},
   ];
   const wf = wb.addWorksheet("Por família", {properties:{tabColor:{argb:AZUL}}});
   montarCabecalho(wf, colFam);
-  ag.familias.forEach(f=>wf.addRow({familia:f.familia, ab:f.abertos, ex:f.ex, ne:f.ne, sem:f.sem,
-                                    apr:f.abertos?f.ex/f.abertos:0}));
+  ag.familias.forEach(f=>wf.addRow({familia:f.familia, ab:f.abertos, ex:f.ex, ne:f.ne,
+                                    tot:f.ex+f.ne}));
   vestirCorpo(wf, colFam, 2, wf.rowCount);
   aplicarFiltro(wf, colFam.length, wf.rowCount);
   if(ag.familias.length) barraNaColuna(wf, `B2:B${wf.rowCount}`, AZUL);
   linhaTotal(wf, colFam, {familia:"TOTAL", ab:ag.abertos, ex:ag.executados,
-                          ne:ag.naoExecutados, sem:ag.semBaixa,
-                          apr:ag.abertos?ag.executados/ag.abertos:0});
+                          ne:ag.naoExecutados, tot:ag.baixas});
   configurarImpressao(wf, false);
 
-  /* ─────────────── 4. Por dia de abertura ─────────────── */
+  /* ─────────────── 4. Por dia ─────────────── */
   const colDia = [
-    {header:"Abertos em",      key:"data", width:14, align:"center"},
-    {header:"Dia",             key:"sem",  width:14, cor:CINZA},
-    {header:"Abertos",         key:"ab",   width:12, align:"right", formato:"#,##0", negrito:true},
-    {header:"Executados",      key:"ex",   width:13, align:"center", formato:"#,##0", cor:VERDE},
-    {header:"Não executados",  key:"ne",   width:16, align:"center", formato:"#,##0", cor:LARANJA},
-    {header:"Sem baixa",       key:"semb", width:12, align:"center", formato:"#,##0", cor:VERMELHO},
+    {header:"Dia",            key:"data", width:14, align:"center"},
+    {header:"Dia da semana",  key:"sem",  width:14, cor:CINZA},
+    {header:"Abertos",        key:"ab",   width:12, align:"right",  formato:"#,##0", negrito:true},
+    {header:"Executados",     key:"ex",   width:13, align:"center", formato:"#,##0", cor:VERDE},
+    {header:"Não executados", key:"ne",   width:16, align:"center", formato:"#,##0", cor:LARANJA},
   ];
   const wd = wb.addWorksheet("Por dia", {properties:{tabColor:{argb:LARANJA}}});
   montarCabecalho(wd, colDia);
   ag.dias.forEach(d=>wd.addRow({data:dataBR(d.dia), sem:diaDaSemana(d.dia),
-                                ab:d.abertos, ex:d.ex, ne:d.ne, semb:d.sem}));
+                                ab:d.abertos, ex:d.ex, ne:d.ne}));
   vestirCorpo(wd, colDia, 2, wd.rowCount);
   aplicarFiltro(wd, colDia.length, wd.rowCount);
   if(ag.dias.length) barraNaColuna(wd, `C2:C${wd.rowCount}`, LARANJA);
   linhaTotal(wd, colDia, {data:"TOTAL", sem:`${ag.dias.length} dias`, ab:ag.abertos,
-                          ex:ag.executados, ne:ag.naoExecutados, semb:ag.semBaixa});
+                          ex:ag.executados, ne:ag.naoExecutados});
   configurarImpressao(wd, false);
 
-  /* ─────────────── 5. Serviço a serviço ─────────────── */
-  /* A aba que defende todas as outras: cada número acima pode ser
-     conferido aqui, OS por OS, no GEOCALL. Vai crua, sem subtotal, para
-     dar tabela dinâmica. */
-  const colDet = [
-    {header:"Aberto em",   key:"data",     width:12, align:"center"},
-    {header:"Número OS",   key:"os",       width:15, align:"center", negrito:true},
-    {header:"Serviço (TSS)", key:"tss",    width:44},
-    {header:"Família",     key:"familia",  width:26},
-    {header:"ATC",         key:"atc",      width:8,  align:"center", cor:CINZA},
-    {header:"Bairro",      key:"bairro",   width:22, cor:CINZA},
-    {header:"Endereço",    key:"endereco", width:38, cor:CINZA},
-    {header:"Situação",    key:"situacao", width:16, align:"center", negrito:true},
-    {header:"Baixada em",  key:"diaBaixa", width:12, align:"center"},
-    {header:"Por quem",    key:"equipe",   width:34},
-    {header:"Resultado da baixa", key:"resultado", width:36},
+  /* ───── 5 e 6. As duas listas, serviço a serviço ─────
+     As abas que defendem todas as outras: cada número acima se
+     confere aqui, OS por OS, no GEOCALL. Vão cruas, sem subtotal,
+     para dar tabela dinâmica. São DUAS porque são dois universos —
+     juntá-las numa só convidaria justamente a soma que a aba Resumo
+     avisa para não fazer. */
+  const colAb = [
+    {header:"Aberto em",     key:"data",     width:12, align:"center"},
+    {header:"Número OS",     key:"os",       width:15, align:"center", negrito:true},
+    {header:"Serviço (TSS)", key:"tss",      width:44},
+    {header:"Família",       key:"familia",  width:26},
+    {header:"ATC",           key:"atc",      width:8,  align:"center", cor:CINZA},
+    {header:"Bairro",        key:"bairro",   width:22, cor:CINZA},
+    {header:"Endereço",      key:"endereco", width:40, cor:CINZA},
   ];
-  const wx = wb.addWorksheet("Serviços", {properties:{tabColor:{argb:VERDE}}});
-  montarCabecalho(wx, colDet);
-  ag.linhas.forEach(l=>wx.addRow({
+  const wa = wb.addWorksheet("Abertos", {properties:{tabColor:{argb:AZUL}}});
+  montarCabecalho(wa, colAb);
+  (det?.abertos||[]).forEach(l=>wa.addRow({
     data:dataBR(l.data_insercao), os:l.numero_os, tss:l.tss, familia:l.familia,
-    atc:l.atc, bairro:l.bairro||"", endereco:l.endereco||"", situacao:l.situacao,
-    diaBaixa:l.dia_baixa?dataBR(l.dia_baixa):"", equipe:l.equipe||"",
-    resultado:l.resultado||"",
+    atc:l.atc, bairro:l.bairro||"", endereco:l.endereco||"",
   }));
-  vestirCorpo(wx, colDet, 2, wx.rowCount);
-  aplicarFiltro(wx, colDet.length, wx.rowCount);
+  vestirCorpo(wa, colAb, 2, wa.rowCount);
+  aplicarFiltro(wa, colAb.length, wa.rowCount);
+  configurarImpressao(wa, true);
+
+  const colBx = [
+    {header:"Baixada em",    key:"dia",       width:12, align:"center"},
+    {header:"Número OS",     key:"os",        width:15, align:"center", negrito:true},
+    {header:"Serviço (TSS)", key:"tss",       width:44},
+    {header:"Família",       key:"familia",   width:26},
+    {header:"Quem baixou",   key:"equipe",    width:34},
+    {header:"Executado",     key:"executado", width:11, align:"center", negrito:true},
+    {header:"Resultado",     key:"resultado", width:38},
+    {header:"ATC",           key:"atc",       width:8,  align:"center", cor:CINZA},
+    {header:"Bairro",        key:"bairro",    width:22, cor:CINZA},
+    {header:"Logradouro",    key:"logradouro",width:40, cor:CINZA},
+  ];
+  const wx = wb.addWorksheet("Baixados", {properties:{tabColor:{argb:VERDE}}});
+  montarCabecalho(wx, colBx);
+  (det?.baixas||[]).forEach(l=>wx.addRow({
+    dia:dataBR(l.dia), os:l.numero_os, tss:l.tss, familia:l.familia, equipe:l.equipe||"",
+    executado:l.executado?"Sim":"Não", resultado:l.resultado||"",
+    atc:l.atc, bairro:l.bairro||"", logradouro:l.logradouro||"",
+  }));
+  vestirCorpo(wx, colBx, 2, wx.rowCount);
+  aplicarFiltro(wx, colBx.length, wx.rowCount);
   configurarImpressao(wx, true);
 
   const buf = await wb.xlsx.writeBuffer();
