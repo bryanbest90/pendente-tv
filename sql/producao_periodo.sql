@@ -76,7 +76,23 @@
 -- 20.628, foto 8.497).
 -- ============================================================
 
-CREATE OR REPLACE VIEW v_producao_periodo AS
+/* O DROP VEM NA FRENTE, E É A TERCEIRA VEZ QUE ESTE PROJETO APRENDE
+   ISSO. `CREATE OR REPLACE VIEW` só acrescenta coluna NO FIM: pôr a
+   `tss` antes da `atc` levanta o 42P16 ("cannot change name of view
+   column"). Já aconteceu na v_idg em 16/10, na v_producao_dia em
+   19/11 e aqui em 02/12.
+
+   E o erro é a parte barata. O caro é quando ele NÃO aparece: a view
+   fica como estava, o site já publicado pede a coluna nova, a busca
+   falha e a tela volta calada ao que era. Com o DROP, a ordem das
+   colunas deixa de importar.
+
+   Derrubar é seguro: nenhuma outra view ou tela depende desta — quem
+   a usa é só o botão do relatório, que some sozinho enquanto ela não
+   existir. */
+DROP VIEW IF EXISTS v_producao_periodo;
+
+CREATE VIEW v_producao_periodo AS
 
 -- ── lado 1: o que foi PEDIDO, pela data de inserção ──
 SELECT 'aberto'::text        AS tipo,
