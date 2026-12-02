@@ -766,6 +766,48 @@ async function fetchForaCarteira(tok,diaIni,diaFim){
   }catch{ return null; }
 }
 
+/* O QUE FOI ABERTO NO PERÍODO, E O QUE ACONTECEU COM ELE.
+   Da v_producao_abertos (sql/producao_abertos.sql): uma linha por
+   serviço pedido, com o destino dele colado do lado — executado,
+   improdutivo ou ainda sem baixa.
+
+   É OUTRA PERGUNTA, e não o mesmo número da tela de Produção. Ali
+   conta-se o que foi BAIXADO no período, inclusive serviço aberto
+   antes; aqui conta-se o destino do que ENTROU, inclusive baixa que
+   chegou depois. Em 23 a 30/11/2026, nas quatro famílias de água:
+   164 executados ali, 109 aqui, 99 em comum. As duas estão certas, e
+   por isso cada tela escreve qual das duas está mostrando.
+
+   Devolve NULL — e não erro — quando a view não existe, igual à
+   fetchForaCarteira: aí o botão simplesmente não aparece e o resto da
+   aba continua inteiro em quem ainda não rodou o SQL. É também o
+   desfazer: um DROP VIEW tira o botão da tela sem reverter o site.
+   (02/12/2026) */
+async function fetchProducaoAbertos(tok,ini,fim){
+  const H={...authHeaders(tok)};
+  const out=[];let from=0;const ps=1000;
+  try{
+    while(true){
+      const res=await fetch(SUPABASE_URL+
+        `/rest/v1/v_producao_abertos?data_insercao=gte.${ini}&data_insercao=lte.${fim}`+
+        `&select=data_insercao,numero_os,tss,familia,atc,unidade,bairro,endereco,`+
+        `dia_baixa,equipe,executado,resultado,situacao`+
+        /* A ordenação termina na chave da os_entrada (OS+TSS+data), que é
+           única. Sem ordem única junto com Range, o PostgREST repete e
+           omite linhas entre páginas — a regra do projeto. */
+        `&order=data_insercao.asc,numero_os.asc,tss.asc`,
+        {headers:{...H,"Range":from+"-"+(from+ps-1)}});
+      if(!res.ok&&res.status!==206) return null;   // view ausente ou sem permissão
+      const d=await res.json();
+      if(!d?.length) break;
+      out.push(...d);
+      if(d.length<ps) break;
+      from+=ps;
+    }
+    return out;
+  }catch{ return null; }
+}
+
 // O IDG. A view v_idg já devolve o veredito calculado no banco — a conta
 // é a da Sabesp, decifrada da planilha ISAP e conferida linha a linha
 // (ver ANALISE_IDG_ISAP.md). Aqui é só leitura.
@@ -5744,6 +5786,326 @@ function BarraProp({valor,max,cor}){
 
 const tdFora={padding:"6px 12px",borderBottom:`1px solid ${C.border}`,verticalAlign:"top"};
 
+/* ══════════════════════════════════════════════════════════
+   RELATÓRIO DE SERVIÇOS ABERTOS — tela própria
+
+   O PEDIDO: "preciso saber das famílias selecionadas, quantos
+   serviços foram abertos, e desses serviços, quais foram executados e
+   por quais equipes." (Bryan, 02/12/2026)
+
+   POR QUE UMA TELA PRÓPRIA, E NÃO MAIS FILTROS NA PRODUÇÃO
+   Porque a data quer dizer OUTRA COISA aqui. Na Produção, o período
+   filtra a BAIXA; aqui filtra a ABERTURA. Dois campos de data com o
+   mesmo rótulo e sentidos diferentes na mesma tela é armadilha — e os
+   números não batem entre si de propósito, então encostados um no
+   outro eles se contradizem. Separado, cada tela diz qual pergunta
+   está respondendo. É o mesmo desenho que o Bryan escolheu para as
+   frentes na aba Análise: um botão que abre uma tela, deixando a tela
+   principal limpa.
+
+   E a Produção não precisou mudar nada. A família vem da os_entrada,
+   que já a tem; a v_producao_detalhe fica intocada, com o
+   `executado IS TRUE` que ela sempre teve.
+   ══════════════════════════════════════════════════════════ */
+function AbertosModal({sess,iniPadrao,fimPadrao,unidade,onFechar}){
+  const [ini,setIni]=useState(iniPadrao);
+  const [fim,setFim]=useState(fimPadrao);
+  const [linhas,setLinhas]=useState(null);
+  const [loading,setLoading]=useState(true);
+  const [erro,setErro]=useState("");
+  const [fams,setFams]=useState(null);       // null = nenhuma escolhida ainda = todas
+  const [uni,setUni]=useState(unidade||"geral");
+  const [baixando,setBaixando]=useState(false);
+  /* A hora em que o dado foi lido. Fica na tela porque este número
+     ANDA: a baixa de um serviço aberto em 23/11 pode chegar em
+     dezembro. Em 01/12 o recorte das quatro famílias de água tinha 85
+     sem baixa; em 02/12, 55 — o robô rodou no meio. Número velho
+     encostado em número novo, sem nada dizendo qual é qual, é o
+     defeito da coluna Entradas de 30/11 outra vez. */
+  const [lidoEm,setLidoEm]=useState(null);
+
+  useEffect(()=>{let vivo=true;
+    (async()=>{
+      setLoading(true);setErro("");
+      const r=await fetchProducaoAbertos(sess?.access_token,ini,fim);
+      if(!vivo) return;
+      if(!r){setLinhas(null);setErro("A view não respondeu. Rode o sql/producao_abertos.sql no Supabase.");}
+      else {setLinhas(r);setLidoEm(new Date());}
+      setLoading(false);
+    })();
+    return()=>{vivo=false;};
+  },[sess?.access_token,ini,fim]);
+
+  // As famílias que EXISTEM no período lido, com o tamanho de cada uma:
+  // a lista sai do dado, não de uma lista escrita à mão que envelhece.
+  const famsDoPeriodo=useMemo(()=>{
+    if(!linhas) return [];
+    const m=new Map();
+    linhas.forEach(l=>m.set(l.familia,(m.get(l.familia)||0)+1));
+    return [...m.entries()].map(([familia,n])=>({familia,n}))
+      .sort((a,b)=>b.n-a.n||a.familia.localeCompare(b.familia));
+  },[linhas]);
+
+  const atcAlvo=UNITS.find(u=>u.id===uni)?.atc??null;
+
+  /* O agregado que a tela desenha E que o Excel recebe. Um só, de
+     propósito: o arquivo não refaz conta nenhuma, só formata. Se o
+     número do anexo discordasse do da tela, seria uma reunião inteira
+     discutindo qual dos dois está certo. */
+  const ag=useMemo(()=>{
+    if(!linhas) return null;
+    const sel=linhas.filter(l=>
+      (atcAlvo===null||Number(l.atc)===atcAlvo) &&
+      (!fams||fams.size===0||fams.has(l.familia)));
+
+    /* Serviços distintos, não linhas. A chave da os_entrada inclui a
+       data, então o serviço que saiu da carteira e voltou aparece em
+       duas datas — 4 casos em 9.638 em novembro. Contado uma vez aqui,
+       porque um serviço tem um destino; os dois números aparecem na
+       tela quando diferem, para ninguém estranhar a diferença contra a
+       coluna Entradas, que conta PEDIDOS. */
+    const vistos=new Map();
+    for(const l of sel){
+      const k=l.numero_os+"|"+l.tss;
+      const ant=vistos.get(k);
+      // Havendo duas entradas do mesmo serviço, fica a que tem baixa —
+      // e, entre duas com baixa, a mais recente.
+      if(!ant||(!ant.dia_baixa&&l.dia_baixa)||
+         (ant.dia_baixa&&l.dia_baixa&&l.dia_baixa>ant.dia_baixa)) vistos.set(k,l);
+    }
+    const unicas=[...vistos.values()];
+
+    const conta=(a,s)=>a.filter(l=>l.situacao===s).length;
+    const familias=new Map(), dias=new Map(), equipes=new Map();
+    for(const l of unicas){
+      const f=familias.get(l.familia)||{familia:l.familia,abertos:0,ex:0,ne:0,sem:0};
+      const d=dias.get(l.data_insercao)||{dia:l.data_insercao,abertos:0,ex:0,ne:0,sem:0};
+      f.abertos++; d.abertos++;
+      const campo=l.situacao==="Executado"?"ex":l.situacao==="Não executado"?"ne":"sem";
+      f[campo]++; d[campo]++;
+      familias.set(l.familia,f); dias.set(l.data_insercao,d);
+      if(l.equipe){
+        const q=equipes.get(l.equipe)||{equipe:l.equipe,ex:0,ne:0};
+        l.situacao==="Executado"?q.ex++:q.ne++;
+        equipes.set(l.equipe,q);
+      }
+    }
+    return {
+      abertos:unicas.length, pedidos:sel.length,
+      executados:conta(unicas,"Executado"),
+      naoExecutados:conta(unicas,"Não executado"),
+      semBaixa:conta(unicas,"Sem baixa"),
+      familias:[...familias.values()].sort((a,b)=>b.abertos-a.abertos),
+      dias:[...dias.values()].sort((a,b)=>a.dia.localeCompare(b.dia)),
+      equipes:[...equipes.values()].sort((a,b)=>b.ex-a.ex||b.ne-a.ne||a.equipe.localeCompare(b.equipe)),
+      linhas:unicas,
+    };
+  },[linhas,atcAlvo,fams]);
+
+  const baixar=async()=>{
+    if(!ag||baixando) return;
+    setBaixando(true);
+    try{
+      const {gerarRelatorioAbertos}=await import("./relatorioProducao.js");
+      const blob=await gerarRelatorioAbertos({
+        ag, ini, fim,
+        unidadeLabel: uni==="geral"?"Geral (todas as unidades)"
+                                   :(UNITS.find(u=>u.id===uni)?.label||uni),
+        familiasLabel: (!fams||fams.size===0)?"Todas as famílias"
+                      :(fams.size<=4?[...fams].join(" · "):`${fams.size} famílias`),
+        usuario: sess.perfil?.nome||sess.perfil?.email||"",
+      });
+      const a=document.createElement("a");
+      a.href=URL.createObjectURL(blob);
+      a.download=`abertos_${ini}_a_${fim}.xlsx`;
+      a.click();
+      setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+    }catch(e){
+      const msg=String(e?.message||e);
+      /* Aba aberta de antes de uma publicação: o gerador é carregado só
+         no clique e cada publicação renomeia o arquivo. Mesmo caso já
+         tratado no botão da Produção. */
+      setErro(/dynamically imported module|importing a module script failed/i.test(msg)
+        ? "A aba está aberta desde antes da última publicação. Recarregue a página (Ctrl+F5) e clique de novo."
+        : "Não consegui gerar o arquivo: "+msg);
+    }
+    setBaixando(false);
+  };
+
+  const toggleFam=f=>setFams(p=>{
+    const s=new Set(p||[]);
+    s.has(f)?s.delete(f):s.add(f);
+    return s;
+  });
+
+  const th={padding:"7px 10px",textAlign:"left",fontSize:11,fontWeight:600,color:C.textDim,
+            borderBottom:`1px solid ${C.border}`,position:"sticky",top:0,background:C.card};
+  const td={padding:"6px 10px",borderBottom:`1px solid ${C.border}`,fontSize:12,color:C.text};
+  const num={...td,textAlign:"right",fontVariantNumeric:"tabular-nums"};
+  const campoData={background:C.cardAlt,border:`1px solid ${C.border}`,color:C.text,
+                   borderRadius:8,padding:"5px 8px",fontSize:12,colorScheme:"dark"};
+
+  const kpi=(rot,val,cor)=>
+    <div style={{flex:"1 1 110px",minWidth:0,background:C.cardAlt,border:`1px solid ${C.border}`,
+                 borderRadius:10,padding:"8px 11px"}}>
+      <div style={{fontSize:10,color:C.textDim,fontWeight:600,textTransform:"uppercase",
+                   letterSpacing:0.3,whiteSpace:"nowrap",overflow:"hidden",
+                   textOverflow:"ellipsis"}}>{rot}</div>
+      <div style={{fontSize:21,fontWeight:800,color:cor,fontVariantNumeric:"tabular-nums",
+                   marginTop:1}}>{val}</div>
+    </div>;
+
+  return <div onClick={onFechar} style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.72)",
+      zIndex:1100,display:"flex",alignItems:"center",justifyContent:"center",padding:16,
+      backdropFilter:"blur(4px)"}}>
+    <div onClick={e=>e.stopPropagation()} style={{background:C.card,borderRadius:16,
+        border:`1px solid ${C.border}`,width:"100%",maxWidth:980,maxHeight:"88vh",display:"flex",
+        flexDirection:"column",overflow:"hidden",animation:"modalIn 0.2s ease"}}>
+
+      <div style={{padding:"15px 20px",borderBottom:`1px solid ${C.border}`,display:"flex",
+          alignItems:"flex-start",justifyContent:"space-between",gap:12,flexShrink:0}}>
+        <div style={{minWidth:0}}>
+          <div style={{fontSize:16,fontWeight:700,color:C.text}}>Serviços abertos e seu destino</div>
+          <div style={{fontSize:12,color:C.textDim,marginTop:3,lineHeight:1.45}}>
+            Conta o que foi <b>aberto</b> no período e o que aconteceu com cada um — a baixa pode
+            ter vindo depois. <b>Não é o número da tela de Produção</b>, que conta o que foi
+            baixado no período, inclusive serviço aberto antes.
+          </div>
+        </div>
+        <button onClick={onFechar} style={{background:"transparent",border:"none",color:C.textDim,
+            fontSize:22,cursor:"pointer",padding:"0 4px",lineHeight:1,flexShrink:0}}>✕</button>
+      </div>
+
+      {/* ── filtros ── */}
+      <div style={{padding:"11px 20px",borderBottom:`1px solid ${C.border}`,display:"flex",
+          gap:14,alignItems:"center",flexWrap:"wrap",flexShrink:0}}>
+        <label style={{fontSize:12,color:C.textMuted,display:"flex",gap:6,alignItems:"center"}}>
+          Abertos de
+          <input type="date" value={ini} max={fim} onChange={e=>setIni(e.target.value)} style={campoData}/>
+        </label>
+        <label style={{fontSize:12,color:C.textMuted,display:"flex",gap:6,alignItems:"center"}}>
+          até
+          <input type="date" value={fim} min={ini} onChange={e=>setFim(e.target.value)} style={campoData}/>
+        </label>
+        <select value={uni} onChange={e=>setUni(e.target.value)} style={{...campoData,cursor:"pointer"}}>
+          {UNITS.map(u=><option key={u.id} value={u.id}>{u.label}</option>)}
+        </select>
+        <button onClick={baixar} disabled={!ag||baixando||!ag.abertos}
+          style={{marginLeft:"auto",padding:"6px 14px",borderRadius:9,fontSize:12,fontWeight:700,
+            cursor:(!ag||!ag.abertos)?"default":"pointer",
+            border:`1px solid ${(!ag||!ag.abertos)?C.border:"rgba(16,185,129,0.45)"}`,
+            background:(!ag||!ag.abertos)?"transparent":C.greenBg,
+            color:(!ag||!ag.abertos)?C.textDim:C.green}}>
+          {baixando?"Gerando…":"⤓ Planilha"}
+        </button>
+      </div>
+
+      <div style={{overflow:"auto",flex:1,padding:"14px 20px 18px"}}>
+        {loading&&<div style={{color:C.textDim,fontSize:13,padding:"18px 0"}}>Carregando…</div>}
+        {!loading&&erro&&<div style={{color:C.amber,fontSize:13,padding:"18px 0"}}>{erro}</div>}
+
+        {!loading&&!erro&&ag&&<>
+          {/* famílias — a lista do próprio período */}
+          <div style={{fontSize:11,color:C.textDim,fontWeight:600,textTransform:"uppercase",
+              letterSpacing:0.3,marginBottom:7}}>
+            Famílias {(!fams||fams.size===0)
+              ? <span style={{fontWeight:400,textTransform:"none",letterSpacing:0}}>
+                  — nenhuma marcada: contando todas</span>
+              : <span style={{fontWeight:400,textTransform:"none",letterSpacing:0}}>
+                  — {fams.size} marcada(s) · <span onClick={()=>setFams(new Set())}
+                  style={{color:C.accent,cursor:"pointer"}}>limpar</span></span>}
+          </div>
+          <div style={{display:"flex",flexWrap:"wrap",gap:6,marginBottom:14}}>
+            {famsDoPeriodo.map(f=>{
+              const on=fams?.has(f.familia);
+              return <span key={f.familia} onClick={()=>toggleFam(f.familia)}
+                style={{padding:"4px 10px",borderRadius:20,fontSize:11.5,cursor:"pointer",
+                  border:`1px solid ${on?"rgba(59,130,246,0.5)":C.border}`,
+                  background:on?C.accentBg:"transparent",
+                  color:on?C.accent:C.textMuted,whiteSpace:"nowrap"}}>
+                {f.familia} <span style={{opacity:0.6}}>{f.n}</span>
+              </span>;
+            })}
+          </div>
+
+          <div style={{display:"flex",gap:8,flexWrap:"wrap",marginBottom:6}}>
+            {kpi("Abertos",ag.abertos,C.text)}
+            {kpi("Executados",ag.executados,C.green)}
+            {kpi("Não executados",ag.naoExecutados,C.amber)}
+            {kpi("Sem baixa",ag.semBaixa,C.red)}
+            {kpi("Equipes",ag.equipes.length,"#8b5cf6")}
+          </div>
+          <div style={{fontSize:11,color:C.textDim,marginBottom:16,lineHeight:1.5}}>
+            {ag.abertos>0&&<>{((100*ag.executados)/ag.abertos).toFixed(1)}% do que entrou já foi
+              executado. </>}
+            {ag.pedidos!==ag.abertos&&<span style={{color:C.amber}}>
+              {ag.pedidos} pedidos para {ag.abertos} serviços — {ag.pedidos-ag.abertos} saiu da
+              carteira e voltou no período. Cada serviço conta uma vez aqui. </span>}
+            {lidoEm&&<>Situação em {lidoEm.toLocaleString("pt-BR")} — o “sem baixa” diminui
+              conforme as equipes baixam.</>}
+          </div>
+
+          {ag.abertos===0
+            ? <div style={{color:C.textDim,fontSize:13}}>Nenhum serviço aberto neste recorte.</div>
+            : <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(330px,1fr))",gap:18}}>
+
+            <div>
+              <div style={{fontSize:12,fontWeight:700,color:C.text,marginBottom:6}}>Por família</div>
+              <table style={{width:"100%",borderCollapse:"collapse"}}>
+                <thead><tr>
+                  <th style={th}>Família</th><th style={{...th,textAlign:"right"}}>Abertos</th>
+                  <th style={{...th,textAlign:"right"}}>Exec.</th>
+                  <th style={{...th,textAlign:"right"}}>Improd.</th>
+                  <th style={{...th,textAlign:"right"}}>S/ baixa</th>
+                </tr></thead>
+                <tbody>{ag.familias.map(f=>
+                  <tr key={f.familia}>
+                    <td style={{...td,fontSize:11.5}}>{f.familia}</td>
+                    <td style={{...num,fontWeight:700}}>{f.abertos}</td>
+                    <td style={{...num,color:C.green}}>{f.ex}</td>
+                    <td style={{...num,color:C.amber}}>{f.ne}</td>
+                    <td style={{...num,color:f.sem?C.red:C.textDim}}>{f.sem}</td>
+                  </tr>)}
+                </tbody>
+              </table>
+            </div>
+
+            <div>
+              <div style={{fontSize:12,fontWeight:700,color:C.text,marginBottom:6}}>
+                Ranking das equipes
+                <span style={{fontWeight:400,color:C.textDim,fontSize:11}}> · só o que saiu
+                  destes abertos</span>
+              </div>
+              <table style={{width:"100%",borderCollapse:"collapse"}}>
+                <thead><tr>
+                  <th style={th}>#</th><th style={th}>Quem baixou</th>
+                  <th style={{...th,textAlign:"right"}}>Exec.</th>
+                  <th style={{...th,textAlign:"right"}}>Improd.</th>
+                </tr></thead>
+                <tbody>{ag.equipes.map((e,i)=>
+                  <tr key={e.equipe}>
+                    <td style={{...td,color:C.textDim,width:26}}>{i+1}</td>
+                    <td style={{...td,fontSize:11.5}}>{e.equipe}</td>
+                    <td style={{...num,fontWeight:700,color:C.green}}>{e.ex}</td>
+                    <td style={{...num,color:C.amber}}>{e.ne}</td>
+                  </tr>)}
+                </tbody>
+              </table>
+            </div>
+          </div>}
+        </>}
+      </div>
+
+      {!loading&&!erro&&ag&&ag.abertos>0&&
+        <div style={{padding:"9px 20px",borderTop:`1px solid ${C.border}`,fontSize:11,
+            color:C.textDim,flexShrink:0}}>
+          A planilha traz as mesmas contas em abas separadas, mais uma linha por serviço com OS,
+          endereço, quem baixou e o resultado — é por ela que se confere no GEOCALL.
+        </div>}
+    </div>
+  </div>;
+}
+
 function ProducaoView({sess,onLogout,historico,entradaSerie,activeUnit}){
   /* A série de saídas vem da v_execucao_serie, que é de `authenticated`
      — por isso é buscada AQUI, com o token da sessão, e não lá em cima
@@ -5771,6 +6133,14 @@ function ProducaoView({sess,onLogout,historico,entradaSerie,activeUnit}){
         if(vivo&&pd?.length>0)setProducaoSerie(pd);}catch{}
       try{const ft=await fetchCarteiraFoto(sess?.access_token);
         if(vivo&&ft?.length>0)setFotoSerie(ft);}catch{}
+      /* Só perguntar se a view EXISTE, uma linha. A busca de verdade
+         acontece quando a tela do relatório abre, com o período que o
+         usuário escolher. */
+      try{
+        const r=await fetch(SUPABASE_URL+"/rest/v1/v_producao_abertos?select=numero_os&limit=1",
+                            {headers:{...authHeaders(sess?.access_token)}});
+        if(vivo&&(r.ok||r.status===206))setTemAbertos(true);
+      }catch{}
     })();
     return()=>{vivo=false;};
   },[sess?.access_token]);
@@ -5790,6 +6160,12 @@ function ProducaoView({sess,onLogout,historico,entradaSerie,activeUnit}){
   const [erro,setErro]=useState("");
   const [fora,setFora]=useState(null);       // null = a view não respondeu
   const [verFora,setVerFora]=useState(false);
+  /* O relatório de serviços abertos (sql/producao_abertos.sql). O botão
+     só aparece se a view existir: assim quem ainda não rodou o SQL não
+     encontra um botão que abre uma tela de erro — e derrubar a view é o
+     desfazer, sem reverter o site. */
+  const [temAbertos,setTemAbertos]=useState(false);
+  const [verAbertos,setVerAbertos]=useState(false);
 
   useEffect(()=>{let vivo=true;
     (async()=>{
@@ -5988,6 +6364,14 @@ function ProducaoView({sess,onLogout,historico,entradaSerie,activeUnit}){
         <span style={{fontSize:12,color:C.textDim}}>{sess.perfil?.nome||sess.perfil?.email}</span>
       </div>
       <div style={{display:"flex",gap:8}}>
+        {/* Tela própria, e não mais filtros aqui, porque a data quer
+            dizer outra coisa lá: aqui o período filtra a BAIXA, lá
+            filtra a ABERTURA. Ver a nota no AbertosModal. */}
+        {temAbertos&&<button onClick={()=>setVerAbertos(true)}
+          title="Quantos serviços foram abertos no período e o que aconteceu com cada um"
+          style={{...btn(false)}}>
+          📋 Abertos no período
+        </button>}
         <button onClick={baixarExcel} disabled={baixando||!ag?.total}
           title="Relatório formatado, com resumo, equipes, serviços, o cruzamento e o por dia"
           style={{...btn(false),color:C.green,border:`1px solid ${C.greenBorder}`,
@@ -5997,6 +6381,9 @@ function ProducaoView({sess,onLogout,historico,entradaSerie,activeUnit}){
         <button onClick={onLogout} style={btn(false)}>Sair</button>
       </div>
     </div>
+
+    {verAbertos&&<AbertosModal sess={sess} iniPadrao={ini} fimPadrao={fim} unidade={unidade}
+      onFechar={()=>setVerAbertos(false)}/>}
 
     {/* O MESMO componente do gráfico da aba Pendente, com uma coluna a
         mais — não uma cópia. Regra copiada é regra que diverge, e este
