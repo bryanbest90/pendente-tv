@@ -792,11 +792,11 @@ async function fetchProducaoPeriodo(tok,ini,fim){
     while(true){
       const res=await fetch(SUPABASE_URL+
         `/rest/v1/v_producao_periodo?data=gte.${ini}&data=lte.${fim}`+
-        `&select=tipo,data,familia,atc,equipe,qtd`+
+        `&select=tipo,data,familia,tss,atc,equipe,qtd`+
         /* Ordem que termina única na própria chave do agrupamento.
            Sem ordem única junto com Range, o PostgREST repete e omite
            linhas entre páginas — a regra do projeto. */
-        `&order=data.asc,tipo.asc,familia.asc,atc.asc,equipe.asc`,
+        `&order=data.asc,tipo.asc,familia.asc,tss.asc,atc.asc,equipe.asc`,
         {headers:{...H,"Range":from+"-"+(from+ps-1)}});
       if(!res.ok&&res.status!==206) return null;   // view ausente ou sem permissão
       const d=await res.json();
@@ -5877,8 +5877,25 @@ function PeriodoModal({sess,iniPadrao,fimPadrao,unidade,onFechar}){
   },[sess?.access_token,ini,fim]);
 
   const atcAlvo=UNITS.find(u=>u.id===uni)?.atc??null;
+  /* A MESMA EXCLUSÃO DAS OUTRAS ABAS, e não uma lista própria daqui.
+     `familiaTssVisivel` é a função única do projeto: ela tira
+     VISTORIA, FISCALIZAÇÃO, GARANTIA, QUALIDADE DE ÁGUA e as demais,
+     mas pelo NOME DO SERVIÇO, porque o GEOCALL acerta o nome e erra a
+     família. É por isso que a view carrega a TSS: excluindo por
+     família, GARANTIA sumiria inteira e levaria junto o "VERIFICAR
+     SERVIÇO EM GARANTIA OP", que é nosso desde 18/11/2026.
+
+     Medido em novembro: a exclusão tira 997 abertos e 31 baixas no
+     mês, e some com 6 famílias da lista. Nas quatro famílias de água
+     não tira NADA — 998 de 998 e 1.024 de 1.024 —, então o relatório
+     que já está com o gerente não muda.
+
+     O ATC também segue o resto do site: "Geral" são os três ATCs do
+     contrato, não qualquer número que apareça na base. */
   const naUnidade=useMemo(()=>
-    !dados?[]:dados.filter(l=>atcAlvo===null||Number(l.atc)===atcAlvo),[dados,atcAlvo]);
+    !dados?[]:dados.filter(l=>
+      (atcAlvo===null ? VALID_ATCS.includes(Number(l.atc)) : Number(l.atc)===atcAlvo) &&
+      familiaTssVisivel(l.familia,l.tss)),[dados,atcAlvo]);
 
   /* As famílias que EXISTEM no período lido, com os dois números de
      cada uma. A lista sai do dado, não de uma lista escrita à mão que
@@ -5891,8 +5908,10 @@ function PeriodoModal({sess,iniPadrao,fimPadrao,unidade,onFechar}){
       if(l.tipo==="aberto") f.abertos+=l.qtd; else f.baixas+=l.qtd;
       m.set(l.familia,f);
     }
-    return [...m.values()].sort((a,b)=>
-      (b.abertos+b.baixas)-(a.abertos+a.baixas)||a.familia.localeCompare(b.familia));
+    /* Ordem alfabética, e não por tamanho: a lista é para PROCURAR
+       uma família, e procurar numa ordem que muda com o período é
+       procurar duas vezes. (Bryan, 02/12/2026) */
+    return [...m.values()].sort((a,b)=>a.familia.localeCompare(b.familia,"pt-BR"));
   },[naUnidade]);
 
   /* O agregado que a tela desenha E que o Excel recebe. Um só, de
@@ -5919,8 +5938,8 @@ function PeriodoModal({sess,iniPadrao,fimPadrao,unidade,onFechar}){
     return {
       abertos,executados,naoExecutados,
       baixas:executados+naoExecutados,
-      familias:[...familias.values()].sort((a,b)=>
-        (b.abertos+b.ex+b.ne)-(a.abertos+a.ex+a.ne)||a.familia.localeCompare(b.familia)),
+      // mesma ordem das etiquetas, senão a tela tem duas ordens
+      familias:[...familias.values()].sort((a,b)=>a.familia.localeCompare(b.familia,"pt-BR")),
       dias:[...dias.values()].sort((a,b)=>a.dia.localeCompare(b.dia)),
       equipes:[...equipes.values()].sort((a,b)=>
         b.ex-a.ex||b.ne-a.ne||a.equipe.localeCompare(b.equipe)),
@@ -5934,7 +5953,13 @@ function PeriodoModal({sess,iniPadrao,fimPadrao,unidade,onFechar}){
       /* O detalhe só agora, e só das famílias marcadas. A tela já
          estava pronta sem ele; carregá-lo na abertura deixaria o
          relatório lento para quem só quer o número. */
-      const det=await fetchDetalhePeriodo(sess?.access_token,ini,fim,fams);
+      const cru=await fetchDetalhePeriodo(sess?.access_token,ini,fim,fams);
+      /* O MESMO filtro da tela, aplicado ao detalhe. Sem isto a
+         planilha traria linhas que a tela não contou, e o total das
+         abas de conferência não bateria com o do Resumo. */
+      const passa=r=>(atcAlvo===null?VALID_ATCS.includes(Number(r.atc)):Number(r.atc)===atcAlvo)
+                     &&familiaTssVisivel(r.familia,r.tss);
+      const det={abertos:cru.abertos.filter(passa),baixas:cru.baixas.filter(passa)};
       const {gerarRelatorioPeriodo}=await import("./relatorioProducao.js");
       const blob=await gerarRelatorioPeriodo({
         ag, det, ini, fim,
@@ -6046,17 +6071,36 @@ function PeriodoModal({sess,iniPadrao,fimPadrao,unidade,onFechar}){
                   — {fams.size} marcada(s) · <span onClick={()=>setFams(new Set())}
                   style={{color:C.accent,cursor:"pointer"}}>limpar</span></span>}
           </div>
-          <div style={{display:"flex",flexWrap:"wrap",gap:6,marginBottom:14}}>
+          {/* GRADE, E NÃO ETIQUETAS SOLTAS.
+              Em bolinhas de largura variável, vinte famílias viram uma
+              parede irregular: os nomes começam em posições diferentes
+              em cada fileira e a ordem alfabética some no meio da
+              bagunça. Em colunas iguais, o olho desce pela coluna e
+              acha o nome. Os dois números ficam encostados à direita,
+              alinhados entre si. (Bryan, 02/12/2026) */}
+          <div style={{display:"grid",gap:5,marginBottom:14,
+              gridTemplateColumns:"repeat(auto-fill,minmax(248px,1fr))"}}>
             {famsDoPeriodo.map(f=>{
               const on=fams?.has(f.familia);
-              return <span key={f.familia} onClick={()=>toggleFam(f.familia)}
-                title={`${f.abertos} abertos · ${f.baixas} baixados`}
-                style={{padding:"4px 10px",borderRadius:20,fontSize:11.5,cursor:"pointer",
+              return <div key={f.familia} onClick={()=>toggleFam(f.familia)}
+                title={`${f.familia} — ${f.abertos} abertos · ${f.baixas} baixados`}
+                style={{display:"flex",alignItems:"center",gap:7,padding:"5px 9px",
+                  borderRadius:8,fontSize:11.5,cursor:"pointer",minWidth:0,
                   border:`1px solid ${on?"rgba(59,130,246,0.5)":C.border}`,
                   background:on?C.accentBg:"transparent",
-                  color:on?C.accent:C.textMuted,whiteSpace:"nowrap"}}>
-                {f.familia} <span style={{opacity:0.6}}>{f.abertos}·{f.baixas}</span>
-              </span>;
+                  color:on?C.accent:C.textMuted}}>
+                {/* Quadradinho em vez de só a cor da borda: marcado e
+                    desmarcado têm de se separar num relance, e azul
+                    contra cinza-escuro é pouco. */}
+                <span style={{width:12,height:12,borderRadius:3,flexShrink:0,
+                  border:`1px solid ${on?C.accent:C.border}`,background:on?C.accent:"transparent",
+                  color:"#0b1220",fontSize:9,lineHeight:"11px",textAlign:"center",
+                  fontWeight:900}}>{on?"✓":""}</span>
+                <span style={{flex:1,minWidth:0,overflow:"hidden",textOverflow:"ellipsis",
+                  whiteSpace:"nowrap"}}>{f.familia}</span>
+                <span style={{flexShrink:0,opacity:0.65,fontVariantNumeric:"tabular-nums",
+                  fontSize:10.5}}>{f.abertos}·{f.baixas}</span>
+              </div>;
             })}
           </div>
 

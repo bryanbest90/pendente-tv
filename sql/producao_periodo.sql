@@ -1,5 +1,6 @@
 -- ============================================================
--- v_producao_periodo — ABERTOS E BAIXADOS NO PERÍODO, POR FAMÍLIA
+-- v_producao_periodo — ABERTOS E BAIXADOS NO PERÍODO,
+--                      POR FAMÍLIA, SERVIÇO E EQUIPE
 --
 -- A PERGUNTA
 -- "Quantos foram abertos nesse período e quantos foram executados
@@ -18,6 +19,21 @@
 -- destino do que entrou. Não era o pedido: lá os executados davam 109
 -- em vez de 164, porque deixavam de fora o serviço velho que a equipe
 -- fechou na semana, que é justamente o trabalho dela.)
+--
+-- POR QUE A TSS ESTÁ NO AGRUPAMENTO
+-- Porque a exclusão de famílias deste projeto é pelo NOME DO SERVIÇO,
+-- não pela família — o GEOCALL acerta o nome e erra a família. Quem
+-- decide é a `familiaTssVisivel` do site, a mesma das outras abas, e
+-- ela precisa das duas colunas. Sem a TSS aqui, a tela teria de
+-- excluir por família, e aí GARANTIA sumiria inteira levando junto o
+-- "VERIFICAR SERVIÇO EM GARANTIA OP", que é nosso desde 18/11/2026.
+-- Medido em novembro de 2026: excluindo por família somem 6 famílias
+-- e GARANTIA sobrevive só por causa da TSS liberada.
+--
+-- Custa linhas: 4.785 por mês sem a TSS, 8.716 com ela. Ainda é
+-- metade das 18.537 cruas, e é o preço de a regra ser UMA SÓ. Repetir
+-- as listas de exclusão aqui dentro em SQL seria a terceira cópia da
+-- mesma regra, e regra copiada é regra que diverge.
 --
 -- POR QUE AGREGADA, E NÃO UMA LINHA POR SERVIÇO
 -- Porque a tela precisa ser instantânea ao marcar e desmarcar
@@ -66,12 +82,13 @@ CREATE OR REPLACE VIEW v_producao_periodo AS
 SELECT 'aberto'::text        AS tipo,
        e.data_insercao       AS data,
        e.familia,
+       e.tss,
        e.atc,
        NULL::text            AS equipe,   -- o pedido chega antes de haver equipe
        count(*)              AS qtd
   FROM os_entrada e
  WHERE e.origem <> 'inicial'
- GROUP BY 2, 3, 4
+ GROUP BY 2, 3, 4, 5
 
 UNION ALL
 
@@ -83,11 +100,12 @@ UNION ALL
 SELECT CASE WHEN x.executado IS TRUE THEN 'executado' ELSE 'nao_executado' END,
        x.dia,
        x.familia,
+       x.tss,
        x.atc,
        x.equipe,
        count(*)
   FROM v_execucao_final x
- GROUP BY 1, 2, 3, 4, 5;
+ GROUP BY 1, 2, 3, 4, 5, 6;
 
 ALTER VIEW v_producao_periodo SET (security_invoker = on);
 
@@ -107,6 +125,9 @@ GRANT SELECT ON v_producao_periodo TO authenticated;
 -- A) OS NÚMEROS DO RELATÓRIO QUE JÁ ESTÁ NA MÃO DO GERENTE.
 --    23 a 30/11/2026, quatro famílias de água. Tem de dar:
 --      abertos 334 · executados 164 · nao_executados 207 · equipes 32
+--    (Nas quatro famílias de água a exclusão do site não tira nada —
+--     medido: 998 de 998 abertos e 1.024 de 1.024 baixas passam no
+--     mês inteiro. Por isso o SQL cru bate com a tela aqui.)
 SELECT sum(qtd) FILTER (WHERE tipo = 'aberto')         AS abertos,
        sum(qtd) FILTER (WHERE tipo = 'executado')      AS executados,
        sum(qtd) FILTER (WHERE tipo = 'nao_executado')  AS nao_executados,
@@ -131,7 +152,7 @@ SELECT (SELECT sum(qtd) FROM v_producao_periodo
 -- esperado: 9642 · 9642 · 8895 · 8895
 
 -- C) O TAMANHO, para saber o que a tela baixa.
---    Um mês inteiro, todas as famílias: por volta de 4.785 linhas.
+--    Um mês inteiro, todas as famílias: por volta de 8.716 linhas.
 SELECT count(*) AS linhas_de_um_mes
   FROM v_producao_periodo
  WHERE data BETWEEN '2026-11-01' AND '2026-11-30';
