@@ -49,6 +49,18 @@
 -- no instante em que alguém roda este arquivo pela primeira vez, e
 -- CREATE OR REPLACE VIEW só acrescenta coluna no fim. Este projeto já
 -- levou três erros 42P16 por isso.
+--
+-- ⚠ RODOU ESTE ARQUIVO DE NOVO? RODE O sql/convias_etapa.sql LOGO
+--   DEPOIS. A v_convias_linha_tempo é construída em cima da
+--   v_convias_os, então derrubar esta derruba aquela junto. Sem o
+--   segundo arquivo, a aba abre a lista de casos e não abre nenhum
+--   caso.
+--
+--   Por que derrubar a dependente aqui em vez de usar CASCADE: o
+--   CASCADE faz a mesma coisa CALADO. Escrito, o erro de "a view não
+--   existe" vira um aviso que você lê antes; calado, ele vira uma
+--   tela quebrada que alguém descobre amanhã. (02/12/2026)
+DROP VIEW IF EXISTS v_convias_linha_tempo;
 DROP VIEW IF EXISTS v_convias_caso;
 DROP VIEW IF EXISTS v_convias_os;
 
@@ -98,11 +110,23 @@ ent AS (
   -- O endereço sai da os_entrada, que é a viva. Medido: preenchida em
   -- 52 de 52, e concorda com a da nota em 51. A da nota fica congelada
   -- no dia em que a nota foi escrita.
+  --
+  -- A ORDEM PREFERE A LINHA COMPLETA, não a mais antiga. A primeira
+  -- entrada de uma OS às vezes vem com o bairro vazio e a segunda
+  -- vem com ele preenchido — na tela isso virava "—" em sete casos,
+  -- incluindo a Manoel de Lima 503 e a Coronel João Cabanas 123.
+  -- Pego no screenshot da maquete, com dado real, em 02/12/2026.
+  -- A data de entrada NÃO vem daqui por isso: ela é o min() mais
+  -- abaixo, senão escolher a linha mais completa mudaria a data.
   SELECT DISTINCT ON (e.numero_os)
-         e.numero_os, e.endereco, e.bairro, e.atc, e.data_insercao
+         e.numero_os, e.endereco, e.bairro, e.atc
     FROM os_entrada e
    WHERE e.origem <> 'inicial'
-   ORDER BY e.numero_os, e.data_insercao
+   ORDER BY e.numero_os, (e.endereco IS NULL), (e.bairro IS NULL), e.data_insercao
+),
+quando AS (
+  SELECT numero_os, min(data_insercao) AS primeira_entrada
+    FROM os_entrada WHERE origem <> 'inicial' GROUP BY numero_os
 ),
 pde AS (
   -- Só para CONFIRMAR o grupo na tela, nunca para formá-lo: só existe
@@ -117,7 +141,7 @@ SELECT m.numero_os,
        e.endereco,
        e.bairro,
        e.atc,
-       e.data_insercao AS primeira_entrada,
+       q.primeira_entrada,
        p.pde,
        COALESCE(
          mv.caso_chave,                       -- 1º: o ajuste à mão manda
@@ -136,7 +160,8 @@ SELECT m.numero_os,
          END
        ) AS caso_chave
   FROM marcada m
-  LEFT JOIN ent e  ON e.numero_os  = m.numero_os
+  LEFT JOIN ent e      ON e.numero_os = m.numero_os
+  LEFT JOIN quando q   ON q.numero_os = m.numero_os
   LEFT JOIN pde p  ON p.numero_os  = m.numero_os
   LEFT JOIN convias_os_movida mv ON mv.numero_os = m.numero_os;
 

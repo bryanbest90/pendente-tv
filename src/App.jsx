@@ -4,10 +4,8 @@ import { MAPA_SETORES, PROJ } from "./data/mapaSetores";
 import { tempo } from "./prazo.js";
 import { XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Area, AreaChart, ComposedChart, Bar as RBar, Line as RLine } from "recharts";
 
-// ━━━ SUPABASE ━━━
-const SUPABASE_URL = "https://iggnfikqbdgrvfshxhul.supabase.co";
-const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImlnZ25maWtxYmRncnZmc2h4aHVsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODU3MDgwNTIsImV4cCI6MjEwMTI4NDA1Mn0.Wnpzw5NK9b55oLwBiuFKcmx5rgG5F39Ka-fdho2aH9E";
-const HEADERS = {"apikey":SUPABASE_KEY,"Authorization":"Bearer "+SUPABASE_KEY,"Content-Type":"application/json"};
+import { SUPABASE_URL, SUPABASE_KEY, HEADERS, authHeaders } from "./supabase.js";
+import { fetchConviasCasos, fetchConviasCaso, ordenarEtapas, criarEtapa, apagarEtapa, salvarOrdem, moverOS } from "./convias.js";
 
 // A sessao do login precisa chegar la no fundo, no modal de OS, e
 // so para saber se aparece o lapis de cadastrar coordenada. Passar
@@ -624,7 +622,6 @@ async function fetchExecucao(diaIni,diaFim){
 const AUTH_STORE="sabesp-auth-v1";
 function loadSess(){try{const d=localStorage.getItem(AUTH_STORE);return d?JSON.parse(d):null;}catch{return null;}}
 function saveSess(s){try{s?localStorage.setItem(AUTH_STORE,JSON.stringify(s)):localStorage.removeItem(AUTH_STORE);}catch{}}
-const authHeaders=tok=>({"apikey":SUPABASE_KEY,"Authorization":"Bearer "+tok,"Content-Type":"application/json"});
 
 async function authLogin(email,senha){
   const res=await fetch(SUPABASE_URL+"/auth/v1/token?grant_type=password",
@@ -680,7 +677,12 @@ async function fetchPerfil(tok){
     return j?.[0]||null;
   };
   const base="email,nome,pode_producao,pode_importar,pode_cadastro,pode_idg";
-  return (await puxar(base+",pode_analise,analise_admin"))
+  /* O degrau ganhou mais um passo com o pode_convias (02/12/2026).
+     Mesma razão de sempre: pedir coluna que não existe faz o
+     PostgREST recusar a consulta INTEIRA, e é esta que decide se a
+     pessoa entra no site. */
+  return (await puxar(base+",pode_analise,analise_admin,pode_convias"))
+      ?? (await puxar(base+",pode_analise,analise_admin"))
       ?? (await puxar(base+",pode_analise"))
       ?? (await puxar(base));
 }
@@ -6179,6 +6181,303 @@ function PeriodoModal({sess,iniPadrao,fimPadrao,unidade,onFechar}){
   </div>;
 }
 
+/* ══════════════════════════════════════════════════════════
+   ABA CONVIAS — os buracos que a prefeitura cobra
+
+   A tag CONVIAS já existia e marcava 52 OS, sem tela nenhuma que
+   mostrasse o que aconteceu com elas. Esta aba é essa tela.
+
+   AGRUPA POR ENDEREÇO porque a prefeitura cobra o BURACO, não a OS:
+   em 7 dos 43 endereços marcados existe mais de uma OS, quase sempre
+   retrabalho. Quem forma o grupo é a v_convias_caso, no banco.
+
+   A ABA SÓ EXISTE PARA QUEM TEM `pode_convias`, e a trava de verdade
+   está no banco — esconder o botão não impediria ninguém de chamar o
+   banco direto com a chave que está dentro do bundle.
+   (Bryan, 02/12/2026)
+   ══════════════════════════════════════════════════════════ */
+function ConviasView({sess}){
+  const [casos,setCasos]=useState(null);
+  const [erro,setErro]=useState("");
+  const [carregando,setCarregando]=useState(true);
+  const [busca,setBusca]=useState("");
+  const [aberto,setAberto]=useState(null);   // caso_chave aberto, ou null = lista
+
+  const recarregar=useCallback(async()=>{
+    setCarregando(true);setErro("");
+    const r=await fetchConviasCasos(sess?.access_token);
+    if(!r){setCasos(null);setErro("As views não responderam. Rode o sql/convias_casos.sql no Supabase.");}
+    else setCasos(r);
+    setCarregando(false);
+  },[sess?.access_token]);
+
+  useEffect(()=>{recarregar();},[recarregar]);
+
+  const lista=useMemo(()=>{
+    if(!casos) return [];
+    const q=busca.trim().toUpperCase();
+    const bate=c=>!q||String(c.endereco||"").toUpperCase().includes(q)
+                 ||String(c.bairro||"").toUpperCase().includes(q)
+                 ||String(c.caso_chave||"").toUpperCase().includes(q);
+    /* Em aberto primeiro, e dentro de cada grupo o mais recente no
+       topo: quem abre esta aba quer o que ainda deve resposta. */
+    return casos.filter(bate).sort((a,b)=>
+      (b.em_aberto?1:0)-(a.em_aberto?1:0)
+      || String(b.ultima_baixa||b.marcada_em||"").localeCompare(String(a.ultima_baixa||a.marcada_em||""))
+      || String(a.endereco||a.caso_chave).localeCompare(String(b.endereco||b.caso_chave),"pt-BR"));
+  },[casos,busca]);
+
+  const emAberto=lista.filter(c=>c.em_aberto).length;
+
+  if(aberto) return <ConviasCaso sess={sess} casoChave={aberto}
+    caso={casos?.find(c=>c.caso_chave===aberto)}
+    onVoltar={()=>{setAberto(null);recarregar();}}/>;
+
+  const cartao=c=>{
+    const semEndereco=c.agrupamento_falhou;
+    return <div key={c.caso_chave} onClick={()=>setAberto(c.caso_chave)}
+      style={{padding:"11px 14px",borderRadius:11,cursor:"pointer",background:C.card,
+        border:`1px solid ${c.em_aberto?"rgba(245,158,11,0.35)":C.border}`,
+        display:"flex",alignItems:"center",gap:12,transition:"background 0.15s"}}
+      onMouseEnter={e=>{e.currentTarget.style.background=C.rowHover;}}
+      onMouseLeave={e=>{e.currentTarget.style.background=C.card;}}>
+      <div style={{flex:1,minWidth:0}}>
+        <div style={{fontSize:13.5,fontWeight:600,color:C.text,overflow:"hidden",
+          textOverflow:"ellipsis",whiteSpace:"nowrap"}}>
+          {c.endereco||<span style={{color:C.amber}}>sem endereço na base</span>}
+        </div>
+        <div style={{fontSize:11,color:C.textDim,marginTop:2,overflow:"hidden",
+          textOverflow:"ellipsis",whiteSpace:"nowrap"}}>
+          {c.bairro||"—"}{c.atc?` · ATC ${c.atc}`:""}
+          {c.os_count>1&&<span style={{color:C.accent}}> · {c.os_count} OS no mesmo lugar</span>}
+          {c.pde?` · PDE ${c.pde}`:""}
+        </div>
+        {semEndereco&&<div style={{fontSize:10.5,color:C.amber,marginTop:3}}>
+          O endereço não serviu para agrupar — esta OS está sozinha. Dá para juntá-la à mão lá dentro.
+        </div>}
+      </div>
+      <div style={{textAlign:"right",flexShrink:0}}>
+        <div style={{fontSize:11,fontWeight:700,color:c.em_aberto?C.amber:C.green}}>
+          {c.em_aberto?"em aberto":"tudo baixado"}
+        </div>
+        <div style={{fontSize:10.5,color:C.textDim,marginTop:2}}>
+          {c.ultima_baixa?`última baixa ${fmtDia(c.ultima_baixa)}`
+                         :`marcada ${fmtDia(c.marcada_em)}`}
+        </div>
+      </div>
+    </div>;
+  };
+
+  return <div>
+    <div style={{display:"flex",gap:12,alignItems:"center",flexWrap:"wrap",marginBottom:14}}>
+      <input value={busca} onChange={e=>setBusca(e.target.value)}
+        placeholder="filtrar por endereço, bairro ou número da OS…"
+        style={{flex:"1 1 280px",minWidth:0,background:C.cardAlt,border:`1px solid ${C.border}`,
+          color:C.text,borderRadius:9,padding:"8px 12px",fontSize:13}}/>
+      <div style={{fontSize:12,color:C.textDim,whiteSpace:"nowrap"}}>
+        {carregando?"carregando…":`${lista.length} caso(s)`}
+        {!carregando&&emAberto>0&&<span style={{color:C.amber}}> · {emAberto} em aberto</span>}
+      </div>
+      <button onClick={recarregar} style={{padding:"7px 13px",borderRadius:9,fontSize:12,
+        fontWeight:700,cursor:"pointer",border:`1px solid ${C.border}`,background:"transparent",
+        color:C.textMuted}}>↻</button>
+    </div>
+
+    {erro&&<div style={{color:C.amber,fontSize:13,padding:"14px 0"}}>{erro}</div>}
+    {!erro&&!carregando&&!lista.length&&
+      <div style={{color:C.textDim,fontSize:13,padding:"14px 0"}}>
+        {busca?"Nenhum caso com esse filtro.":"Nenhuma OS marcada com a etiqueta CONVIAS ainda."}
+      </div>}
+
+    <div style={{display:"grid",gap:7}}>{lista.map(cartao)}</div>
+  </div>;
+}
+
+/* ── A tela de um caso: a história de cada OS daquele buraco ──
+   Duas exceções conscientes do projeto aparecem AQUI, e a tela as diz
+   em voz alta porque quem olha vai comparar com as outras abas:
+   entram as passagens que não encerram a OS (fim do dia, serviço não
+   concluído), e a OS aparece com todos os seus serviços, não só o
+   marcado. O porquê das duas está no sql/convias_etapa.sql. */
+function ConviasCaso({sess,casoChave,caso,onVoltar}){
+  const [dados,setDados]=useState(null);
+  const [erro,setErro]=useState("");
+  const [carregando,setCarregando]=useState(true);
+  const [criando,setCriando]=useState(null);     // numero_os com o formulário aberto
+  const [salvando,setSalvando]=useState(false);
+  const arrastada=useRef(null);
+
+  const recarregar=useCallback(async()=>{
+    setCarregando(true);setErro("");
+    const r=await fetchConviasCaso(sess?.access_token,casoChave);
+    if(!r) setErro("Não consegui ler este caso.");
+    else setDados(r);
+    setCarregando(false);
+  },[sess?.access_token,casoChave]);
+  useEffect(()=>{recarregar();},[recarregar]);
+
+  const porOS=useMemo(()=>{
+    if(!dados) return [];
+    return dados.os.map(o=>({
+      ...o,
+      etapas:ordenarEtapas(dados.etapas.filter(e=>e.numero_os===o.numero_os)),
+    }));
+  },[dados]);
+
+  const aviso=(txt,cor=C.textDim)=>
+    <div style={{fontSize:11,color:cor,marginTop:4,lineHeight:1.45}}>{txt}</div>;
+
+  async function criar(numero_os,form){
+    setSalvando(true);
+    try{
+      await criarEtapa(sess.access_token,{numero_os,...form,
+        usuarioId:sess.user?.id,usuarioNome:sess.perfil?.nome||sess.perfil?.email});
+      setCriando(null); await recarregar();
+    }catch(e){ setErro(String(e.message||e)); }
+    setSalvando(false);
+  }
+
+  async function soltar(numero_os,alvoChave){
+    const de=arrastada.current; arrastada.current=null;
+    if(!de||de===alvoChave) return;
+    const atual=porOS.find(o=>o.numero_os===numero_os);
+    if(!atual) return;
+    const chaves=atual.etapas.map(e=>e.etapa_chave);
+    const i=chaves.indexOf(de), j=chaves.indexOf(alvoChave);
+    if(i<0||j<0) return;
+    chaves.splice(j,0,chaves.splice(i,1)[0]);
+    /* Desenha a ordem nova antes de o banco responder: arrastar que
+       demora meio segundo para mexer parece que não funcionou, e a
+       pessoa arrasta de novo. */
+    setDados(d=>({...d,etapas:d.etapas.map(e=>e.numero_os===numero_os
+      ?{...e,posicao:chaves.indexOf(e.etapa_chave)+1}:e)}));
+    try{ await salvarOrdem(sess.access_token,numero_os,chaves,sess.user?.id); }
+    catch(e){ setErro(String(e.message||e)); recarregar(); }
+  }
+
+  const linha=(e,numero_os)=>{
+    const manual=e.origem==="manual";
+    const naoEncerra=["FJL","901200","902900"].includes(String(e.cod_resultado||""));
+    return <div key={e.etapa_chave} draggable
+      onDragStart={()=>{arrastada.current=e.etapa_chave;}}
+      onDragOver={ev=>ev.preventDefault()}
+      onDrop={()=>soltar(numero_os,e.etapa_chave)}
+      style={{display:"flex",gap:10,padding:"8px 11px",borderRadius:9,cursor:"grab",
+        background:manual?"rgba(59,130,246,0.06)":C.cardAlt,
+        border:`1px solid ${manual?"rgba(59,130,246,0.3)":C.border}`}}>
+      <span style={{color:C.textDim,fontSize:13,flexShrink:0,cursor:"grab"}}
+        title="arraste para mudar a ordem">⠿</span>
+      <span style={{flexShrink:0,width:52,fontSize:11.5,color:C.textDim,
+        fontVariantNumeric:"tabular-nums"}}>{e.data?fmtDia(e.data):"—"}</span>
+      <span style={{flex:1,minWidth:0}}>
+        <span style={{fontSize:12.5,color:C.text,display:"block"}}>
+          {e.tse||e.tss||"(sem nome)"}
+          {manual&&<span style={{marginLeft:7,fontSize:10,fontWeight:700,color:C.accent,
+            padding:"1px 6px",borderRadius:20,border:`1px solid rgba(59,130,246,0.4)`}}>à mão</span>}
+        </span>
+        <span style={{fontSize:11,color:C.textDim,display:"block",marginTop:1}}>
+          {manual
+            ? `${e.criado_por_nome||"—"}${e.texto?" · "+e.texto:""}`
+            : `${e.equipe||"—"}${e.resultado?" · "+e.resultado:""}`}
+        </span>
+      </span>
+      {!manual&&<span style={{flexShrink:0,fontSize:10.5,fontWeight:700,alignSelf:"center",
+        color:e.executado?C.green:(naoEncerra?C.textDim:C.amber)}}>
+        {e.executado?"executado":(naoEncerra?"passou":"improdutiva")}
+      </span>}
+      {manual&&<span onClick={async ev=>{ev.stopPropagation();
+          if(!window.confirm("Apagar esta etapa?"))return;
+          try{await apagarEtapa(sess.access_token,e.etapa_id);await recarregar();}
+          catch(err){setErro(String(err.message||err));}}}
+        style={{flexShrink:0,alignSelf:"center",color:C.textDim,fontSize:13,cursor:"pointer"}}
+        title="apagar esta etapa">✕</span>}
+    </div>;
+  };
+
+  return <div>
+    <div style={{display:"flex",alignItems:"flex-start",gap:12,marginBottom:16,flexWrap:"wrap"}}>
+      <button onClick={onVoltar} style={{padding:"7px 13px",borderRadius:9,fontSize:12,
+        fontWeight:700,cursor:"pointer",border:`1px solid ${C.border}`,background:"transparent",
+        color:C.textMuted}}>← casos</button>
+      <div style={{flex:1,minWidth:0}}>
+        <div style={{fontSize:15,fontWeight:700,color:C.text}}>
+          {caso?.endereco||casoChave}</div>
+        <div style={{fontSize:12,color:C.textDim,marginTop:2}}>
+          {caso?.bairro||"—"}{caso?.atc?` · ATC ${caso.atc}`:""} · {porOS.length} OS marcada(s)
+          {caso?.pde?` · PDE ${caso.pde}`:""}
+        </div>
+      </div>
+    </div>
+
+    {erro&&<div style={{color:C.amber,fontSize:13,marginBottom:12}}>{erro}</div>}
+    {carregando&&<div style={{color:C.textDim,fontSize:13}}>Carregando…</div>}
+
+    {porOS.map(o=><div key={o.numero_os} style={{marginBottom:18,background:C.card,
+        border:`1px solid ${C.border}`,borderRadius:12,padding:"13px 15px"}}>
+      <div style={{display:"flex",alignItems:"baseline",gap:10,flexWrap:"wrap",marginBottom:8}}>
+        <span style={{fontSize:13.5,fontWeight:700,color:C.text,
+          fontVariantNumeric:"tabular-nums"}}>OS {o.numero_os}</span>
+        <span style={{fontSize:11.5,color:C.textDim,flex:1,minWidth:0,overflow:"hidden",
+          textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{o.tss_marcado}</span>
+        <span style={{fontSize:11,color:C.textDim}}>entrou {fmtDia(o.primeira_entrada)}</span>
+        <button onClick={()=>setCriando(criando===o.numero_os?null:o.numero_os)}
+          style={{padding:"4px 11px",borderRadius:8,fontSize:11.5,fontWeight:700,cursor:"pointer",
+            border:`1px solid rgba(59,130,246,0.4)`,background:C.accentBg,color:C.accent}}>
+          + etapa à mão
+        </button>
+      </div>
+
+      {criando===o.numero_os&&<FormEtapa salvando={salvando}
+        onCancelar={()=>setCriando(null)} onSalvar={f=>criar(o.numero_os,f)}/>}
+
+      <div style={{display:"grid",gap:5}}>
+        {o.etapas.length?o.etapas.map(e=>linha(e,o.numero_os))
+          :<div style={{fontSize:12,color:C.textDim,padding:"6px 2px"}}>
+             Nenhuma etapa ainda — nem do GEOCALL, nem criada à mão.</div>}
+      </div>
+
+      {/* As três coisas que a tela precisa dizer em voz alta, para
+          ninguém ler o número errado comparando com as outras abas. */}
+      {o.etapas.some(e=>e.antes_da_base)&&
+        aviso("⚠ Esta OS começou antes de 01/09/2026, e a base de execuções só tem de setembro em diante — pode faltar etapa aqui que aconteceu de verdade.",C.amber)}
+      {aviso("As passagens que não encerram a OS (fim do dia, serviço não concluído) entram aqui de propósito: são a prova de que a equipe esteve no local. As outras abas do site não as contam.")}
+      {aviso("A contagem é por dia e serviço: duas passagens da mesma equipe no mesmo dia e serviço aparecem como uma.")}
+    </div>)}
+  </div>;
+}
+
+/* O formulário da etapa à mão. VISTORIA vem preenchido porque é o que
+   ela é em quase todo caso — o motoboy vai, fotografa para demarcar o
+   serviço, e só então a OS é pedida. */
+function FormEtapa({onSalvar,onCancelar,salvando}){
+  const [nome,setNome]=useState("VISTORIA");
+  const [data,setData]=useState(new Date().toISOString().slice(0,10));
+  const [texto,setTexto]=useState("");
+  const campo={background:C.cardAlt,border:`1px solid ${C.border}`,color:C.text,
+    borderRadius:8,padding:"6px 9px",fontSize:12.5,colorScheme:"dark"};
+  return <div style={{padding:"11px 12px",borderRadius:10,marginBottom:9,
+      border:`1px solid rgba(59,130,246,0.4)`,background:"rgba(59,130,246,0.05)"}}>
+    <div style={{display:"flex",gap:8,flexWrap:"wrap",marginBottom:8}}>
+      <input value={nome} onChange={e=>setNome(e.target.value)} placeholder="nome da etapa"
+        style={{...campo,flex:"1 1 180px",minWidth:0}}/>
+      <input type="date" value={data} onChange={e=>setData(e.target.value)} style={campo}/>
+    </div>
+    <textarea value={texto} onChange={e=>setTexto(e.target.value)} rows={2}
+      placeholder="o que foi visto, o que precisa ser feito…"
+      style={{...campo,width:"100%",boxSizing:"border-box",resize:"vertical",marginBottom:8}}/>
+    <div style={{display:"flex",gap:8,alignItems:"center"}}>
+      <button disabled={salvando||!nome.trim()} onClick={()=>onSalvar({nome,data,texto})}
+        style={{padding:"5px 13px",borderRadius:8,fontSize:12,fontWeight:700,
+          cursor:salvando?"wait":"pointer",border:`1px solid ${C.greenBorder}`,
+          background:C.greenBg,color:C.green,opacity:nome.trim()?1:0.45}}>
+        {salvando?"salvando…":"criar etapa"}</button>
+      <span onClick={onCancelar} style={{fontSize:12,color:C.textDim,cursor:"pointer"}}>cancelar</span>
+      <span style={{fontSize:10.5,color:C.textDim,marginLeft:"auto"}}>
+        quem criou e quando ficam gravados sozinhos</span>
+    </div>
+  </div>;
+}
+
 function ProducaoView({sess,onLogout,historico,entradaSerie,activeUnit}){
   /* A série de saídas vem da v_execucao_serie, que é de `authenticated`
      — por isso é buscada AQUI, com o token da sessão, e não lá em cima
@@ -10215,7 +10514,7 @@ export default function App(){
         Os outros sticky do site são cabeçalhos de tabela dentro de
         modais, que têm área de rolagem própria — esses não mudam. */}
     <div style={{flex:1,padding:"24px 16px",minHeight:"100vh"}}>
-      <div style={{maxWidth:activeTab==="producao"||activeTab==="itinerario"||activeTab==="etiquetas"||activeTab==="cadastro"||activeTab==="idg"||activeTab==="analise"?1180:960,margin:"0 auto"}}>
+      <div style={{maxWidth:activeTab==="producao"||activeTab==="itinerario"||activeTab==="etiquetas"||activeTab==="cadastro"||activeTab==="idg"||activeTab==="analise"||activeTab==="convias"?1180:960,margin:"0 auto"}}>
 
         {/* Tarja da subida recusada.
             Relatório recusado deixa a carteira parada no horário
@@ -10240,10 +10539,10 @@ export default function App(){
 
         <div style={{marginBottom:24,textAlign:"center"}}>
           <h1 style={{fontSize:17,fontWeight:500,margin:0,letterSpacing:"0.2em",textTransform:"uppercase",color:C.text,fontFamily:FONTE_NUM}}>
-            {activeTab==="pendente"?"Controle de Prazos — OS Pendentes":activeTab==="carteira"?"Acompanhamento de Carteira":activeTab==="etiquetas"?"Etiquetas — o que fechou":activeTab==="mapa"?"Mapa de Ocorrências":activeTab==="itinerario"?"Itinerário das Equipes":activeTab==="cadastro"?"Cadastro — quem é o imóvel":activeTab==="idg"?"IDG — Índice de Demandas Global":activeTab==="analise"?"Análise das Fotos":"Produção por Equipes"}
+            {activeTab==="pendente"?"Controle de Prazos — OS Pendentes":activeTab==="carteira"?"Acompanhamento de Carteira":activeTab==="etiquetas"?"Etiquetas — o que fechou":activeTab==="mapa"?"Mapa de Ocorrências":activeTab==="itinerario"?"Itinerário das Equipes":activeTab==="cadastro"?"Cadastro — quem é o imóvel":activeTab==="idg"?"IDG — Índice de Demandas Global":activeTab==="analise"?"Análise das Fotos":activeTab==="convias"?"CONVIAS — o que a prefeitura cobra":"Produção por Equipes"}
           </h1>
           <p style={{color:C.textDim,margin:"6px 0 0",fontSize:13}}>
-            {activeTab==="pendente"?"Análise por família de serviço":activeTab==="carteira"?"Carteira diária por frente de serviço":activeTab==="etiquetas"?"Executadas e encerradas sem execução, por etiqueta, no período":activeTab==="mapa"?"Onde estão os serviços da carteira, por família e por setor":activeTab==="itinerario"?"O dia de cada equipe — sugerido pelo sistema, fechado por você":activeTab==="cadastro"?"RGI, fornecimento e hidrômetro do endereço e dos vizinhos":activeTab==="idg"?"Água, esgoto e reposição — a conta da Sabesp, antes de a Sabesp enviar":activeTab==="analise"?"O recorte da vala, foto a foto, julgado por quem entende":"Execuções confirmadas por equipe e tipo de serviço"}
+            {activeTab==="pendente"?"Análise por família de serviço":activeTab==="carteira"?"Carteira diária por frente de serviço":activeTab==="etiquetas"?"Executadas e encerradas sem execução, por etiqueta, no período":activeTab==="mapa"?"Onde estão os serviços da carteira, por família e por setor":activeTab==="itinerario"?"O dia de cada equipe — sugerido pelo sistema, fechado por você":activeTab==="cadastro"?"RGI, fornecimento e hidrômetro do endereço e dos vizinhos":activeTab==="idg"?"Água, esgoto e reposição — a conta da Sabesp, antes de a Sabesp enviar":activeTab==="analise"?"O recorte da vala, foto a foto, julgado por quem entende":activeTab==="convias"?"A história de cada buraco cobrado, por endereço":"Execuções confirmadas por equipe e tipo de serviço"}
           </p>
           {/* Tabs */}
           <div style={{display:"flex",justifyContent:"center",gap:4,marginTop:14}}>
@@ -10251,6 +10550,7 @@ export default function App(){
               ...(sess?.perfil?.pode_producao?[{id:"producao",label:"Produção",icon:"👷"},{id:"itinerario",label:"Itinerário",icon:"🚚"}]:[]),
               ...(sess?.perfil?.pode_idg?[{id:"idg",label:"IDG",icon:"🎯"}]:[]),
               ...(sess?.perfil?.pode_analise?[{id:"analise",label:"Análise",icon:"📷"}]:[]),
+              ...(sess?.perfil?.pode_convias?[{id:"convias",label:"CONVIAS",icon:"🚧"}]:[]),
               ...(sess?.perfil?.pode_cadastro?[{id:"cadastro",label:"Cadastro",icon:"🚰"}]:[])].map(tab=>
               <button key={tab.id} onClick={()=>setActiveTab(tab.id)}
                 style={{padding:"8px 24px",borderRadius:8,fontSize:13,fontWeight:700,cursor:"pointer",border:activeTab===tab.id?`1px solid rgba(59,130,246,0.4)`:`1px solid ${C.border}`,
@@ -10274,6 +10574,7 @@ export default function App(){
         {activeTab==="producao"&&sess?.perfil?.pode_producao&&<ProducaoView sess={sess} onLogout={sair} historico={historico} entradaSerie={entradaSerie} activeUnit={activeUnit}/>}
         {activeTab==="idg"&&sess?.perfil?.pode_idg&&<IdgView sess={sess} rawRows={rawRows}/>}
         {activeTab==="analise"&&sess?.perfil?.pode_analise&&<AnaliseView sess={sess}/>}
+        {activeTab==="convias"&&sess?.perfil?.pode_convias&&<ConviasView sess={sess}/>}
         {activeTab==="itinerario"&&sess?.perfil?.pode_producao&&<ItinerarioView rawRows={rawRows} notas={notas} sess={sess}/>}
         {activeTab==="cadastro"&&sess?.perfil?.pode_cadastro&&<CadastroView sess={sess} rawRows={rawRows}/>}
         {showLogin&&<LoginModal onClose={()=>setShowLogin(false)} onOk={entrar}/>}
