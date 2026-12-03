@@ -85,8 +85,12 @@ CREATE TABLE IF NOT EXISTS convias_foto (
 /* Chave única de colunas, não de expressão: é o que o `on_conflict`
    do PostgREST consegue achar quando o robô regrava a mesma coleta. */
 ALTER TABLE convias_foto DROP CONSTRAINT IF EXISTS convias_foto_unica;
+/* O `tse` ENTRA NA CHAVE porque a `etapa_chave` é vazia em toda foto
+   do robô: sem ele a chave vira (OS, arquivo), e duas etapas da mesma
+   OS com um arquivo de nome igual perdiam a segunda CALADAS. Na
+   analise_foto o `tse` está na chave exatamente por isso. (03/12/2026) */
 ALTER TABLE convias_foto ADD CONSTRAINT convias_foto_unica
-  UNIQUE (numero_os, etapa_chave, arquivo);
+  UNIQUE (numero_os, etapa_chave, tse, arquivo);
 CREATE INDEX IF NOT EXISTS convias_foto_os_idx
   ON convias_foto (numero_os, etapa_chave, tirada_em);
 
@@ -197,10 +201,20 @@ REVOKE ALL ON analise_pedido FROM anon;
 -- CONFERÊNCIA — um bloco de cada vez
 -- ============================================================
 
+-- ⚠ TODAS AS CONFERÊNCIAS DESTE ARQUIVO ESTÃO COMENTADAS DE
+--   PROPÓSITO, e as que dão erro têm de ser rodadas SOZINHAS.
+--
+--   O SQL Editor do Supabase manda o conteúdo todo numa consulta só,
+--   e várias instruções numa consulta só rodam numa TRANSAÇÃO: um
+--   erro no fim desfaz tudo o que veio antes. Com a conferência (A)
+--   solta aqui embaixo, rodar este arquivo criava a tabela, o bucket,
+--   as três políticas e as colunas novas — e jogava tudo fora no
+--   último comando, sem avisar. Depois a aba reclamava de tabela que
+--   não existe e ninguém ligava uma coisa à outra. (03/12/2026)
+
 -- (A) As travas antigas CONTINUAM valendo para a Análise: este INSERT
---     tem de FALHAR com "analise_pedido_dia_passado".
---     (Rode, confirme o erro, e siga — nada fica gravado.)
-INSERT INTO analise_pedido (dia, equipes) VALUES (CURRENT_DATE, ARRAY['QUALQUER']);
+--     tem de FALHAR com "analise_pedido_dia_passado". Rode SOZINHO.
+-- INSERT INTO analise_pedido (dia, equipes) VALUES (CURRENT_DATE, ARRAY['QUALQUER']);
 
 -- (B) E um pedido de CONVIAS sem OS também tem de FALHAR, com
 --     "analise_pedido_convias_tem_os".

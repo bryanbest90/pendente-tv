@@ -6233,6 +6233,7 @@ function ConviasView({sess}){
 
   if(aberto) return <ConviasCaso sess={sess} casoChave={aberto}
     caso={casos?.find(c=>c.caso_chave===aberto)}
+    outrosCasos={(casos||[]).filter(c=>c.caso_chave!==aberto)}
     onVoltar={()=>{setAberto(null);recarregar();}}/>;
 
   const cartao=c=>{
@@ -6301,7 +6302,7 @@ function ConviasView({sess}){
    entram as passagens que não encerram a OS (fim do dia, serviço não
    concluído), e a OS aparece com todos os seus serviços, não só o
    marcado. O porquê das duas está no sql/convias_etapa.sql. */
-function ConviasCaso({sess,casoChave,caso,onVoltar}){
+function ConviasCaso({sess,casoChave,caso,outrosCasos,onVoltar}){
   const [dados,setDados]=useState(null);
   const [erro,setErro]=useState("");
   const [carregando,setCarregando]=useState(true);
@@ -6345,8 +6346,10 @@ function ConviasCaso({sess,casoChave,caso,onVoltar}){
     return dados.os.map(o=>{
       const etapas=ordenarEtapas(dados.etapas.filter(e=>e.numero_os===o.numero_os));
       const {porEtapa,soltas}=casarFotosComEtapas(etapas,fotos.filter(f=>f.numero_os===o.numero_os));
+      const meus=pedidos.filter(p=>p.numero_os===o.numero_os);
       return {...o,etapas,porEtapa,soltas,
-        pedido:pedidos.find(p=>p.numero_os===o.numero_os&&["na_fila","coletando"].includes(p.estado))};
+        pedido:meus.find(p=>["na_fila","coletando"].includes(p.estado)),
+        ultimo:meus[0]};   // a busca já vem em ordem de pedido_em desc
     });
   },[dados,fotos,pedidos]);
 
@@ -6518,7 +6521,45 @@ function ConviasCaso({sess,casoChave,caso,onVoltar}){
             border:`1px solid rgba(59,130,246,0.4)`,background:C.accentBg,color:C.accent}}>
           + etapa à mão
         </button>
+        {/* A SAÍDA PARA QUANDO O ENDEREÇO MENTIR, que o cartão da lista
+            promete. É também o que separa duas cobranças diferentes no
+            mesmo lugar, enquanto não guardamos o protocolo. */}
+        <select value="" onChange={async ev=>{
+            const v=ev.target.value; ev.target.value="";
+            if(!v) return;
+            try{
+              await moverOS(sess.access_token,o.numero_os,
+                v==="auto"?null:(v==="sozinha"?`SEPARADA ${o.numero_os}`:v),sess.user?.id);
+              onVoltar();     // o grupo mudou: a lista de casos é quem sabe desenhar isso
+            }catch(err){ setErro(String(err.message||err)); }}}
+          title="tirar esta OS deste caso, ou juntá-la a outro"
+          style={{background:C.cardAlt,border:`1px solid ${C.border}`,color:C.textDim,
+            borderRadius:8,padding:"4px 7px",fontSize:11,cursor:"pointer"}}>
+          <option value="">mover…</option>
+          <option value="sozinha">deixar sozinha num caso só dela</option>
+          <option value="auto">voltar ao automático (pelo endereço)</option>
+          {(outrosCasos||[]).map(c=>
+            <option key={c.caso_chave} value={c.caso_chave}>
+              juntar a: {String(c.endereco||c.caso_chave).slice(0,44)}
+            </option>)}
+        </select>
       </div>
+
+      {/* O QUE O ROBÔ DISSE, NA TELA. O número de fotos que ele não
+          conseguiu baixar vivia só no `erro` do pedido, que ninguém
+          abre — e quem monta o relatório para a prefeitura olha a
+          grade, vê as fotos que estão lá e não tem como saber que
+          faltam três. O anti-objetivo deste projeto é taxativo sobre
+          isso. (03/12/2026) */}
+      {o.ultimo&&o.ultimo.estado==="falhou"&&
+        <div style={{fontSize:11,color:C.red,marginBottom:7,lineHeight:1.45}}>
+          ⚠ A última coleta do robô falhou{o.ultimo.erro?`: ${o.ultimo.erro}`:"."} Clique em buscar
+          fotos para tentar de novo.
+        </div>}
+      {o.ultimo&&o.ultimo.estado==="pronto"&&o.ultimo.erro&&
+        <div style={{fontSize:11,color:C.amber,marginBottom:7,lineHeight:1.45}}>
+          ⚠ A coleta terminou, mas com perda: {o.ultimo.erro}
+        </div>}
 
       {criando===o.numero_os&&<FormEtapa salvando={salvando}
         onCancelar={()=>setCriando(null)} onSalvar={f=>criar(o.numero_os,f)}/>}
@@ -6541,17 +6582,34 @@ function ConviasCaso({sess,casoChave,caso,onVoltar}){
         <div style={{fontSize:11.5,color:C.textMuted,fontWeight:600}}>
           {o.soltas.length} foto(s) desta OS sem etapa certa
         </div>
-        <div style={{fontSize:10.5,color:C.textDim,marginTop:2,lineHeight:1.45}}>
-          O mesmo serviço aparece em mais de uma passagem, então não dá para saber de qual delas
-          é a foto. Ela fica aqui em vez de ser chutada numa — e você pode subi-la na etapa certa
-          pelo + da etapa, se souber.
+        {/* O MOTIVO DE CADA UMA, e não uma frase fixa. A mensagem era
+            sempre "o mesmo serviço aparece em mais de uma passagem" —
+            falsa quando o motivo real é que nenhuma etapa casou, e aí
+            ela escondia um problema de dado atrás de uma explicação
+            tranquilizadora. (03/12/2026) */}
+        {[...new Set(o.soltas.map(f=>f._motivo))].map(m=>
+          <div key={m} style={{fontSize:10.5,color:C.textDim,marginTop:2,lineHeight:1.45}}>
+            {m==="mais de uma etapa com este serviço"
+              ? "· O mesmo serviço aparece em mais de uma passagem, então não dá para saber de qual delas é a foto."
+              : m==="a etapa em que ela estava foi apagada"
+              ? "· A etapa em que ela estava foi apagada; a foto continua aqui."
+              : "· Nenhuma etapa desta OS casa com o serviço que veio na foto — pode ser rótulo diferente entre a tela do GEOCALL e a base de execuções."}
+          </div>)}
+        <div style={{fontSize:10.5,color:C.textDim,marginTop:3,lineHeight:1.45}}>
+          Sabendo a etapa certa, suba a foto nela pelo + e apague esta.
         </div>
         {tira(o.soltas,o.numero_os,"")}
       </div>}
 
       {/* As três coisas que a tela precisa dizer em voz alta, para
           ninguém ler o número errado comparando com as outras abas. */}
-      {o.etapas.some(e=>e.antes_da_base)&&
+      {/* O TESTE É NO NÍVEL DA OS, e não nas etapas dela. Era
+          `o.etapas.some(...)`, e aí a OS de agosto SEM nenhuma linha
+          na execucao — exatamente o caso para o qual o aviso foi
+          escrito — não tinha etapa para carregar a marca, o aviso
+          não aparecia, e o que sobrava na tela era "Nenhuma etapa
+          ainda", que é "a equipe nunca foi". (03/12/2026) */}
+      {o.primeira_entrada&&String(o.primeira_entrada)<"2026-09-01"&&
         aviso("⚠ Esta OS começou antes de 01/09/2026, e a base de execuções só tem de setembro em diante — pode faltar etapa aqui que aconteceu de verdade.",C.amber)}
       {aviso("As passagens que não encerram a OS (fim do dia, serviço não concluído) entram aqui de propósito: são a prova de que a equipe esteve no local. As outras abas do site não as contam.")}
       {aviso("A contagem é por dia e serviço: duas passagens da mesma equipe no mesmo dia e serviço aparecem como uma.")}
@@ -7431,7 +7489,11 @@ async function fetchEquipesDoDia(tok,dia){
 }
 
 async function fetchPedidos(tok){
-  const res=await fetch(SUPABASE_URL+"/rest/v1/analise_pedido?select=*&order=pedido_em.desc&limit=40",
+  /* `tipo=eq.dia` para o pedido de CONVIAS não aparecer aqui. Sem o
+     filtro ele vinha como um cartão SEM título, sem data e sem equipe
+     — porque `dia` agora é nulo — e ainda ocupava uma das 40 vagas da
+     lista, empurrando pedido de verdade para fora. (03/12/2026) */
+  const res=await fetch(SUPABASE_URL+"/rest/v1/analise_pedido?select=*&tipo=eq.dia&order=pedido_em.desc&limit=40",
     {headers:authHeaders(tok)});
   if(!res.ok) throw new Error("Não consegui ler os pedidos ("+res.status+")");
   return res.json();

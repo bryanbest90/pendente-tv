@@ -98,7 +98,11 @@ CREATE TABLE IF NOT EXISTS convias_ordem (
 -- ------------------------------------------------------------
 CREATE VIEW v_convias_linha_tempo AS
 WITH alvo AS (
-  SELECT numero_os, primeira_entrada FROM v_convias_os
+  /* A trava da aba, como nas outras duas views: view não tem RLS, e a
+     `execucao` é liberada para todo mundo. Sem isto, qualquer login
+     lê a linha do tempo inteira. Ver a nota no sql/convias_casos.sql.
+     (03/12/2026) */
+  SELECT numero_os, primeira_entrada FROM v_convias_os WHERE tem_convias()
 ),
 geocall AS (
   SELECT a.numero_os,

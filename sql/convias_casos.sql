@@ -163,7 +163,15 @@ SELECT m.numero_os,
   LEFT JOIN ent e      ON e.numero_os = m.numero_os
   LEFT JOIN quando q   ON q.numero_os = m.numero_os
   LEFT JOIN pde p  ON p.numero_os  = m.numero_os
-  LEFT JOIN convias_os_movida mv ON mv.numero_os = m.numero_os;
+  LEFT JOIN convias_os_movida mv ON mv.numero_os = m.numero_os
+ /* ⚠ A TRAVA DA ABA ESTÁ NESTA LINHA, e não em esconder o botão.
+    View não tem RLS, e `security_invoker = on` só repassa a RLS das
+    tabelas de baixo — e a `execucao`, a `os_entrada` e a `os_nota`
+    são liberadas para todo mundo. Sem este WHERE, QUALQUER PESSOA
+    COM LOGIN no site lê a lista inteira de endereços cobrados pela
+    prefeitura com um curl, mesmo sem a aba aparecer para ela.
+    É o mesmo cuidado da v_idg_seguro. (03/12/2026) */
+ WHERE tem_convias();
 
 
 -- ------------------------------------------------------------
@@ -213,6 +221,7 @@ SELECT o.caso_chave,
        (o.caso_chave LIKE 'SEM ENDERECO %' OR o.caso_chave LIKE 'SEM NUMERO %')
                                         AS agrupamento_falhou
   FROM v_convias_os o
+ WHERE tem_convias()            -- a mesma trava, de novo: ver a nota acima
  GROUP BY o.caso_chave;
 
 

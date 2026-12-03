@@ -173,7 +173,7 @@ async function textoDoErro(res, prefixo) {
 
 export async function fetchConviasFotos(tok, numerosOS) {
   if (!numerosOS?.length) return [];
-  return paginar(tok, "convias_foto", "numero_os.asc,tirada_em.asc,arquivo.asc", {
+  return paginar(tok, "convias_foto", "numero_os.asc,tirada_em.asc,arquivo.asc,id.asc", {
     select: "id,numero_os,etapa_chave,tss,tse,arquivo,caminho,caminho_min," +
             "origem,tirada_em,bytes,criado_em",
     filtro: `&numero_os=in.(${numerosOS.join(",")})`,
@@ -295,6 +295,13 @@ export async function fetchPedidosConvias(tok, numerosOS) {
 export function casarFotosComEtapas(etapas, fotos) {
   const porEtapa = new Map();   // etapa_chave -> [fotos]
   const soltas = [];
+  /* ETAPA APAGADA NÃO PODE SUMIR COM AS FOTOS DELA. A foto subida à
+     mão guarda a chave da etapa; apagada a etapa, essa chave não
+     existe mais e a foto não era desenhada por ninguém — ficava
+     invisível para sempre, com o arquivo ocupando o bucket. E são
+     justamente as fotos da vistoria, que não existem em sistema
+     nenhum além deste. Agora elas caem em `soltas`. (03/12/2026) */
+  const existe = new Set(etapas.map(e => e.etapa_chave));
   const chave = (a, b) => `${String(a || "").trim().toUpperCase()}|${String(b || "").trim().toUpperCase()}`;
 
   const candidatas = new Map(); // (tss|tse) -> [etapas do geocall]
@@ -304,8 +311,12 @@ export function casarFotosComEtapas(etapas, fotos) {
   }
   for (const f of fotos) {
     if (f.etapa_chave) {                       // subida à mão: a pessoa escolheu
-      const k = f.etapa_chave;
-      (porEtapa.get(k) || porEtapa.set(k, []).get(k)).push(f);
+      if (existe.has(f.etapa_chave)) {
+        const k = f.etapa_chave;
+        (porEtapa.get(k) || porEtapa.set(k, []).get(k)).push(f);
+      } else {
+        soltas.push({ ...f, _motivo: "a etapa em que ela estava foi apagada" });
+      }
       continue;
     }
     const c = candidatas.get(chave(f.tss, f.tse)) || [];
