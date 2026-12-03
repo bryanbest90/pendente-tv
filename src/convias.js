@@ -35,11 +35,20 @@ async function paginar(tok, rota, ordem, { select = "*", filtro = "" } = {}) {
   return out;
 }
 
-/* AS ASPAS NO FILTRO NÃO SÃO ENFEITE. A chave de um caso é o endereço
-   normalizado — "RUA MANOEL DE LIMA 503" —, e endereço tem espaço,
-   ponto e às vezes vírgula. Valor com vírgula sem aspas faz o
-   PostgREST partir o filtro, responder 200 e trazer outra coisa. */
-const aspas = v => encodeURIComponent(`"${String(v).replace(/"/g, '""')}"`);
+/* DOIS FILTROS, DUAS REGRAS OPOSTAS — e usar a mesma nos dois foi o
+   defeito que deixou a tela do caso em branco na primeira vez que o
+   Bryan abriu (03/12/2026).
+
+   `in.(a,b)` SEPARA OS VALORES POR VÍRGULA, então um valor que tenha
+   vírgula precisa de aspas, senão o PostgREST parte o nome em dois e
+   responde 200 trazendo outra coisa.
+
+   `eq.valor` NÃO TEM SEPARADOR, e aspas ali entram como parte do
+   valor procurado. Medido: `endereco=eq."RUA MANOEL DE LIMA, 503"`
+   devolve 0 linhas e `endereco=eq.RUA MANOEL DE LIMA, 503` devolve 5.
+   Espaço e vírgula passam direto; o que não passa é a aspa. */
+const aspas  = v => encodeURIComponent(`"${String(v).replace(/"/g, '""')}"`);   // só para in.()
+const igual  = v => encodeURIComponent(String(v));                              // só para eq.
 
 /* ── A lista da aba ──────────────────────────────────────── */
 export async function fetchConviasCasos(tok) {
@@ -51,7 +60,7 @@ export async function fetchConviasCasos(tok) {
 
 /* ── Um caso: as OS dele e a linha do tempo de cada uma ──── */
 export async function fetchConviasCaso(tok, casoChave) {
-  const filtro = `&caso_chave=eq.${aspas(casoChave)}`;
+  const filtro = `&caso_chave=eq.${igual(casoChave)}`;
   const os = await paginar(tok, "v_convias_os", "numero_os.asc", {
     select: "numero_os,tss_marcado,marcada_em,endereco,bairro,atc," +
             "primeira_entrada,pde,caso_chave",
