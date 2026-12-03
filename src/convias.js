@@ -168,3 +168,153 @@ async function textoDoErro(res, prefixo) {
   try { m = JSON.parse(t).message || ""; } catch { m = t.slice(0, 200); }
   return `${prefixo} (${res.status}${m ? ": " + m : ""}).`;
 }
+
+/* ═══════════════ AS FOTOS ═══════════════ */
+
+export async function fetchConviasFotos(tok, numerosOS) {
+  if (!numerosOS?.length) return [];
+  return paginar(tok, "convias_foto", "numero_os.asc,tirada_em.asc,arquivo.asc", {
+    select: "id,numero_os,etapa_chave,tss,tse,arquivo,caminho,caminho_min," +
+            "origem,tirada_em,bytes,criado_em",
+    filtro: `&numero_os=in.(${numerosOS.join(",")})`,
+  });
+}
+
+/* As URLs assinadas vêm em lote: uma chamada para cada 200 fotos, em
+   vez de uma por foto. Valem 8 horas — o bastante para uma sessão
+   inteira sem a imagem morrer no meio da tela. Mesmo jeito da aba
+   Análise. */
+export async function assinarConvias(tok, caminhos, segundos = 8 * 3600) {
+  const mapa = {};
+  const limpos = [...new Set(caminhos.filter(Boolean))];
+  for (let i = 0; i < limpos.length; i += 200) {
+    const res = await fetch(`${SUPABASE_URL}/storage/v1/object/sign/convias-fotos`, {
+      method: "POST", headers: authHeaders(tok),
+      body: JSON.stringify({ expiresIn: segundos, paths: limpos.slice(i, i + 200) }),
+    });
+    if (!res.ok) throw new Error(await textoDoErro(res, "Não consegui abrir as fotos"));
+    for (const r of await res.json())
+      if (r.signedURL) mapa[r.path] = SUPABASE_URL + "/storage/v1" + r.signedURL;
+  }
+  return mapa;
+}
+
+/* A FOTO SUBIDA À MÃO VAI PARA UMA ETAPA ESCOLHIDA, e é por isso que
+   ela leva `etapa_chave` enquanto a do robô vai com vazio: aqui a
+   pessoa disse a qual etapa a foto pertence, e não há o que adivinhar. */
+export async function subirFotoConvias(tok, { numero_os, etapa_chave, arquivo, blob, usuarioId }) {
+  /* O caminho dentro do bucket repete a mesma forma da coleta —
+     OS/etapa/arquivo —, para quem abrir o bucket pelo Supabase achar
+     a foto sem precisar do banco. O prefixo `m/` separa o que foi
+     subido à mão do que o robô baixou. */
+  const seguro = String(arquivo).replace(/[^\w.-]+/g, "_").slice(0, 60);
+  const caminho = `m/${numero_os}/${String(etapa_chave || "SEM_ETAPA").replace(/[^\w]+/g, "_")}/${Date.now()}_${seguro}`;
+  const env = await fetch(`${SUPABASE_URL}/storage/v1/object/convias-fotos/${encodeURI(caminho)}`, {
+    method: "POST",
+    headers: { ...authHeaders(tok), "Content-Type": blob.type || "image/jpeg" },
+    body: blob,
+  });
+  if (!env.ok) throw new Error(await textoDoErro(env, "Não consegui subir a foto"));
+
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/convias_foto`, {
+    method: "POST",
+    headers: { ...authHeaders(tok), Prefer: "return=representation" },
+    body: JSON.stringify({
+      numero_os, etapa_chave: etapa_chave || "", arquivo: seguro, caminho,
+      origem: "manual", bytes: blob.size || null, enviada_por: usuarioId || null,
+    }),
+  });
+  if (!res.ok) {
+    /* O ARQUIVO JÁ SUBIU E A LINHA NÃO ENTROU: sem este aviso, a foto
+       fica ocupando espaço no bucket e invisível para sempre, porque
+       quem lê a tela lê o banco. */
+    throw new Error(await textoDoErro(res,
+      "A foto subiu mas não consegui gravá-la na etapa — ela ficou órfã no armazenamento"));
+  }
+  return (await res.json())[0];
+}
+
+export async function apagarFotoConvias(tok, foto) {
+  /* O arquivo sai junto com a linha. Apagar só a linha deixaria o
+     arquivo no bucket sem dono — espaço que ninguém mais sabe de quem
+     é, que foi exatamente o cuidado que a Análise teve ao apagar um
+     pedido. */
+  const r = await fetch(`${SUPABASE_URL}/rest/v1/convias_foto?id=eq.${foto.id}`, {
+    method: "DELETE", headers: { ...authHeaders(tok), Prefer: "return=representation" },
+  });
+  if (!r.ok) throw new Error(await textoDoErro(r, "Não consegui apagar a foto"));
+  if (!(await r.json())?.length) throw new Error("Nada foi apagado — pode ser falta de permissão.");
+  const alvos = [foto.caminho, foto.caminho_min].filter(Boolean);
+  if (alvos.length)
+    await fetch(`${SUPABASE_URL}/storage/v1/object/convias-fotos`, {
+      method: "DELETE", headers: authHeaders(tok), body: JSON.stringify({ prefixes: alvos }),
+    }).catch(() => {});
+}
+
+/* ── Pedir ao robô as fotos de uma OS ────────────────────── */
+export async function pedirFotosConvias(tok, numero_os, usuarioId) {
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/analise_pedido`, {
+    method: "POST",
+    headers: { ...authHeaders(tok), Prefer: "return=representation" },
+    body: JSON.stringify({
+      tipo: "convias", numero_os, equipes: [], pedido_por: usuarioId || null,
+    }),
+  });
+  if (res.ok) return { jaExistia: false, pedido: (await res.json())[0] };
+  const t = await res.text();
+  /* 23505 é o índice que impede dois pedidos na fila para a mesma OS.
+     Dois cliques impacientes viram duas coletas de vinte minutos no
+     GEOCALL, e a tela precisa dizer isso em vez de mostrar um erro
+     cru do PostgREST. */
+  if (res.status === 409 || /23505|sem_repetir/.test(t)) return { jaExistia: true };
+  throw new Error(`Não consegui pedir a coleta (${res.status}).`);
+}
+
+/* O que já está na fila para estas OS, para o botão não oferecer de
+   novo o que o robô ainda vai fazer. */
+export async function fetchPedidosConvias(tok, numerosOS) {
+  if (!numerosOS?.length) return [];
+  const r = await fetch(`${SUPABASE_URL}/rest/v1/analise_pedido` +
+    `?tipo=eq.convias&numero_os=in.(${numerosOS.join(",")})` +
+    `&select=id,numero_os,estado,pedido_em,terminou_em,fotos,erro` +
+    `&order=pedido_em.desc`, { headers: authHeaders(tok) });
+  return r.ok ? r.json() : [];
+}
+
+/* ── Casar foto com etapa ─────────────────────────────────
+   A do robô vem sem etapa (ver o comentário no sql/convias_foto.sql):
+   ele lê o serviço e o resultado na tela do GEOCALL, mas não a data,
+   e a chave de uma etapa é (OS, serviço, dia).
+
+   Então casa-se por (tss, tse) — E SÓ QUANDO BATE COM UMA ETAPA SÓ.
+   Batendo com duas (o mesmo serviço feito em dois dias), as fotos
+   ficam num bloco "fotos desta OS", visíveis e sem dono. Chutar uma
+   das duas poria a foto na passagem errada de um relatório que vai
+   para a prefeitura — a mesma regra do mapa deste projeto: pino
+   errado é pior que pino nenhum. */
+export function casarFotosComEtapas(etapas, fotos) {
+  const porEtapa = new Map();   // etapa_chave -> [fotos]
+  const soltas = [];
+  const chave = (a, b) => `${String(a || "").trim().toUpperCase()}|${String(b || "").trim().toUpperCase()}`;
+
+  const candidatas = new Map(); // (tss|tse) -> [etapas do geocall]
+  for (const e of etapas.filter(e => e.origem === "geocall")) {
+    const k = chave(e.tss, e.tse);
+    (candidatas.get(k) || candidatas.set(k, []).get(k)).push(e);
+  }
+  for (const f of fotos) {
+    if (f.etapa_chave) {                       // subida à mão: a pessoa escolheu
+      const k = f.etapa_chave;
+      (porEtapa.get(k) || porEtapa.set(k, []).get(k)).push(f);
+      continue;
+    }
+    const c = candidatas.get(chave(f.tss, f.tse)) || [];
+    if (c.length === 1) {
+      const k = c[0].etapa_chave;
+      (porEtapa.get(k) || porEtapa.set(k, []).get(k)).push(f);
+    } else {
+      soltas.push({ ...f, _motivo: c.length ? "mais de uma etapa com este serviço" : "sem etapa correspondente" });
+    }
+  }
+  return { porEtapa, soltas };
+}

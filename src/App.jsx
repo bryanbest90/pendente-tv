@@ -5,7 +5,9 @@ import { tempo } from "./prazo.js";
 import { XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Area, AreaChart, ComposedChart, Bar as RBar, Line as RLine } from "recharts";
 
 import { SUPABASE_URL, SUPABASE_KEY, HEADERS, authHeaders } from "./supabase.js";
-import { fetchConviasCasos, fetchConviasCaso, ordenarEtapas, criarEtapa, apagarEtapa, salvarOrdem, moverOS } from "./convias.js";
+import { fetchConviasCasos, fetchConviasCaso, ordenarEtapas, criarEtapa, apagarEtapa, salvarOrdem, moverOS,
+         fetchConviasFotos, assinarConvias, subirFotoConvias, apagarFotoConvias,
+         pedirFotosConvias, fetchPedidosConvias, casarFotosComEtapas } from "./convias.js";
 
 // A sessao do login precisa chegar la no fundo, no modal de OS, e
 // so para saber se aparece o lapis de cadastrar coordenada. Passar
@@ -6305,6 +6307,11 @@ function ConviasCaso({sess,casoChave,caso,onVoltar}){
   const [carregando,setCarregando]=useState(true);
   const [criando,setCriando]=useState(null);     // numero_os com o formulário aberto
   const [salvando,setSalvando]=useState(false);
+  const [fotos,setFotos]=useState([]);
+  const [urls,setUrls]=useState({});
+  const [pedidos,setPedidos]=useState([]);
+  const [lupa,setLupa]=useState(null);
+  const [subindo,setSubindo]=useState(null);     // etapa_chave recebendo foto
   const arrastada=useRef(null);
 
   const recarregar=useCallback(async()=>{
@@ -6316,13 +6323,32 @@ function ConviasCaso({sess,casoChave,caso,onVoltar}){
   },[sess?.access_token,casoChave]);
   useEffect(()=>{recarregar();},[recarregar]);
 
+  /* As fotos vêm depois das etapas, numa busca própria: a tela já
+     serve sem elas, e esperar o bucket assinar dezenas de URLs antes
+     de desenhar a história deixaria a aba lenta à toa. */
+  const recarregarFotos=useCallback(async(listaOS)=>{
+    if(!listaOS?.length) return;
+    try{
+      const f=await fetchConviasFotos(sess?.access_token,listaOS);
+      setFotos(f||[]);
+      const caminhos=(f||[]).map(x=>x.caminho_min||x.caminho);
+      if(caminhos.length) setUrls(await assinarConvias(sess.access_token,caminhos));
+      setPedidos(await fetchPedidosConvias(sess.access_token,listaOS));
+    }catch(e){ setErro(String(e.message||e)); }
+  },[sess?.access_token]);
+
+  useEffect(()=>{ if(dados?.os?.length) recarregarFotos(dados.os.map(o=>o.numero_os)); },
+    [dados,recarregarFotos]);
+
   const porOS=useMemo(()=>{
     if(!dados) return [];
-    return dados.os.map(o=>({
-      ...o,
-      etapas:ordenarEtapas(dados.etapas.filter(e=>e.numero_os===o.numero_os)),
-    }));
-  },[dados]);
+    return dados.os.map(o=>{
+      const etapas=ordenarEtapas(dados.etapas.filter(e=>e.numero_os===o.numero_os));
+      const {porEtapa,soltas}=casarFotosComEtapas(etapas,fotos.filter(f=>f.numero_os===o.numero_os));
+      return {...o,etapas,porEtapa,soltas,
+        pedido:pedidos.find(p=>p.numero_os===o.numero_os&&["na_fila","coletando"].includes(p.estado))};
+    });
+  },[dados,fotos,pedidos]);
 
   const aviso=(txt,cor=C.textDim)=>
     <div style={{fontSize:11,color:cor,marginTop:4,lineHeight:1.45}}>{txt}</div>;
@@ -6354,6 +6380,47 @@ function ConviasCaso({sess,casoChave,caso,onVoltar}){
     try{ await salvarOrdem(sess.access_token,numero_os,chaves,sess.user?.id); }
     catch(e){ setErro(String(e.message||e)); recarregar(); }
   }
+
+  async function subir(numero_os,etapa_chave,arquivos){
+    if(!arquivos?.length) return;
+    setSubindo(etapa_chave);setErro("");
+    try{
+      for(const f of arquivos)
+        await subirFotoConvias(sess.access_token,{numero_os,etapa_chave,arquivo:f.name,
+          blob:f,usuarioId:sess.user?.id});
+      await recarregarFotos(dados.os.map(o=>o.numero_os));
+    }catch(err){ setErro(String(err.message||err)); }
+    setSubindo(null);
+  }
+
+  const tira=(lista,numero_os,etapa_chave)=>
+    <div style={{display:"flex",gap:5,flexWrap:"wrap",marginTop:6,paddingLeft:24}}>
+      {lista.map(f=>{
+        const u=urls[f.caminho_min]||urls[f.caminho];
+        return <span key={f.id} onClick={()=>setLupa({...f,numero_os})}
+          title={`${f.arquivo}${f.tirada_em?" · "+String(f.tirada_em).slice(0,5):""} · ${f.origem}`}
+          style={{position:"relative",width:52,height:52,borderRadius:7,overflow:"hidden",
+            cursor:"zoom-in",border:`1px solid ${C.border}`,background:C.cardAlt,flexShrink:0}}>
+          {u&&<img src={u} alt="" style={{width:"100%",height:"100%",objectFit:"cover"}}/>}
+          {/* A foto de álbum não passou pelo PDA no campo: alguém a
+              subiu à mão e ela pode ser de outro dia. A de origem
+              'manual' veio por aqui. As três não valem o mesmo, e a
+              etiqueta é a mesma regra que a aba Análise já usa. */}
+          {f.origem!=="geocall"&&<span style={{position:"absolute",top:2,right:2,fontSize:8,
+            fontWeight:900,padding:"0 3px",borderRadius:4,color:"#0b1220",
+            background:f.origem==="album"?"#60a5fa":"#34d399"}}>
+            {f.origem==="album"?"G":"M"}</span>}
+        </span>;
+      })}
+      <label style={{width:52,height:52,borderRadius:7,border:`1px dashed ${C.border}`,
+        display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",
+        color:C.textDim,fontSize:18,flexShrink:0}}
+        title="subir foto nesta etapa">
+        {subindo===etapa_chave?"…":"+"}
+        <input type="file" accept="image/*" multiple style={{display:"none"}}
+          onChange={ev=>{subir(numero_os,etapa_chave,[...ev.target.files]);ev.target.value="";}}/>
+      </label>
+    </div>;
 
   const linha=(e,numero_os)=>{
     const manual=e.origem==="manual";
@@ -6394,6 +6461,17 @@ function ConviasCaso({sess,casoChave,caso,onVoltar}){
     </div>;
   };
 
+  /* A etapa e as fotos dela, juntas. Separado da `linha` porque a
+     linha é arrastável e a tira de fotos não pode ser: arrastar uma
+     foto sairia movendo a etapa inteira. */
+  const bloco=(e,o)=>{
+    const lista=o.porEtapa?.get(e.etapa_chave)||[];
+    return <div key={e.etapa_chave}>
+      {linha(e,o.numero_os)}
+      {tira(lista,o.numero_os,e.etapa_chave)}
+    </div>;
+  };
+
   return <div>
     <div style={{display:"flex",alignItems:"flex-start",gap:12,marginBottom:16,flexWrap:"wrap"}}>
       <button onClick={onVoltar} style={{padding:"7px 13px",borderRadius:9,fontSize:12,
@@ -6412,6 +6490,9 @@ function ConviasCaso({sess,casoChave,caso,onVoltar}){
     {erro&&<div style={{color:C.amber,fontSize:13,marginBottom:12}}>{erro}</div>}
     {carregando&&<div style={{color:C.textDim,fontSize:13}}>Carregando…</div>}
 
+    {lupa&&<LupaConvias foto={lupa} urls={urls} sess={sess} onFechar={()=>setLupa(null)}
+      onApagou={async()=>{setLupa(null);await recarregarFotos(dados.os.map(o=>o.numero_os));}}/>}
+
     {porOS.map(o=><div key={o.numero_os} style={{marginBottom:18,background:C.card,
         border:`1px solid ${C.border}`,borderRadius:12,padding:"13px 15px"}}>
       <div style={{display:"flex",alignItems:"baseline",gap:10,flexWrap:"wrap",marginBottom:8}}>
@@ -6420,6 +6501,18 @@ function ConviasCaso({sess,casoChave,caso,onVoltar}){
         <span style={{fontSize:11.5,color:C.textDim,flex:1,minWidth:0,overflow:"hidden",
           textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{o.tss_marcado}</span>
         <span style={{fontSize:11,color:C.textDim}}>entrou {fmtDia(o.primeira_entrada)}</span>
+        <button disabled={!!o.pedido} onClick={async()=>{
+            try{
+              const r=await pedirFotosConvias(sess.access_token,o.numero_os,sess.user?.id);
+              setErro(r.jaExistia?"Já existe um pedido na fila para esta OS — o robô vai chegar nela.":"");
+              setPedidos(await fetchPedidosConvias(sess.access_token,dados.os.map(x=>x.numero_os)));
+            }catch(err){ setErro(String(err.message||err)); }}}
+          title={o.pedido?"o robô já tem esta OS na fila":"o robô abre esta OS no GEOCALL e baixa as fotos de cada etapa"}
+          style={{padding:"4px 11px",borderRadius:8,fontSize:11.5,fontWeight:700,
+            cursor:o.pedido?"default":"pointer",border:`1px solid ${C.border}`,
+            background:"transparent",color:o.pedido?C.textDim:C.textMuted}}>
+          {o.pedido?(o.pedido.estado==="coletando"?"🤖 coletando…":"🤖 na fila"):"🤖 buscar fotos"}
+        </button>
         <button onClick={()=>setCriando(criando===o.numero_os?null:o.numero_os)}
           style={{padding:"4px 11px",borderRadius:8,fontSize:11.5,fontWeight:700,cursor:"pointer",
             border:`1px solid rgba(59,130,246,0.4)`,background:C.accentBg,color:C.accent}}>
@@ -6431,10 +6524,30 @@ function ConviasCaso({sess,casoChave,caso,onVoltar}){
         onCancelar={()=>setCriando(null)} onSalvar={f=>criar(o.numero_os,f)}/>}
 
       <div style={{display:"grid",gap:5}}>
-        {o.etapas.length?o.etapas.map(e=>linha(e,o.numero_os))
+        {o.etapas.length?o.etapas.map(e=>bloco(e,o))
           :<div style={{fontSize:12,color:C.textDim,padding:"6px 2px"}}>
              Nenhuma etapa ainda — nem do GEOCALL, nem criada à mão.</div>}
       </div>
+
+      {/* FOTO SEM DONO APARECE ASSIM MESMO, e não chutada numa etapa.
+          O robô lê na tela do GEOCALL o serviço e o resultado da
+          etapa, mas não a data — e a chave de uma etapa é (OS,
+          serviço, dia). Quando o mesmo serviço foi feito em dois
+          dias, não dá para saber de qual passagem é a foto. Chutar
+          poria a foto na passagem errada de um relatório que vai
+          para a prefeitura; aqui ela fica visível e honesta. */}
+      {o.soltas?.length>0&&<div style={{marginTop:10,padding:"9px 11px",borderRadius:9,
+          border:`1px dashed ${C.border}`,background:C.cardAlt}}>
+        <div style={{fontSize:11.5,color:C.textMuted,fontWeight:600}}>
+          {o.soltas.length} foto(s) desta OS sem etapa certa
+        </div>
+        <div style={{fontSize:10.5,color:C.textDim,marginTop:2,lineHeight:1.45}}>
+          O mesmo serviço aparece em mais de uma passagem, então não dá para saber de qual delas
+          é a foto. Ela fica aqui em vez de ser chutada numa — e você pode subi-la na etapa certa
+          pelo + da etapa, se souber.
+        </div>
+        {tira(o.soltas,o.numero_os,"")}
+      </div>}
 
       {/* As três coisas que a tela precisa dizer em voz alta, para
           ninguém ler o número errado comparando com as outras abas. */}
@@ -6474,6 +6587,49 @@ function FormEtapa({onSalvar,onCancelar,salvando}){
       <span onClick={onCancelar} style={{fontSize:12,color:C.textDim,cursor:"pointer"}}>cancelar</span>
       <span style={{fontSize:10.5,color:C.textDim,marginLeft:"auto"}}>
         quem criou e quando ficam gravados sozinhos</span>
+    </div>
+  </div>;
+}
+
+/* A foto grande. Abre a ORIGINAL, não a miniatura: a miniatura serve
+   para a grade carregar rápido, e quem clica quer ver o recorte da
+   vala de perto. A etiqueta de origem aparece aqui também, porque é
+   na foto grande que alguém decide se ela serve de prova. */
+function LupaConvias({foto,urls,sess,onFechar,onApagou}){
+  const [grande,setGrande]=useState(null);
+  const [erro,setErro]=useState("");
+  useEffect(()=>{let vivo=true;
+    (async()=>{
+      try{
+        const m=await assinarConvias(sess.access_token,[foto.caminho]);
+        if(vivo) setGrande(m[foto.caminho]||urls[foto.caminho_min]||null);
+      }catch(e){ if(vivo) setErro(String(e.message||e)); }
+    })();
+    return()=>{vivo=false;};
+  },[foto,sess,urls]);
+
+  const rotulo={geocall:"do GEOCALL — passou pelo PDA, no campo",
+                album:"do álbum do Google — alguém subiu à mão, pode ser de outro dia",
+                manual:"subida aqui pelo site"}[foto.origem]||foto.origem;
+
+  return <div onClick={onFechar} style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.88)",
+      zIndex:1200,display:"flex",alignItems:"center",justifyContent:"center",padding:18,
+      flexDirection:"column",gap:10}}>
+    {erro&&<div style={{color:C.amber,fontSize:13}}>{erro}</div>}
+    {grande&&<img src={grande} alt="" onClick={e=>e.stopPropagation()}
+      style={{maxWidth:"94vw",maxHeight:"80vh",objectFit:"contain",borderRadius:10}}/>}
+    <div onClick={e=>e.stopPropagation()} style={{display:"flex",gap:14,alignItems:"center",
+        flexWrap:"wrap",justifyContent:"center",fontSize:12,color:C.textMuted}}>
+      <span>OS {foto.numero_os}</span>
+      <span>{foto.arquivo}</span>
+      {foto.tirada_em&&<span>{String(foto.tirada_em).slice(0,8)}</span>}
+      <span style={{color:foto.origem==="geocall"?C.green:C.accent}}>{rotulo}</span>
+      <span onClick={async()=>{
+          if(!window.confirm("Apagar esta foto? O arquivo sai junto."))return;
+          try{ await apagarFotoConvias(sess.access_token,foto); onApagou(); }
+          catch(e){ setErro(String(e.message||e)); }}}
+        style={{color:C.red,cursor:"pointer"}}>apagar</span>
+      <span onClick={onFechar} style={{color:C.textDim,cursor:"pointer"}}>fechar</span>
     </div>
   </div>;
 }
