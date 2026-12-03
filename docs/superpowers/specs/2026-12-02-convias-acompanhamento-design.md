@@ -1,6 +1,7 @@
 # CONVIAS — acompanhamento das OS cobradas pela prefeitura
 
-*Desenho acordado entre o Bryan e o Claude em 02/12/2026.*
+*Desenho acordado entre o Bryan e o Claude em 02/12/2026, depois de uma
+revisão por um segundo leitor.*
 
 ## O que é, e por que agora
 
@@ -47,6 +48,16 @@ saindo com um clique, escolhendo quais fotos entram.
   não vamos nos preocupar com o que eles cobram, isso AINDA será um trabalho
   humano". O sistema organiza e mostra; não decide.
 - Trazer a OS que não está marcada, mesmo no mesmo endereço (ver Decisões).
+- **Marcar OS pelo número dentro da aba nova.** Hoje só dá para marcar OS que
+  está na carteira, e a cobrança costuma chegar depois que o serviço acabou —
+  o revisor apontou isso e o Bryan decidiu deixar para depois: "talvez, mas
+  por enquanto vamos deixar sem isso".
+- **Guardar o número de protocolo e o prazo da cobrança.** Existem, e o Bryan
+  disse que não são o ponto agora. Consequência conhecida: duas cobranças
+  diferentes no mesmo endereço, em meses diferentes, caem no mesmo
+  acompanhamento. A saída, quando incomodar, é o botão de separar à mão (ver
+  Decisões) — e o desenho não pode fechar a porta para um registro de cobrança
+  depois.
 - Mexer em qualquer número das outras abas.
 
 ### Anti-goals — o que faria isto falhar mesmo funcionando
@@ -65,6 +76,9 @@ saindo com um clique, escolhendo quais fotos entram.
 - **Só o Bryan vê, por enquanto**, e a trava fica **no banco**, não na tela.
   Esconder a aba não protege nada: a chave do navegador alcança as tabelas
   direto. É a mesma razão da aba IDG (`perfis.pode_idg` + `v_idg_seguro`).
+  Isso vale **também para as fotos**: quem tem acesso à aba Análise não pode
+  alcançar as fotos de CONVIAS (resposta do Bryan ao revisor: "não, por
+  enquanto só eu").
 - **27 das 52 OS marcadas já saíram da carteira.** Qualquer desenho que dependa
   de clicar na OS na aba Pendente alcança só metade — e justamente a metade
   errada, porque o CONVIAS se responde quando o serviço acabou.
@@ -73,6 +87,10 @@ saindo com um clique, escolhendo quais fotos entram.
   num pedido.
 - O endereço da base é texto, e texto mente: há `RUA OLIVIA GUEDES PENTEADO 0`
   na `os_entrada`, e complementos que variam de uma linha para outra.
+- **A tabela `execucao` começa em 01/09/2026.** Agosto está vazio (medido:
+  0 linhas). Custa pouco aqui — só 4 das 52 OS começam antes de setembro, e 3
+  delas têm baixa gravada —, mas a tela precisa dizer isso quando a OS for mais
+  velha, em vez de deixar parecer que a equipe não foi.
 
 ## Approaches
 
@@ -107,10 +125,9 @@ A alternativa — trazer todas — foi oferecida e recusada pelo Bryan:
 
 ### De onde vêm as fotos
 
-**O robô, o armazenamento e a fila que a Análise já usa**, com o pedido
-passando a aceitar "esta OS" no lugar de "este dia e estas equipes". Um caminho
-paralelo seria a mesma regra em dois lugares, e regra copiada é regra que
-diverge. Chamada do Claude.
+**O robô e a fila que a Análise já usa**, com o pedido passando a aceitar "esta
+OS" no lugar de "este dia e estas equipes". Um caminho paralelo seria a mesma
+regra em dois lugares, e regra copiada é regra que diverge. Chamada do Claude.
 
 A adaptação é pequena e isso foi verificado no código: `robo-fotos/index.js`
 tem **uma única função** que transforma o pedido numa lista de OS —
@@ -118,7 +135,27 @@ tem **uma única função** que transforma o pedido numa lista de OS —
 (`coletarUmaOS`, o menu da linha, o Resumo OS, o download, o álbum do Google
 Fotos, a gravação) já trabalha OS por OS.
 
+**O que NÃO é reaproveitado é o destino.** As fotos de CONVIAS vão para tabela
+e bucket próprios, porque a leitura da `analise_foto` é liberada por
+`tem_analise()` e a restrição aqui é mais apertada. O robô é o mesmo; o lugar
+onde ele grava passa a ser escolhido pelo tipo do pedido. Essa parte é um
+parâmetro, não uma cópia.
+
 ## As decisões de desenho
+
+### Um caso está em aberto enquanto houver etapa por terminar — e ele reabre sozinho
+
+Pergunta do revisor: o que fecha um caso, se o grupo é derivado e view não
+guarda situação? Resposta do Bryan:
+
+> "Quando todas as etapas são finalizadas, podendo posteriormente voltar
+> dependendo da avaliação da prefeitura."
+
+Isso dispensa guardar estado. O caso está **em aberto** enquanto alguma OS
+marcada daquele endereço tiver serviço sem baixa que encerre. Quando a
+prefeitura reprova de novo, nasce uma OS nova, ela é marcada, entra no grupo
+pelo endereço — e o caso **reabre por conta própria**. Nenhum botão de
+encerrar, nenhum estado para alguém esquecer de atualizar.
 
 ### O caso é o endereço; a vistoria é da OS
 
@@ -145,6 +182,15 @@ passagens (26/09, 28/09, 30/09) antes do serviço sair.
 Isto é uma exceção consciente a uma regra do projeto, e precisa estar escrita
 no código onde alguém a leia antes de "corrigir".
 
+### A OS aparece inteira, com todos os seus serviços
+
+Segunda exceção consciente, esta à regra do par `(numero_os, tss)`. A marcação
+é por par — 52 notas, 52 pares, 52 OS distintas —, mas **17 das 52 OS têm mais
+de um serviço**, e a marcada é muitas vezes o `NIVELAR POÇO DE INSPEÇÃO/VISITA`
+enquanto a OS também carrega o `REPOR ASFALTO`. Mostrar só o serviço marcado
+esconderia justamente a reposição do pavimento, que é o que a prefeitura
+cobra. Chamada do Claude, a partir da medição.
+
 ### Uma etapa criada à mão guarda
 
 Nome (vem `VISTORIA` preenchido, editável), data, texto livre e as fotos. Quem
@@ -157,23 +203,43 @@ Vale para etapa criada à mão e para etapa do GEOCALL: serve tanto para a
 vistoria do motoboy quanto para uma foto que o robô não conseguiu baixar. As
 fotos chegam hoje por WhatsApp e serão subidas pelo site, do computador.
 
+### Uma linha por dia e serviço, e a tela diz isso
+
+A `execucao` tem chave `(numero_os, tss, dia)`: duas passagens da mesma equipe
+no mesmo dia e serviço viram uma linha só. O revisor apontou; medido, **não
+acontece em nenhuma das 52 hoje** (61 linhas, 61 chaves). Mexer nessa chave
+afetaria o IDG, a Produção e a `v_producao_detalhe`, e está fora do tamanho
+deste projeto. Fica como está, e a tela escreve que a contagem é por dia.
+Chamada do Claude.
+
+### O endereço sai da `os_entrada`
+
+Três fontes possíveis: `os_nota.endereco` (congelado quando a nota foi
+escrita), `os_entrada.endereco` e `execucao.logradouro`. Medido nas 52: as duas
+primeiras estão preenchidas em 52 de 52 e concordam em 51. Fica a
+`os_entrada`, que é a viva. Chamada do Claude.
+
 ## O modelo de dados proposto
 
 Proposta do Claude; o builder pode mudar a forma desde que mantenha o
 comportamento acima.
 
 - **O grupo é derivado, não guardado.** Uma view junta as OS com a tag pelo
-  endereço normalizado. Grupo guardado em tabela precisa ser atualizado a cada
-  OS nova; derivado se atualiza sozinho.
+  endereço normalizado da `os_entrada`. Grupo guardado em tabela precisa ser
+  atualizado a cada OS nova; derivado se atualiza sozinho — e é o que faz o
+  caso reabrir sozinho quando a prefeitura reprova.
 - **Os ajustes à mão são a exceção guardada.** Uma tabela pequena registra só
   as OS movidas de grupo. Vazia, o comportamento é 100% automático.
 - **`convias_etapa`** — as etapas criadas à mão: OS, nome, data, texto, quem
   criou, quando.
 - **A ordem** é uma lista guardada por OS, e só existe quando alguém arrastou.
   Sem ela, a ordem é a cronológica.
-- **As fotos reaproveitam `analise_foto`**, que já tem o caminho no bucket, a
-  hora da foto e a coluna `origem` (hoje `geocall` / `album`). Precisa aceitar
-  foto sem pedido de coleta (a subida à mão) e saber a qual etapa pertence.
+- **`convias_foto` e um bucket próprio**, com política ligada à permissão de
+  CONVIAS. Serve tanto para o que o robô baixa quanto para o que é subido à
+  mão, e guarda a qual etapa a foto pertence.
+- **`analise_pedido` ganha o tipo do pedido e o número da OS**, e a aba Análise
+  passa a listar só os pedidos do tipo antigo — senão um pedido de CONVIAS
+  apareceria lá como pedido eternamente não julgado.
 - **A permissão** segue o padrão do projeto: coluna em `perfis`, função
   `SECURITY DEFINER`, RLS nas tabelas novas, `REVOKE` do `anon` **depois** de
   qualquer `GRANT` — o Supabase dá acesso ao `anon` por padrão.
@@ -182,12 +248,13 @@ comportamento acima.
 
 - A forma exata de identificar uma etapa do GEOCALL para guardar a ordem e
   pendurar foto nela (a `execucao` não tem id estável próprio).
-- Se a foto subida à mão vai para o mesmo bucket `analise-fotos` ou para um
-  bucket próprio.
 - O desenho da lista de endereços da aba e da tela do acompanhamento, seguindo
   o visual que já existe no site.
 - Como o botão de coletar fotos se comporta quando já existe pedido na fila
   para aquela OS.
+- Se o número de fotos que o robô não conseguiu baixar fica por pedido (como
+  hoje) ou passa a ser por etapa. Por pedido já atende o anti-goal; por etapa é
+  mudança no robô e no banco compartilhados com a Análise.
 
 ## Fora deste documento
 
