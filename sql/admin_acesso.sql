@@ -120,16 +120,31 @@ CREATE TRIGGER trg_perfis_ultimo_admin
 --   "enxergará apenas a aba pendente" (Bryan, 04/12/2026)
 -- A Pendente continua sendo a única que todo mundo vê.
 --
--- ⚠ O UPDATE MARCA TRUE PARA QUEM JÁ EXISTE, e isso não é detalhe:
--- sem ele, todo mundo que já usa o site perderia três abas no
--- instante em que este arquivo rodasse. Permissão nova fecha para
--- quem vem depois, nunca para quem já estava dentro.
+-- ⚠ O UPDATE MARCA TRUE PARA QUEM JÁ ESTAVA USANDO O SITE, e isso
+-- não é detalhe: sem ele, todo mundo perderia três abas no instante
+-- em que este arquivo rodasse. Permissão nova fecha para quem vem
+-- depois, nunca para quem já estava dentro.
+--
+-- QUEM É "JÁ ESTAVA USANDO": quem tem ALGUMA outra permissão marcada.
+-- A primeira versão daqui usava a hora do cadastro (`criado_em <
+-- now() - 2 min`), e isso estava errado para o dia em que o arquivo
+-- ia mesmo rodar: a conta de teste do Rogério foi criada HOJE, horas
+-- atrás, e entraria na faixa — recebendo de presente justamente as
+-- três abas que o Bryan reclamou de ver ("ele ainda enxerga mais que
+-- somente a aba pendente", 04/12/2026). Relógio não sabe quem é
+-- usuário; permissão sabe.
+--
+-- Conta antiga que não tinha permissão nenhuma fica sem as três, e
+-- isso é o certo: ela nunca foi liberada para nada. A conferência (E)
+-- no fim lista quem ficou de fora, para não haver surpresa — são dois
+-- cliques na aba Admin.
 -- ------------------------------------------------------------
 ALTER TABLE perfis ADD COLUMN IF NOT EXISTS pode_carteira  BOOLEAN NOT NULL DEFAULT false;
 ALTER TABLE perfis ADD COLUMN IF NOT EXISTS pode_etiquetas BOOLEAN NOT NULL DEFAULT false;
 ALTER TABLE perfis ADD COLUMN IF NOT EXISTS pode_mapa      BOOLEAN NOT NULL DEFAULT false;
 UPDATE perfis SET pode_carteira = true, pode_etiquetas = true, pode_mapa = true
- WHERE criado_em < now() - INTERVAL '2 minutes';
+ WHERE pode_producao OR pode_importar OR pode_cadastro
+    OR pode_idg OR pode_analise OR analise_admin OR pode_convias OR admin;
 
 -- ------------------------------------------------------------
 -- 3. Os convites
@@ -246,6 +261,13 @@ SELECT email, nome, admin, pode_carteira, pode_etiquetas, pode_mapa,
 --    WHERE email ILIKE 'teste@exemplo.com';     -- producao e convias TRUE, idg FALSE
 --   SELECT email, usado_em IS NOT NULL AS usado FROM convite WHERE email='teste@exemplo.com';
 -- ROLLBACK;
+
+-- (E) Quem NÃO ganhou Carteira/Etiquetas/Mapa no 2b — contas que não
+--     tinham permissão nenhuma. A conta de teste tem de estar aqui; se
+--     aparecer alguém que usa o site de verdade, libere pela aba Admin.
+--     (A conferência (A), que já roda acima, mostra isso por pessoa.)
+-- SELECT email, nome, criado_em FROM perfis
+--  WHERE NOT (pode_carteira OR pode_etiquetas OR pode_mapa) ORDER BY criado_em;
 
 -- (D) Quem entrou sem convite nenhum (contas antigas, ou alguém que
 --     se cadastrou por conta própria). Nenhuma delas vê nada.

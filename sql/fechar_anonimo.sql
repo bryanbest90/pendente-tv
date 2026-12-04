@@ -3,7 +3,9 @@
 --
 -- ⚠ RODE COM O SITE ABERTO NUMA ABA DO LADO, e com tempo. Este
 -- arquivo é o único do projeto que pode fazer uma tela parar de
--- carregar. O DESFAZER está no fim e devolve tudo em um comando.
+-- carregar. O DESFAZER está no fim e devolve exatamente o que havia.
+--
+-- Pode rodar de uma vez só, do começo ao fim.
 --
 -- O QUE ISTO RESOLVE
 -- Desde 04/12/2026 o site inteiro fica atrás do login. Mas a chave
@@ -32,58 +34,78 @@
 -- ============================================================
 
 -- ------------------------------------------------------------
--- 1. O que o anônimo alcança hoje
+-- 1. Guardar o que o anônimo alcança HOJE
 --
--- RODE SÓ ISTO PRIMEIRO, e guarde o resultado: é a sua lista de
--- volta se algo parar. O desfazer do fim regrava tudo, mas saber o
--- que havia antes vale mais que confiar num comando.
+-- Numa TABELA, não na tela: o SQL Editor mostra só o resultado do
+-- último comando, e uma lista que depende de alguém copiar a tempo
+-- não é lista de volta nenhuma. Com ela gravada, o desfazer do fim
+-- devolve exatamente o que havia — nem a mais, nem a menos.
 -- ------------------------------------------------------------
-SELECT table_name, string_agg(privilege_type, ',' ORDER BY privilege_type) AS hoje
+DROP TABLE IF EXISTS anon_grants_backup;
+CREATE TABLE anon_grants_backup AS
+SELECT table_name, privilege_type, now() AS tirado_em
   FROM information_schema.role_table_grants
- WHERE grantee = 'anon' AND table_schema = 'public'
- GROUP BY table_name ORDER BY table_name;
+ WHERE grantee = 'anon' AND table_schema = 'public';
+
+REVOKE ALL ON anon_grants_backup FROM anon;
 
 
 -- ------------------------------------------------------------
 -- 2. Fechar
 --
--- Descomente o bloco inteiro e rode. Ele tira o acesso do anônimo a
--- TUDO no schema public e devolve só a `pendente_meta`.
+-- Tira o acesso do anônimo a TUDO no schema public e devolve só a
+-- `pendente_meta`.
 --
 -- O `ALTER DEFAULT PRIVILEGES` é a parte que se esquece: sem ele, a
 -- próxima tabela ou view criada nasce aberta para o anônimo de novo,
 -- porque é esse o padrão do Supabase — e aí o buraco volta sozinho,
 -- num arquivo de SQL que ninguém vai relacionar com este.
 -- ------------------------------------------------------------
--- REVOKE ALL ON ALL TABLES    IN SCHEMA public FROM anon;
--- REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM anon;
--- REVOKE ALL ON ALL FUNCTIONS IN SCHEMA public FROM anon;
--- ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON TABLES    FROM anon;
--- ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON SEQUENCES FROM anon;
--- ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON FUNCTIONS FROM anon;
---
+REVOKE ALL ON ALL TABLES    IN SCHEMA public FROM anon;
+REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM anon;
+REVOKE ALL ON ALL FUNCTIONS IN SCHEMA public FROM anon;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON TABLES    FROM anon;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON SEQUENCES FROM anon;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON FUNCTIONS FROM anon;
+
 -- A exceção, explicada no cabeçalho:
--- GRANT SELECT ON pendente_meta TO anon;
+GRANT SELECT ON pendente_meta TO anon;
+
+/* O QUE ESTE ARQUIVO NÃO FECHA, para constar: função que o Postgres
+   criou liberada para PUBLIC continua liberada, porque tirar do
+   `anon` não tira do PUBLIC. Na prática isso não abre dado: função
+   comum roda com os direitos de quem chama, e sem SELECT nas tabelas
+   ela não lê nada. As que rodam como dona (SECURITY DEFINER) já têm
+   o REVOKE de PUBLIC no arquivo de cada uma — eh_admin(),
+   tem_convias(), convias_enfileirar(). Função SECURITY DEFINER nova
+   precisa do mesmo cuidado no arquivo dela; aqui não dá para fazer
+   em bloco sem risco de derrubar o que o próprio Supabase usa. */
 
 
 -- ------------------------------------------------------------
 -- 3. Conferir que fechou
 --
--- A primeira tem de devolver SÓ a pendente_meta. A segunda é a
--- prova de fora: copie o comando e rode num terminal — ele usa a
--- chave anônima, como um estranho usaria.
+-- Esta é a última linha de propósito: é o resultado que vai aparecer
+-- na tela do SQL Editor. Tem de vir UMA linha só, `pendente_meta`.
+-- Vindo qualquer outra tabela, o REVOKE não pegou nela.
 -- ------------------------------------------------------------
--- SELECT table_name FROM information_schema.role_table_grants
---  WHERE grantee='anon' AND table_schema='public' ORDER BY 1;
-
---   curl -s 'https://iggnfikqbdgrvfshxhul.supabase.co/rest/v1/pendente_os?select=dados&limit=1' \
---     -H "apikey: <a chave anônima, que está no src/supabase.js>"
---   → tem de responder 401/permission denied, e não uma linha de dado.
+SELECT table_name, privilege_type
+  FROM information_schema.role_table_grants
+ WHERE grantee = 'anon' AND table_schema = 'public'
+ ORDER BY 1, 2;
 
 
 -- ------------------------------------------------------------
--- 4. E DEPOIS: ABRA O SITE E PASSE EM TODAS AS ABAS.
+-- 4. A prova de fora, e o teste do site
 --
+-- No terminal (é a chave anônima, a mesma que está no
+-- src/supabase.js — ela é pública, pode colar):
+--
+--   curl -s 'https://iggnfikqbdgrvfshxhul.supabase.co/rest/v1/pendente_os?select=dados&limit=1' \
+--     -H "apikey: <a chave anônima do src/supabase.js>"
+--   → tem de responder "permission denied", e não uma linha de dado.
+--
+-- E DEPOIS: ABRA O SITE E PASSE EM TODAS AS ABAS.
 -- Pendente, Carteira, Etiquetas, Mapa, Produção, Itinerário,
 -- Cadastro, IDG, Análise, CONVIAS, e o painel Admin. Uma tela que
 -- ficar vazia ou parada em "Carregando" é uma consulta que ficou
@@ -96,15 +118,19 @@ SELECT table_name, string_agg(privilege_type, ',' ORDER BY privilege_type) AS ho
 
 
 -- ============================================================
--- DESFAZER — devolve o estado de antes, em um comando
--- ============================================================
--- GRANT SELECT ON ALL TABLES IN SCHEMA public TO anon;
--- ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO anon;
+-- DESFAZER — devolve exatamente o estado de antes
 --
--- ⚠ Isto devolve SELECT a tudo. As tabelas que já eram fechadas por
--- escolha nossa — `perfis`, `convite`, as do CONVIAS, as do
--- relatório — têm de ser fechadas de novo rodando os arquivos delas:
--- convias_acesso.sql, convias_casos.sql, convias_etapa.sql,
--- convias_foto.sql, convias_coleta.sql, convias_relatorio.sql e
--- admin_acesso.sql. Por isso a conferência (1) lá em cima vale: com
--- a lista do que estava aberto, dá para devolver só o que era.
+-- Lê a tabela gravada no passo 1 e regrava grant por grant. Não é um
+-- GRANT SELECT em tudo: as tabelas que já eram fechadas por escolha
+-- nossa — `perfis`, `convite`, as do CONVIAS, as do relatório —
+-- continuam fechadas, porque elas não estão na lista.
+-- ============================================================
+-- DO $$
+-- DECLARE g RECORD;
+-- BEGIN
+--   FOR g IN SELECT DISTINCT table_name, privilege_type FROM anon_grants_backup LOOP
+--     EXECUTE format('GRANT %s ON %I TO anon', g.privilege_type, g.table_name);
+--   END LOOP;
+--   RAISE NOTICE 'devolvido';
+-- END $$;
+-- ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO anon;
