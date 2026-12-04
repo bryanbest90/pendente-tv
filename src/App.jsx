@@ -4741,7 +4741,7 @@ function FamilyRow({fam,rows,excludedTSS,onToggleTSS,onToggleAll,idx,diaEntrada,
 const btnTiny={padding:"3px 10px",borderRadius:6,fontSize:11,fontWeight:600,border:`1px solid ${C.border}`,background:"transparent",color:C.textDim,cursor:"pointer"};
 
 /* ── Sidebar ── */
-function Sidebar({activeUnit,setActiveUnit,unitCounts,collapsed,setCollapsed,nNotas,onNotas,tagsNotas,onBuscarOS,onBuscarEndereco}){
+function Sidebar({activeUnit,setActiveUnit,unitCounts,collapsed,setCollapsed,nNotas,onNotas,tagsNotas,onBuscarOS,onBuscarEndereco,onSair,onAdmin}){
   const [busca,setBusca]=useState("");
   const [avisoBusca,setAvisoBusca]=useState("");
   const [rua,setRua]=useState("");
@@ -4754,7 +4754,15 @@ function Sidebar({activeUnit,setActiveUnit,unitCounts,collapsed,setCollapsed,nNo
     setAvisoBusca(aviso||"");
   };
   const buscarEnd=()=>setAvisoEnd(onBuscarEndereco(rua,num)||"");
-  return <div style={{width:collapsed?56:210,minWidth:collapsed?56:210,background:C.sidebar,borderRight:`1px solid ${C.border}`,display:"flex",flexDirection:"column",transition:"width 0.25s ease,min-width 0.25s ease",overflow:"hidden",flexShrink:0}}>
+  const sess=React.useContext(SessaoCtx);   /* `React.` porque `useContext` nao esta no import do topo: sem o prefixo isto quebraria em tempo de EXECUCAO, e o build passa limpo. */
+  /* A LATERAL GRUDA NA TELA, e isso virou necessário quando o Sair e
+     o Admin passaram a morar no rodapé dela: sem isto ela cresce até
+     o fim da PÁGINA, e numa página de dez mil pixels os dois botões
+     ficam onde ninguém chega. `height:100vh` + `sticky` a prendem na
+     janela, e a rolagem passa a ser dela, por dentro.
+     O `overflow` virou só `overflowX`: escondendo os dois eixos, o
+     rodapé sumia em tela baixa. (04/12/2026) */
+  return <div style={{width:collapsed?56:210,minWidth:collapsed?56:210,background:C.sidebar,borderRight:`1px solid ${C.border}`,display:"flex",flexDirection:"column",transition:"width 0.25s ease,min-width 0.25s ease",overflowX:"hidden",overflowY:"auto",flexShrink:0,position:"sticky",top:0,height:"100vh",alignSelf:"flex-start"}}>
     <div style={{padding:collapsed?"16px 0":"16px 16px",display:"flex",alignItems:"center",justifyContent:collapsed?"center":"space-between",borderBottom:`1px solid ${C.border}`,minHeight:56}}>
       {!collapsed&&<span style={{fontSize:13,fontWeight:800,color:C.accent,letterSpacing:0.5,textTransform:"uppercase",whiteSpace:"nowrap"}}>Unidades</span>}
       <button onClick={()=>setCollapsed(!collapsed)} style={{background:"transparent",border:"none",color:C.textDim,cursor:"pointer",fontSize:16,padding:4,display:"flex"}}>{collapsed?"▶":"◀"}</button>
@@ -4861,6 +4869,42 @@ function Sidebar({activeUnit,setActiveUnit,unitCounts,collapsed,setCollapsed,nNo
           </>}
     </div>
     <div style={{flex:1}}/>
+
+    {/* QUEM ESTÁ LOGADO, E O SAIR. O Sair vivia só dentro da aba
+        Produção — quem não tinha aquela aba não tinha como sair, e
+        agora que o site inteiro está atrás do login isso virou um
+        beco. O lugar certo é aqui, visível de qualquer aba.
+        (Bryan, 04/12/2026)
+        Com a lateral fechada fica só o ícone, como o resto dela. */}
+    {/* O ADMIN NÃO É ABA, e isso é decisão do Bryan: "o painel de
+        admin deve surgir de um botão que fica naquele menu lateral,
+        não deve ser uma aba como as outras tantas" (04/12/2026). As
+        abas são os jeitos de olhar o trabalho; administrar quem entra
+        é outra coisa, e misturar as duas faz a barra de abas virar
+        gaveta de tudo. */}
+    {sess&&<div style={{borderTop:`1px solid ${C.border}`,padding:collapsed?"10px 0":"11px 12px"}}>
+      {sess.perfil?.admin&&(collapsed
+        ? <div onClick={onAdmin} title="Admin"
+            style={{textAlign:"center",cursor:"pointer",fontSize:14,padding:"4px 0 8px"}}>🔑</div>
+        : <button onClick={onAdmin} style={{width:"100%",padding:"7px 0",marginBottom:10,
+            borderRadius:RAIO,fontSize:11.5,fontWeight:700,cursor:"pointer",
+            background:C.accentBg,color:C.accent,border:"1px solid rgba(59,130,246,0.35)"}}>
+            🔑 Admin
+          </button>)}
+      {collapsed
+        ? <div onClick={onSair} title={`Sair (${sess.perfil?.nome||sess.perfil?.email||""})`}
+            style={{textAlign:"center",cursor:"pointer",fontSize:14,color:C.textDim,padding:"4px 0"}}>⎋</div>
+        : <>
+            <div style={{fontSize:11.5,color:C.text,fontWeight:600,whiteSpace:"nowrap",
+              overflow:"hidden",textOverflow:"ellipsis"}}>
+              {sess.perfil?.nome||sess.perfil?.email}</div>
+            {sess.perfil?.nome&&<div style={{fontSize:10,color:C.textDim,whiteSpace:"nowrap",
+              overflow:"hidden",textOverflow:"ellipsis",marginTop:1}}>{sess.perfil?.email}</div>}
+            <button onClick={onSair} style={{marginTop:8,width:"100%",padding:"6px 0",borderRadius:RAIO,
+              fontSize:11.5,fontWeight:600,cursor:"pointer",background:"transparent",color:C.textDim,
+              border:`1px solid ${C.border}`}}>Sair</button>
+          </>}
+    </div>}
   </div>;
 }
 
@@ -5898,6 +5942,39 @@ const PERMISSOES=[
    Quem pode abrir esta aba é o banco que diz (`perfis.admin`), e as
    políticas de RLS é que deixam o admin ler e mudar a linha dos
    outros. Esconder a aba na tela não protegeria nada. */
+/* A MOLDURA DO ADMIN. Ele abre por cima do site, pelo botão da
+   lateral, e não como aba — ver a nota no rodapé da Sidebar.
+   `AdminView` continua separada porque é ela que tem o conteúdo; a
+   moldura só cuida de abrir, fechar e rolar. */
+function AdminPainel({sess,onFechar}){
+  React.useEffect(()=>{
+    const esc=e=>{if(e.key==="Escape")onFechar();};
+    window.addEventListener("keydown",esc);
+    /* Trava a rolagem do site atrás: sem isto a roda do mouse rola a
+       página de baixo quando o painel acaba. */
+    const antes=document.body.style.overflow; document.body.style.overflow="hidden";
+    return()=>{window.removeEventListener("keydown",esc);document.body.style.overflow=antes;};
+  },[onFechar]);
+
+  return <div onClick={onFechar} style={{position:"fixed",inset:0,zIndex:3200,
+      background:"rgba(2,6,16,0.8)",backdropFilter:"blur(5px)",overflowY:"auto",
+      padding:"28px 16px",fontFamily:FONTE_UI,color:C.text}}>
+    <div onClick={e=>e.stopPropagation()} style={{maxWidth:1080,margin:"0 auto"}}>
+      <div style={{display:"flex",alignItems:"baseline",gap:12,marginBottom:16,flexWrap:"wrap"}}>
+        <div>
+          <div style={{fontSize:17,fontWeight:800,letterSpacing:-.2}}>🔑 Admin</div>
+          <div style={{fontSize:12,color:C.textDim,marginTop:2}}>
+            Quem entra e o que cada um enxerga</div>
+        </div>
+        <button onClick={onFechar} style={{marginLeft:"auto",padding:"7px 14px",borderRadius:9,
+          fontSize:12,fontWeight:700,cursor:"pointer",background:"transparent",color:C.textMuted,
+          border:`1px solid ${C.border}`}}>fechar</button>
+      </div>
+      <AdminView sess={sess}/>
+    </div>
+  </div>;
+}
+
 function AdminView({sess}){
   const [gente,setGente]=useState(null);
   const [convites,setConvites]=useState([]);
@@ -11446,6 +11523,7 @@ export default function App(){
   const [buscandoDesde,setBuscandoDesde]=useState(false);
   const [sess,setSess]=useState(null);          // sessão do Supabase Auth (só a aba Produção usa)
   const [showLogin,setShowLogin]=useState(false);
+  const [showAdmin,setShowAdmin]=useState(false);
   /* `null` = ainda conferindo a sessão guardada. Sem este estado, quem
      já está logado veria a tela de login PISCAR a cada carregamento,
      porque o perfil só chega depois de uma ida ao servidor. */
@@ -11733,7 +11811,8 @@ export default function App(){
   if(!sess) return <LoginModal onOk={entrar}/>;
 
   return <SessaoCtx.Provider value={sess}><div style={{minHeight:"100vh",background:C.bg,color:C.text,fontFamily:FONTE_UI,display:"flex"}}>
-    {rawRows&&<Sidebar activeUnit={activeUnit} setActiveUnit={switchUnit} unitCounts={unitCounts} collapsed={sideCollapsed} setCollapsed={setSideCollapsed} nNotas={notasDoPendente.length} onNotas={t=>{setFiltroNota(t);setShowNotas(true);}} tagsNotas={tagsNotas} onBuscarOS={buscarOS} onBuscarEndereco={buscarEndereco}/>}
+    {rawRows&&<Sidebar activeUnit={activeUnit} setActiveUnit={switchUnit} unitCounts={unitCounts} collapsed={sideCollapsed} setCollapsed={setSideCollapsed} nNotas={notasDoPendente.length} onNotas={t=>{setFiltroNota(t);setShowNotas(true);}} tagsNotas={tagsNotas} onBuscarOS={buscarOS} onBuscarEndereco={buscarEndereco} onSair={sair}
+      onAdmin={()=>setShowAdmin(true)}/>}
     {/* SEM `overflowY` AQUI. Quem rola é a janela: este div só tem
         `minHeight`, nunca uma altura máxima, então ele cresce com o
         conteúdo e não rola nunca. Mas o `overflow` fazia dele a ÁREA
@@ -11745,7 +11824,7 @@ export default function App(){
         Os outros sticky do site são cabeçalhos de tabela dentro de
         modais, que têm área de rolagem própria — esses não mudam. */}
     <div style={{flex:1,padding:"24px 16px",minHeight:"100vh"}}>
-      <div style={{maxWidth:activeTab==="producao"||activeTab==="itinerario"||activeTab==="etiquetas"||activeTab==="cadastro"||activeTab==="idg"||activeTab==="analise"||activeTab==="convias"||activeTab==="admin"?1180:960,margin:"0 auto"}}>
+      <div style={{maxWidth:activeTab==="producao"||activeTab==="itinerario"||activeTab==="etiquetas"||activeTab==="cadastro"||activeTab==="idg"||activeTab==="analise"||activeTab==="convias"?1180:960,margin:"0 auto"}}>
 
         {/* Tarja da subida recusada.
             Relatório recusado deixa a carteira parada no horário
@@ -11768,25 +11847,12 @@ export default function App(){
             </div>
           </div>}
 
-        {/* CONTA SEM PERMISSÃO NENHUMA VÊ ISTO, e precisa ver: com o
-            cadastro aberto, quem acabou de criar a senha chega aqui e
-            encontra uma aba só, sem explicação. E serve de
-            diagnóstico para quem administra — a frase diz o que o
-            banco respondeu sobre a conta, não o que a tela supõe.
-            (04/12/2026) */}
-        {!PERMISSOES.some(x=>sess?.perfil?.[x.k])&&
-          <div style={{marginBottom:16,padding:"10px 13px",borderRadius:10,fontSize:12,
-            lineHeight:1.5,background:C.cardAlt,border:`1px solid ${C.border}`,color:C.textMuted}}>
-            Sua conta ({sess?.perfil?.email}) está liberada só para esta aba. As outras
-            aparecem quando quem administra o sistema marcar o que você pode ver.
-          </div>}
-
         <div style={{marginBottom:24,textAlign:"center"}}>
           <h1 style={{fontSize:17,fontWeight:500,margin:0,letterSpacing:"0.2em",textTransform:"uppercase",color:C.text,fontFamily:FONTE_NUM}}>
-            {activeTab==="pendente"?"Controle de Prazos — OS Pendentes":activeTab==="carteira"?"Acompanhamento de Carteira":activeTab==="etiquetas"?"Etiquetas — o que fechou":activeTab==="mapa"?"Mapa de Ocorrências":activeTab==="itinerario"?"Itinerário das Equipes":activeTab==="cadastro"?"Cadastro — quem é o imóvel":activeTab==="idg"?"IDG — Índice de Demandas Global":activeTab==="analise"?"Análise das Fotos":activeTab==="convias"?"CONVIAS — o que a prefeitura cobra":activeTab==="admin"?"Admin — quem entra e quem vê o quê":"Produção por Equipes"}
+            {activeTab==="pendente"?"Controle de Prazos — OS Pendentes":activeTab==="carteira"?"Acompanhamento de Carteira":activeTab==="etiquetas"?"Etiquetas — o que fechou":activeTab==="mapa"?"Mapa de Ocorrências":activeTab==="itinerario"?"Itinerário das Equipes":activeTab==="cadastro"?"Cadastro — quem é o imóvel":activeTab==="idg"?"IDG — Índice de Demandas Global":activeTab==="analise"?"Análise das Fotos":activeTab==="convias"?"CONVIAS — o que a prefeitura cobra":"Produção por Equipes"}
           </h1>
           <p style={{color:C.textDim,margin:"6px 0 0",fontSize:13}}>
-            {activeTab==="pendente"?"Análise por família de serviço":activeTab==="carteira"?"Carteira diária por frente de serviço":activeTab==="etiquetas"?"Executadas e encerradas sem execução, por etiqueta, no período":activeTab==="mapa"?"Onde estão os serviços da carteira, por família e por setor":activeTab==="itinerario"?"O dia de cada equipe — sugerido pelo sistema, fechado por você":activeTab==="cadastro"?"RGI, fornecimento e hidrômetro do endereço e dos vizinhos":activeTab==="idg"?"Água, esgoto e reposição — a conta da Sabesp, antes de a Sabesp enviar":activeTab==="analise"?"O recorte da vala, foto a foto, julgado por quem entende":activeTab==="convias"?"A história de cada buraco cobrado, por endereço":activeTab==="admin"?"Autorize um e-mail e marque o que cada pessoa enxerga":"Execuções confirmadas por equipe e tipo de serviço"}
+            {activeTab==="pendente"?"Análise por família de serviço":activeTab==="carteira"?"Carteira diária por frente de serviço":activeTab==="etiquetas"?"Executadas e encerradas sem execução, por etiqueta, no período":activeTab==="mapa"?"Onde estão os serviços da carteira, por família e por setor":activeTab==="itinerario"?"O dia de cada equipe — sugerido pelo sistema, fechado por você":activeTab==="cadastro"?"RGI, fornecimento e hidrômetro do endereço e dos vizinhos":activeTab==="idg"?"Água, esgoto e reposição — a conta da Sabesp, antes de a Sabesp enviar":activeTab==="analise"?"O recorte da vala, foto a foto, julgado por quem entende":activeTab==="convias"?"A história de cada buraco cobrado, por endereço":"Execuções confirmadas por equipe e tipo de serviço"}
           </p>
           {/* Tabs */}
           <div style={{display:"flex",justifyContent:"center",gap:4,marginTop:14}}>
@@ -11805,7 +11871,6 @@ export default function App(){
               ...(sess?.perfil?.pode_idg?[{id:"idg",label:"IDG",icon:"🎯"}]:[]),
               ...(sess?.perfil?.pode_analise?[{id:"analise",label:"Análise",icon:"📷"}]:[]),
               ...(sess?.perfil?.pode_convias?[{id:"convias",label:"CONVIAS",icon:"🚧"}]:[]),
-              ...(sess?.perfil?.admin?[{id:"admin",label:"Admin",icon:"🔑"}]:[]),
               ...(sess?.perfil?.pode_cadastro?[{id:"cadastro",label:"Cadastro",icon:"🚰"}]:[])].map(tab=>
               <button key={tab.id} onClick={()=>setActiveTab(tab.id)}
                 style={{padding:"8px 24px",borderRadius:8,fontSize:13,fontWeight:700,cursor:"pointer",border:activeTab===tab.id?`1px solid rgba(59,130,246,0.4)`:`1px solid ${C.border}`,
@@ -11830,10 +11895,10 @@ export default function App(){
         {activeTab==="idg"&&sess?.perfil?.pode_idg&&<IdgView sess={sess} rawRows={rawRows}/>}
         {activeTab==="analise"&&sess?.perfil?.pode_analise&&<AnaliseView sess={sess}/>}
         {activeTab==="convias"&&sess?.perfil?.pode_convias&&<ConviasView sess={sess}/>}
-        {activeTab==="admin"&&sess?.perfil?.admin&&<AdminView sess={sess}/>}
         {activeTab==="itinerario"&&sess?.perfil?.pode_producao&&<ItinerarioView rawRows={rawRows} notas={notas} sess={sess}/>}
         {activeTab==="cadastro"&&sess?.perfil?.pode_cadastro&&<CadastroView sess={sess} rawRows={rawRows}/>}
         {showLogin&&<LoginModal onClose={()=>setShowLogin(false)} onOk={entrar}/>}
+        {showAdmin&&sess?.perfil?.admin&&<AdminPainel sess={sess} onFechar={()=>setShowAdmin(false)}/>}
         {activeTab==="pendente"&&!rawRows&&(sess?.perfil?.pode_importar
           ?<div onDragOver={e=>{e.preventDefault();setDragOver(true);}} onDragLeave={()=>setDragOver(false)} onDrop={onDrop}
             onClick={()=>inputRef.current?.click()} style={{border:`2px dashed ${dragOver?C.accent:C.border}`,borderRadius:16,padding:"60px 20px",textAlign:"center",cursor:"pointer",background:dragOver?C.accentBg:C.card,transition:"all 0.2s"}}>
