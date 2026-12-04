@@ -6721,7 +6721,17 @@ function ConviasCaso({sess,casoChave,caso,outrosCasos,onVoltar}){
           automática seria um robô invisível — e quem monta o
           relatório para a prefeitura decidiria com a grade vazia sem
           saber que o robô ainda vai voltar ali. (04/12/2026) */}
-      {(()=>{
+      {/* O ESTADO DO ROBÔ SÓ APARECE SE A OS JÁ TEM ETAPA.
+          Numa OS sem etapa nenhuma, o que o robô fez não interessa a
+          quem olha: não havia o que buscar. Liderar com "desistiu
+          depois de 3 tentativas" numa OS que entrou hoje põe o
+          encanamento na frente do fato, e o fato é que ninguém
+          executou nada ainda. O recado passa a sair embaixo, junto da
+          lista vazia, com o robô rebaixado a nota de rodapé.
+          (Bryan, 04/12/2026: "o mais correto para o usuário final
+           seria um aviso mostrando que ainda não foi finalizada
+           nenhuma etapa ainda nessa OS") */}
+      {!!o.etapas.length&&(()=>{
         /* `trim()` porque as chaves do Map são trimadas: um espaço no
             numero_os faria a busca errar e a linha ficaria para
             sempre em "o robô ainda não visitou". */
@@ -6775,14 +6785,15 @@ function ConviasCaso({sess,casoChave,caso,outrosCasos,onVoltar}){
           não-problemas. O texto do próprio robô diz qual é o caso
           (OS sem etapa, etapa sem resultado, fim do dia), e é melhor
           que a frase genérica de antes. */}
-      {o.ultimo&&!o.ultimo.fotos&&o.ultimo.erro&&
+      {!!o.etapas.length&&o.ultimo&&!o.ultimo.fotos&&o.ultimo.erro&&
        (o.ultimo.estado==="pronto"||/nenhuma foto/i.test(String(o.ultimo.erro||"")))&&
         <div style={{fontSize:11,color:C.textDim,marginBottom:7,lineHeight:1.45}}>
           {o.ultimo.estado==="pronto"?o.ultimo.erro
             :"O GEOCALL não tem foto desta OS — costuma ser baixa feita internamente, que não carrega foto."}
           {" "}Havendo foto noutro lugar, suba-a pelo + da etapa.
         </div>}
-      {o.ultimo&&o.ultimo.estado==="falhou"&&!/nenhuma foto/i.test(String(o.ultimo.erro||""))&&
+      {!!o.etapas.length&&o.ultimo&&o.ultimo.estado==="falhou"&&
+       !/nenhuma foto/i.test(String(o.ultimo.erro||""))&&
         <div style={{fontSize:11,color:C.red,marginBottom:7,lineHeight:1.45}}>
           ⚠ A última coleta do robô falhou{o.ultimo.erro?`: ${o.ultimo.erro}`:"."} Clique em buscar
           fotos para tentar de novo.
@@ -6800,8 +6811,40 @@ function ConviasCaso({sess,casoChave,caso,outrosCasos,onVoltar}){
 
       <div style={{display:"grid",gap:5}}>
         {o.etapas.length?o.etapas.map(e=>bloco(e,o))
-          :<div style={{fontSize:12,color:C.textDim,padding:"6px 2px"}}>
-             Nenhuma etapa ainda — nem do GEOCALL, nem criada à mão.</div>}
+          /* O FATO É O TEXTO MAIS CLARO DA CAIXA, e a ressalva do robô
+             o mais apagado. Na primeira versão era o contrário (o
+             rodapé em `textMuted`, mais claro que a mensagem em
+             `textDim`), e o olho ia para a nota de rodapé. */
+          :<div style={{fontSize:12,color:C.textMuted,padding:"6px 2px",lineHeight:1.5}}>
+             {/* "FINALIZADA" E "ATÉ AGORA" SÃO AS DUAS PALAVRAS QUE
+                 FAZEM ESTA FRASE SER VERDADE, e nenhuma é enfeite.
+                 A linha do tempo é montada da tabela `execucao`, que o
+                 `robo-execucoes` atualiza de madrugada (medido: rodou
+                 às 00:30 em 17 e 18/11). Então um serviço executado
+                 HOJE ainda não está aqui. Escrever "nenhuma etapa"
+                 seco afirmaria coisa sobre o GEOCALL que esta tela não
+                 tem como saber — e quem monta o relatório da
+                 prefeitura decidiria com base nisso. */}
+             Nenhuma etapa finalizada nesta OS até agora, e nenhuma criada à mão aqui.
+             Quando a equipe finalizar o serviço, a etapa e as fotos aparecem sozinhas —
+             a lista de execuções é atualizada de madrugada, então o que foi feito hoje
+             entra amanhã.
+             {/* O ROBÔ VIRA NOTA DE RODAPÉ, MAS NÃO SOME. Numa OS sem
+                 etapa ele não perdeu nada — exceto no caso de cima, o
+                 serviço executado hoje: aí o GEOCALL já tem foto que a
+                 nossa tabela ainda não conhece, e aí a falha dele
+                 custa. Cinza e miúdo porque é ressalva, não alarme. */}
+             {(()=>{
+               const k=robo?.porOS?.get(String(o.numero_os).trim());
+               const tropecou=(k&&!k.coletada_em&&(k.tentativas||0)>=3)
+                           || o.ultimo?.estado==="falhou";
+               return tropecou?<div style={{marginTop:6,fontSize:10.5,color:C.textDim}}>
+                 O robô não conseguiu abrir esta OS no GEOCALL nas últimas tentativas. Se a
+                 equipe executou hoje, pode haver foto lá que ainda não veio — o botão
+                 “buscar fotos” tenta de novo na hora.
+               </div>:null;
+             })()}
+           </div>}
       </div>
 
       {/* FOTO SEM DONO APARECE ASSIM MESMO, e não chutada numa etapa.
