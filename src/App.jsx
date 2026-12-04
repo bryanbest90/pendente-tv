@@ -636,6 +636,29 @@ async function authLogin(email,senha){
   if(!res.ok) throw new Error(j.error_description||j.msg||j.message||"Login inválido");
   return j; // access_token, refresh_token, expires_at, user
 }
+/* PRIMEIRO ACESSO: a pessoa escolhe a própria senha.
+   Criar usuário pelo Supabase exige a chave de SERVIÇO, que não pode
+   estar dentro do site. Então quem cria a conta é a própria pessoa, e
+   o que o admin faz é AUTORIZAR o e-mail antes — o gatilho do banco
+   aplica as permissões do convite na hora em que ela se cadastra.
+   (Bryan, 04/12/2026)
+
+   Sem convite, a conta nasce sem permissão nenhuma e a pessoa não vê
+   nada: é por isso que deixar o cadastro aberto não abre porta. */
+async function authCriarConta(email,senha){
+  const res=await fetch(SUPABASE_URL+"/auth/v1/signup",
+    {method:"POST",headers:{"apikey":SUPABASE_KEY,"Content-Type":"application/json"},
+     body:JSON.stringify({email:email.trim().toLowerCase(),password:senha})});
+  const j=await res.json().catch(()=>({}));
+  if(!res.ok) throw new Error(j.error_description||j.msg||j.message||"Não consegui criar a conta");
+  /* SEM `access_token` NA RESPOSTA é a confirmação de e-mail estando
+     ligada no Supabase — e o próprio sql/producao.sql já avisava que
+     esse e-mail "nunca chega" neste projeto. A pessoa ficaria olhando
+     para uma tela de sucesso sem conseguir entrar, e o defeito
+     pareceria dela. Quem lê isto sabe o que dizer e para quem. */
+  return j;
+}
+
 async function authRefresh(refresh_token){
   const res=await fetch(SUPABASE_URL+"/auth/v1/token?grant_type=refresh_token",
     {method:"POST",headers:{"apikey":SUPABASE_KEY,"Content-Type":"application/json"},
@@ -686,7 +709,12 @@ async function fetchPerfil(tok){
      Mesma razão de sempre: pedir coluna que não existe faz o
      PostgREST recusar a consulta INTEIRA, e é esta que decide se a
      pessoa entra no site. */
-  return (await puxar(base+",pode_analise,analise_admin,pode_convias"))
+  /* Mais um degrau, agora pelo `admin` (04/12/2026). Mesma razão de
+     sempre: coluna que não existe faz o PostgREST recusar a consulta
+     INTEIRA, e é esta que decide se a pessoa entra no site — quem não
+     rodou o sql/admin_acesso.sql continuaria entrando normalmente. */
+  return (await puxar(base+",pode_analise,analise_admin,pode_convias,admin"))
+      ?? (await puxar(base+",pode_analise,analise_admin,pode_convias"))
       ?? (await puxar(base+",pode_analise,analise_admin"))
       ?? (await puxar(base+",pode_analise"))
       ?? (await puxar(base));
@@ -5779,11 +5807,236 @@ function CarteiraView({rawRows,sess}){
 const fmtISO=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
 const diasAtras=n=>{const d=new Date();d.setDate(d.getDate()-n);return fmtISO(d);};
 
+/* A LISTA DE PERMISSÕES MORA AQUI, e em nenhum outro lugar. Ela
+   manda em três coisas: no que a tela de login considera "liberado
+   para alguma coisa", nas caixinhas da aba Admin e nas do convite.
+   Escrita três vezes, uma permissão nova entraria em duas e sumiria
+   na terceira sem ninguém perceber — regra copiada é regra que
+   diverge. */
+const PERMISSOES=[
+  {k:"pode_producao",t:"Produção",       d:"a aba de execuções por equipe"},
+  {k:"pode_importar",t:"Importar",       d:"os botões de subir arquivo"},
+  {k:"pode_cadastro",t:"Cadastro",       d:"RGI e dados do imóvel"},
+  {k:"pode_idg",     t:"IDG / ISAP",     d:"o índice da Sabesp"},
+  {k:"pode_analise", t:"Análise",        d:"julgar as fotos das valas"},
+  {k:"analise_admin",t:"Análise — pedir",d:"pedir coleta e apagar pedido"},
+  {k:"pode_convias", t:"CONVIAS",        d:"o que a prefeitura cobra"},
+  {k:"admin",        t:"Admin",          d:"dá acesso aos outros"},
+];
+
+/* ── A ABA ADMIN ──────────────────────────────────────────
+   "Preciso de um painel admin, principalmente para criar logins e
+    nele poder selecionar qual login consegue enxergar o que."
+   (Bryan, 04/12/2026)
+
+   O LOGIN NASCE EM DOIS PASSOS, e não é capricho: criar usuário no
+   Supabase exige a chave de SERVIÇO, que não pode estar dentro do
+   site — o site roda no navegador de quem abrir a página. Então aqui
+   se AUTORIZA um e-mail com as permissões já marcadas, e a pessoa
+   entra pelo "primeiro acesso" e escolhe a própria senha. Ninguém da
+   empresa precisa saber a senha de ninguém.
+
+   Quem pode abrir esta aba é o banco que diz (`perfis.admin`), e as
+   políticas de RLS é que deixam o admin ler e mudar a linha dos
+   outros. Esconder a aba na tela não protegeria nada. */
+function AdminView({sess}){
+  const [gente,setGente]=useState(null);
+  const [convites,setConvites]=useState([]);
+  const [erro,setErro]=useState(""); const [recado,setRecado]=useState("");
+  const [salvando,setSalvando]=useState(null);
+  const [novo,setNovo]=useState({email:"",nome:""});
+  const [novoPerm,setNovoPerm]=useState({});
+
+  const ler=useCallback(async()=>{
+    setErro("");
+    try{
+      const h=authHeaders(sess?.access_token);
+      const cols="id,email,nome,criado_em,"+PERMISSOES.map(p=>p.k).join(",");
+      const [a,b]=await Promise.all([
+        fetch(`${SUPABASE_URL}/rest/v1/perfis?select=${cols}&order=email.asc`,{headers:h}),
+        fetch(`${SUPABASE_URL}/rest/v1/convite?select=*&order=criado_em.desc`,{headers:h}),
+      ]);
+      if(!a.ok) throw new Error("não consegui ler a lista — rode o sql/admin_acesso.sql");
+      setGente(await a.json());
+      setConvites(b.ok?await b.json():[]);
+    }catch(e){ setErro(String(e.message||e)); setGente([]); }
+  },[sess?.access_token]);
+  useEffect(()=>{ler();},[ler]);
+
+  async function mudar(pessoa,chave,valor){
+    setSalvando(pessoa.id); setErro(""); setRecado("");
+    /* Mostra a mudança antes de o banco responder, mas guarda o valor
+       antigo: dando erro — e dá, no caso do último admin —, a
+       caixinha volta sozinha em vez de ficar mentindo na tela. */
+    const antes=pessoa[chave];
+    setGente(g=>g.map(x=>x.id===pessoa.id?{...x,[chave]:valor}:x));
+    try{
+      const r=await fetch(`${SUPABASE_URL}/rest/v1/perfis?id=eq.${pessoa.id}`,
+        {method:"PATCH",headers:{...authHeaders(sess?.access_token),"Content-Type":"application/json"},
+         body:JSON.stringify({[chave]:valor})});
+      if(!r.ok){
+        const t=await r.text();
+        throw new Error(/último admin/i.test(t)
+          ? "Não dá para tirar o último admin — promova outra pessoa antes."
+          : t.slice(0,180));
+      }
+      setRecado(`${pessoa.nome||pessoa.email}: ${chave} agora é ${valor?"sim":"não"}`);
+    }catch(e){
+      setGente(g=>g.map(x=>x.id===pessoa.id?{...x,[chave]:antes}:x));
+      setErro(String(e.message||e));
+    }
+    setSalvando(null);
+  }
+
+  async function autorizar(){
+    const email=novo.email.trim().toLowerCase();
+    if(!email.includes("@")){ setErro("Digite um e-mail."); return; }
+    setErro(""); setRecado("");
+    try{
+      const r=await fetch(`${SUPABASE_URL}/rest/v1/convite?on_conflict=email`,
+        {method:"POST",headers:{...authHeaders(sess?.access_token),"Content-Type":"application/json",
+          Prefer:"resolution=merge-duplicates"},
+         body:JSON.stringify([{email,nome:novo.nome.trim()||null,...novoPerm,
+           criado_por_nome:sess?.perfil?.nome||sess?.perfil?.email,usado_em:null}])});
+      if(!r.ok) throw new Error((await r.text()).slice(0,180));
+      setNovo({email:"",nome:""}); setNovoPerm({});
+      setRecado(`${email} autorizado. Peça para a pessoa abrir o site e clicar em “primeiro acesso”.`);
+      await ler();
+    }catch(e){ setErro(String(e.message||e)); }
+  }
+
+  async function apagarConvite(email){
+    try{
+      await fetch(`${SUPABASE_URL}/rest/v1/convite?email=eq.${encodeURIComponent(email)}`,
+        {method:"DELETE",headers:authHeaders(sess?.access_token)});
+      await ler();
+    }catch(e){ setErro(String(e.message||e)); }
+  }
+
+  const cx=(on,aoMudar,tit)=><input type="checkbox" checked={!!on} title={tit}
+    onChange={e=>aoMudar(e.target.checked)} style={{cursor:"pointer",accentColor:C.accent}}/>;
+  const pendentes=convites.filter(c=>!c.usado_em);
+  const semConvite=(gente||[]).filter(p=>!PERMISSOES.some(x=>p[x.k]));
+
+  return <div>
+    {erro&&<div style={{fontSize:12.5,color:C.red,background:C.redBg,border:`1px solid ${C.redBorder}`,
+      borderRadius:9,padding:"9px 12px",marginBottom:12}}>{erro}</div>}
+    {recado&&<div style={{fontSize:12.5,color:C.green,marginBottom:12}}>{recado}</div>}
+
+    {/* ── quem já entra ── */}
+    <div style={{background:C.card,border:`1px solid ${C.border}`,borderRadius:12,
+      padding:"14px 16px",marginBottom:16,overflowX:"auto"}}>
+      <div style={{fontSize:13,fontWeight:700,marginBottom:3}}>Quem tem conta</div>
+      <div style={{fontSize:11,color:C.textDim,marginBottom:11}}>
+        Marque e desmarque à vontade — vale na hora, sem precisar avisar a pessoa.
+        Quem está com tudo desmarcado consegue entrar mas não vê nada.
+      </div>
+      <table style={{width:"100%",borderCollapse:"collapse",fontSize:11.5,minWidth:720}}>
+        <thead><tr style={{color:C.textDim,textAlign:"left"}}>
+          <th style={{padding:"4px 8px 8px 0",fontWeight:600}}>pessoa</th>
+          {PERMISSOES.map(p=><th key={p.k} title={p.d}
+            style={{padding:"4px 6px 8px",fontWeight:600,textAlign:"center",whiteSpace:"nowrap"}}>
+            {p.t}</th>)}
+        </tr></thead>
+        <tbody>
+          {(gente||[]).map(p=><tr key={p.id} style={{borderTop:`1px solid ${C.border}`,
+            opacity:salvando===p.id?.55:1}}>
+            <td style={{padding:"7px 8px 7px 0"}}>
+              <div style={{color:C.text}}>{p.nome||"—"}</div>
+              <div style={{color:C.textDim,fontSize:10.5}}>{p.email}</div>
+            </td>
+            {PERMISSOES.map(x=><td key={x.k} style={{textAlign:"center",padding:"7px 6px"}}>
+              {cx(p[x.k],v=>mudar(p,x.k,v),`${x.t} — ${x.d}`)}</td>)}
+          </tr>)}
+          {gente&&!gente.length&&<tr><td colSpan={PERMISSOES.length+1}
+            style={{padding:"10px 0",color:C.textDim}}>Ninguém ainda.</td></tr>}
+        </tbody>
+      </table>
+      {!!semConvite.length&&<div style={{fontSize:10.5,color:C.textDim,marginTop:9,lineHeight:1.45}}>
+        {semConvite.length} conta(s) sem permissão nenhuma. Entrar sem ver nada é o estado de
+        quem se cadastrou sozinho ou foi criado antes deste painel — marque o que a pessoa
+        pode ver, ou deixe como está.
+      </div>}
+    </div>
+
+    {/* ── autorizar e-mail novo ── */}
+    <div style={{background:C.card,border:`1px solid ${C.border}`,borderRadius:12,
+      padding:"14px 16px",marginBottom:16}}>
+      <div style={{fontSize:13,fontWeight:700,marginBottom:3}}>Autorizar um e-mail novo</div>
+      <div style={{fontSize:11,color:C.textDim,marginBottom:11,lineHeight:1.5}}>
+        Você marca aqui o que a pessoa vai ver; ela abre o site, clica em <b>primeiro acesso</b>,
+        escolhe a própria senha e já entra com isso pronto. A senha é dela — você nunca a vê.
+      </div>
+      <div style={{display:"flex",gap:8,flexWrap:"wrap",marginBottom:10}}>
+        <input placeholder="e-mail" value={novo.email} onChange={e=>setNovo(n=>({...n,email:e.target.value}))}
+          style={{flex:"2 1 220px",padding:"7px 9px",borderRadius:7,fontSize:12,background:C.cardAlt,
+            color:C.text,border:`1px solid ${C.border}`}}/>
+        <input placeholder="nome (opcional)" value={novo.nome} onChange={e=>setNovo(n=>({...n,nome:e.target.value}))}
+          style={{flex:"1 1 140px",padding:"7px 9px",borderRadius:7,fontSize:12,background:C.cardAlt,
+            color:C.text,border:`1px solid ${C.border}`}}/>
+      </div>
+      <div style={{display:"flex",gap:14,flexWrap:"wrap",marginBottom:11}}>
+        {PERMISSOES.map(p=><label key={p.k} title={p.d}
+          style={{display:"flex",gap:5,alignItems:"center",fontSize:11.5,color:C.textMuted,cursor:"pointer"}}>
+          {cx(novoPerm[p.k],v=>setNovoPerm(n=>({...n,[p.k]:v})))} {p.t}
+        </label>)}
+      </div>
+      <button onClick={autorizar} disabled={!novo.email.includes("@")}
+        style={{padding:"8px 15px",borderRadius:9,fontSize:12.5,fontWeight:700,
+          cursor:novo.email.includes("@")?"pointer":"not-allowed",background:C.accent,color:"#fff",
+          border:"none",opacity:novo.email.includes("@")?1:.5}}>autorizar</button>
+    </div>
+
+    {/* ── convites esperando ── */}
+    {!!pendentes.length&&<div style={{background:C.card,border:`1px solid ${C.border}`,
+      borderRadius:12,padding:"14px 16px"}}>
+      <div style={{fontSize:13,fontWeight:700,marginBottom:3}}>
+        Esperando o primeiro acesso ({pendentes.length})</div>
+      <div style={{fontSize:11,color:C.textDim,marginBottom:10}}>
+        Autorizados que ainda não criaram a senha. Somem desta lista sozinhos quando entrarem.
+      </div>
+      {pendentes.map(c=><div key={c.email} style={{display:"flex",gap:10,alignItems:"center",
+        padding:"6px 0",borderTop:`1px solid ${C.border}`,fontSize:11.5,flexWrap:"wrap"}}>
+        <span style={{color:C.text}}>{c.email}</span>
+        <span style={{color:C.textDim}}>{c.nome||""}</span>
+        <span style={{color:C.textDim,fontSize:10.5}}>
+          {PERMISSOES.filter(p=>c[p.k]).map(p=>p.t).join(", ")||"sem permissão nenhuma"}</span>
+        <button onClick={()=>apagarConvite(c.email)} style={{marginLeft:"auto",fontSize:10.5,
+          padding:"3px 9px",borderRadius:6,cursor:"pointer",background:"transparent",
+          color:C.textDim,border:`1px solid ${C.border}`}}>cancelar</button>
+      </div>)}
+    </div>}
+  </div>;
+}
+
 function LoginModal({onClose,onOk}){
   const [email,setEmail]=useState("");
   const [senha,setSenha]=useState("");
   const [erro,setErro]=useState("");
   const [busy,setBusy]=useState(false);
+  const [criando,setCriando]=useState(false);   // modo primeiro acesso
+  const [aviso,setAviso]=useState("");
+
+  const criarConta=async()=>{
+    if(busy)return;
+    setErro("");setAviso("");setBusy(true);
+    try{
+      if(senha.length<6) throw new Error("A senha precisa de pelo menos 6 letras ou números.");
+      const j=await authCriarConta(email,senha);
+      if(!j.access_token){
+        setAviso("Conta criada, mas o Supabase está pedindo confirmação por e-mail — e esse "+
+          "e-mail não chega neste projeto. Avise quem administra o sistema: é um botão a "+
+          "desligar nas configurações.");
+        setBusy(false);return;
+      }
+      const perfil=await fetchPerfil(j.access_token);
+      if(!perfil||!PERMISSOES.some(p=>perfil[p.k]))
+        throw new Error("Conta criada, mas este e-mail não estava autorizado — por isso ela "+
+          "ainda não vê nada. Peça para quem administra o sistema autorizá-lo.");
+      onOk({access_token:j.access_token,refresh_token:j.refresh_token,expires_at:j.expires_at,perfil});
+    }catch(e){setErro(e.message);}
+    setBusy(false);
+  };
 
   const entrar=async()=>{
     if(busy)return;
@@ -5792,10 +6045,12 @@ function LoginModal({onClose,onOk}){
       const s=await authLogin(email,senha);
       const perfil=await fetchPerfil(s.access_token);
       if(!perfil) throw new Error("Usuário sem linha em `perfis`. Rode a etapa 1 de sql/producao.sql.");
-      // Duas permissões independentes: ver a Produção e importar arquivos.
-      // O gerente tem a primeira sem a segunda.
-      if(!perfil.pode_producao&&!perfil.pode_importar&&!perfil.pode_cadastro&&!perfil.pode_idg&&!perfil.pode_analise)
-        throw new Error("Este usuário existe, mas não está liberado para nada ainda.");
+      /* Pela LISTA, e não por um `if` com cinco nomes: do jeito
+         antigo, quem fosse liberado só para o CONVIAS ou só para o
+         Admin levava "não está liberado para nada" e não entrava. */
+      if(!PERMISSOES.some(p=>perfil[p.k]))
+        throw new Error("Esta conta existe, mas ainda não foi liberada para nada. "+
+          "Peça para quem administra o sistema marcar o que você pode ver.");
       onOk({access_token:s.access_token,refresh_token:s.refresh_token,expires_at:s.expires_at,perfil});
     }catch(e){setErro(e.message);}
     setBusy(false);
@@ -5809,18 +6064,30 @@ function LoginModal({onClose,onOk}){
       <div style={{textAlign:"center",marginBottom:18}}>
         <div style={{fontSize:28,marginBottom:6}}>🔒</div>
         <h3 style={{margin:0,fontSize:16,fontWeight:800}}>Produção por Equipes</h3>
-        <p style={{margin:"6px 0 0",fontSize:12,color:C.textDim}}>Área restrita — entre com sua conta</p>
+        <p style={{margin:"6px 0 0",fontSize:12,color:C.textDim}}>
+          {criando?"Primeiro acesso — escolha a sua senha":"Área restrita — entre com sua conta"}</p>
       </div>
       <div style={{display:"flex",flexDirection:"column",gap:10}}>
         <input style={inp} type="email" placeholder="e-mail" value={email} autoFocus
           onChange={e=>setEmail(e.target.value)} onKeyDown={e=>e.key==="Enter"&&entrar()}/>
         <input style={inp} type="password" placeholder="senha" value={senha}
-          onChange={e=>setSenha(e.target.value)} onKeyDown={e=>e.key==="Enter"&&entrar()}/>
+          onChange={e=>setSenha(e.target.value)}
+          onKeyDown={e=>e.key==="Enter"&&(criando?criarConta():entrar())}/>
+        {criando&&!erro&&!aviso&&<div style={{fontSize:11,color:C.textDim,lineHeight:1.45}}>
+          Use o e-mail que foi autorizado para você. A senha é sua — ninguém da empresa a vê.
+        </div>}
+        {aviso&&<div style={{fontSize:12,color:C.amber,background:C.amberBg,
+          border:`1px solid ${C.border}`,borderRadius:8,padding:"8px 10px",lineHeight:1.45}}>{aviso}</div>}
         {erro&&<div style={{fontSize:12,color:C.red,background:C.redBg,border:`1px solid ${C.redBorder}`,borderRadius:8,padding:"8px 10px",lineHeight:1.4}}>{erro}</div>}
-        <button onClick={entrar} disabled={busy||!email||!senha}
+        <button onClick={criando?criarConta:entrar} disabled={busy||!email||!senha}
           style={{padding:"10px 0",borderRadius:8,fontSize:13,fontWeight:700,cursor:busy?"wait":"pointer",border:"1px solid rgba(59,130,246,0.4)",
             background:busy?C.border:C.accentBg,color:busy?C.textDim:C.accent,opacity:(!email||!senha)?0.5:1}}>
-          {busy?"Entrando…":"Entrar"}
+          {busy?(criando?"Criando…":"Entrando…"):(criando?"Criar minha senha e entrar":"Entrar")}
+        </button>
+        <button onClick={()=>{setCriando(c=>!c);setErro("");setAviso("");}}
+          style={{padding:"6px 0",borderRadius:8,fontSize:12,fontWeight:600,cursor:"pointer",
+            border:"none",background:"transparent",color:C.accent}}>
+          {criando?"já tenho senha — entrar":"primeiro acesso — ainda não tenho senha"}
         </button>
         <button onClick={onClose} style={{padding:"6px 0",borderRadius:8,fontSize:12,fontWeight:600,cursor:"pointer",border:"none",background:"transparent",color:C.textDim}}>cancelar</button>
       </div>
@@ -11299,7 +11566,7 @@ export default function App(){
         Os outros sticky do site são cabeçalhos de tabela dentro de
         modais, que têm área de rolagem própria — esses não mudam. */}
     <div style={{flex:1,padding:"24px 16px",minHeight:"100vh"}}>
-      <div style={{maxWidth:activeTab==="producao"||activeTab==="itinerario"||activeTab==="etiquetas"||activeTab==="cadastro"||activeTab==="idg"||activeTab==="analise"||activeTab==="convias"?1180:960,margin:"0 auto"}}>
+      <div style={{maxWidth:activeTab==="producao"||activeTab==="itinerario"||activeTab==="etiquetas"||activeTab==="cadastro"||activeTab==="idg"||activeTab==="analise"||activeTab==="convias"||activeTab==="admin"?1180:960,margin:"0 auto"}}>
 
         {/* Tarja da subida recusada.
             Relatório recusado deixa a carteira parada no horário
@@ -11324,10 +11591,10 @@ export default function App(){
 
         <div style={{marginBottom:24,textAlign:"center"}}>
           <h1 style={{fontSize:17,fontWeight:500,margin:0,letterSpacing:"0.2em",textTransform:"uppercase",color:C.text,fontFamily:FONTE_NUM}}>
-            {activeTab==="pendente"?"Controle de Prazos — OS Pendentes":activeTab==="carteira"?"Acompanhamento de Carteira":activeTab==="etiquetas"?"Etiquetas — o que fechou":activeTab==="mapa"?"Mapa de Ocorrências":activeTab==="itinerario"?"Itinerário das Equipes":activeTab==="cadastro"?"Cadastro — quem é o imóvel":activeTab==="idg"?"IDG — Índice de Demandas Global":activeTab==="analise"?"Análise das Fotos":activeTab==="convias"?"CONVIAS — o que a prefeitura cobra":"Produção por Equipes"}
+            {activeTab==="pendente"?"Controle de Prazos — OS Pendentes":activeTab==="carteira"?"Acompanhamento de Carteira":activeTab==="etiquetas"?"Etiquetas — o que fechou":activeTab==="mapa"?"Mapa de Ocorrências":activeTab==="itinerario"?"Itinerário das Equipes":activeTab==="cadastro"?"Cadastro — quem é o imóvel":activeTab==="idg"?"IDG — Índice de Demandas Global":activeTab==="analise"?"Análise das Fotos":activeTab==="convias"?"CONVIAS — o que a prefeitura cobra":activeTab==="admin"?"Admin — quem entra e quem vê o quê":"Produção por Equipes"}
           </h1>
           <p style={{color:C.textDim,margin:"6px 0 0",fontSize:13}}>
-            {activeTab==="pendente"?"Análise por família de serviço":activeTab==="carteira"?"Carteira diária por frente de serviço":activeTab==="etiquetas"?"Executadas e encerradas sem execução, por etiqueta, no período":activeTab==="mapa"?"Onde estão os serviços da carteira, por família e por setor":activeTab==="itinerario"?"O dia de cada equipe — sugerido pelo sistema, fechado por você":activeTab==="cadastro"?"RGI, fornecimento e hidrômetro do endereço e dos vizinhos":activeTab==="idg"?"Água, esgoto e reposição — a conta da Sabesp, antes de a Sabesp enviar":activeTab==="analise"?"O recorte da vala, foto a foto, julgado por quem entende":activeTab==="convias"?"A história de cada buraco cobrado, por endereço":"Execuções confirmadas por equipe e tipo de serviço"}
+            {activeTab==="pendente"?"Análise por família de serviço":activeTab==="carteira"?"Carteira diária por frente de serviço":activeTab==="etiquetas"?"Executadas e encerradas sem execução, por etiqueta, no período":activeTab==="mapa"?"Onde estão os serviços da carteira, por família e por setor":activeTab==="itinerario"?"O dia de cada equipe — sugerido pelo sistema, fechado por você":activeTab==="cadastro"?"RGI, fornecimento e hidrômetro do endereço e dos vizinhos":activeTab==="idg"?"Água, esgoto e reposição — a conta da Sabesp, antes de a Sabesp enviar":activeTab==="analise"?"O recorte da vala, foto a foto, julgado por quem entende":activeTab==="convias"?"A história de cada buraco cobrado, por endereço":activeTab==="admin"?"Autorize um e-mail e marque o que cada pessoa enxerga":"Execuções confirmadas por equipe e tipo de serviço"}
           </p>
           {/* Tabs */}
           <div style={{display:"flex",justifyContent:"center",gap:4,marginTop:14}}>
@@ -11336,6 +11603,7 @@ export default function App(){
               ...(sess?.perfil?.pode_idg?[{id:"idg",label:"IDG",icon:"🎯"}]:[]),
               ...(sess?.perfil?.pode_analise?[{id:"analise",label:"Análise",icon:"📷"}]:[]),
               ...(sess?.perfil?.pode_convias?[{id:"convias",label:"CONVIAS",icon:"🚧"}]:[]),
+              ...(sess?.perfil?.admin?[{id:"admin",label:"Admin",icon:"🔑"}]:[]),
               ...(sess?.perfil?.pode_cadastro?[{id:"cadastro",label:"Cadastro",icon:"🚰"}]:[])].map(tab=>
               <button key={tab.id} onClick={()=>setActiveTab(tab.id)}
                 style={{padding:"8px 24px",borderRadius:8,fontSize:13,fontWeight:700,cursor:"pointer",border:activeTab===tab.id?`1px solid rgba(59,130,246,0.4)`:`1px solid ${C.border}`,
@@ -11360,6 +11628,7 @@ export default function App(){
         {activeTab==="idg"&&sess?.perfil?.pode_idg&&<IdgView sess={sess} rawRows={rawRows}/>}
         {activeTab==="analise"&&sess?.perfil?.pode_analise&&<AnaliseView sess={sess}/>}
         {activeTab==="convias"&&sess?.perfil?.pode_convias&&<ConviasView sess={sess}/>}
+        {activeTab==="admin"&&sess?.perfil?.admin&&<AdminView sess={sess}/>}
         {activeTab==="itinerario"&&sess?.perfil?.pode_producao&&<ItinerarioView rawRows={rawRows} notas={notas} sess={sess}/>}
         {activeTab==="cadastro"&&sess?.perfil?.pode_cadastro&&<CadastroView sess={sess} rawRows={rawRows}/>}
         {showLogin&&<LoginModal onClose={()=>setShowLogin(false)} onOk={entrar}/>}
