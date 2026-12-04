@@ -1022,18 +1022,23 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   **Na aba Análise nada mudou:** um dia com zero foto continua sendo
   falha, porque sempre houve execução em algum dia.
 
-- **45% das etapas do CONVIAS o robô NÃO fotografa, e isso está em
-  aberto.** Medido em 04/12/2026: 34 das 76 etapas das OS marcadas são
-  `FIM DO DIA` (27) ou `CONTINUA — SERVIÇO NÃO CONCLUÍDO` (7), em 17
-  OS, e **CINCO dessas OS têm só etapas dessas**. A regra que as pula
-  é antiga e o argumento dela é "a execução de verdade está em outra
-  linha, com as mesmas fotos" — suposição, nunca medida, e nessas
-  cinco OS não existe a outra linha. Ligar para o CONVIAS custa ~7
-  minutos de GEOCALL uma vez; o risco é a mesma foto entrar duas vezes
-  com outro TSE, e aí teria de ser apagada à mão. Levado ao Bryan em
-  04/12/2026, aguardando. Enquanto isso a etapa diz na tela que o robô
-  não busca foto dela, em vez de parecer que a equipe não registrou
-  nada.
+- **PASSAGEM QUE NÃO ENCERRA A OS SE PULA TAMBÉM NO CONVIAS, e isso
+  está DECIDIDO.** *(Bryan, 04/12/2026: "quanto as etapas, pode pular
+  como no robô das fotos".)* Medido no mesmo dia: 34 das 76 etapas das
+  OS marcadas são `FIM DO DIA` (27) ou `CONTINUA — SERVIÇO NÃO
+  CONCLUÍDO` (7), em 17 OS, e cinco dessas OS têm só etapas dessas.
+  Levei a ele porque o argumento antigo — "a execução de verdade está
+  em outra linha, com as mesmas fotos" — é suposição e não medida, e
+  nessas cinco OS não existe a outra linha. Ele escolheu manter a
+  regra: o risco do outro lado é a mesma foto entrar duas vezes com
+  outro TSE, e aí teria de ser apagada à mão.
+
+  **O que fica é a tela dizer isso na etapa**, em vez de a etapa
+  aparecer vazia e quem monta o relatório da prefeitura concluir que a
+  equipe não registrou nada. Havendo foto numa dessas passagens, ela
+  entra pelo + da etapa, à mão. Se um dia o relatório sentir falta,
+  o caminho de medir é ligar só para o CONVIAS — custa ~7 minutos de
+  GEOCALL uma vez.
 
 - **A regra "quais OS são CONVIAS" aparece em dois lugares, e é
   consciente.** A canônica é a `v_convias_os`, mas ela termina em

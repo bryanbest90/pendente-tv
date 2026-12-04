@@ -6567,17 +6567,14 @@ function ConviasCaso({sess,casoChave,caso,outrosCasos,onVoltar}){
             ? `${e.criado_por_nome||"—"}${e.texto?" · "+e.texto:""}`
             : `${e.equipe||"—"}${e.resultado?" · "+e.resultado:""}`}
         </span>
-        {/* O ROBÔ NÃO FOTOGRAFA PASSAGEM QUE NÃO ENCERRA A OS, e isso
-            tem de estar escrito aqui. A regra é antiga e vale para a
-            aba Análise, onde o argumento é "a execução de verdade está
-            em outra linha, com as mesmas fotos" — suposição, nunca
-            medida. No CONVIAS ela pesa: medido em 04/12/2026, 34 das
-            76 etapas das OS marcadas são FIM DO DIA ou CONTINUA, em 17
-            OS, e CINCO dessas OS têm só etapas dessas — para elas não
-            existe "a outra linha". Etapa vazia sem explicação faria
-            quem monta o relatório da prefeitura concluir que a equipe
-            não registrou nada. Dizer o motivo é o mínimo enquanto a
-            regra não for medida. */}
+        {/* O ROBÔ NÃO FOTOGRAFA PASSAGEM QUE NÃO ENCERRA A OS, e o
+            Bryan decidiu manter assim no CONVIAS também ("pode pular
+            como no robô das fotos", 04/12/2026). Medido no mesmo dia:
+            34 das 76 etapas das OS marcadas são FIM DO DIA ou
+            CONTINUA, em 17 OS, e cinco dessas OS têm só etapas
+            dessas. Então esta linha é o que sobra — e é necessária:
+            etapa vazia sem explicação faria quem monta o relatório da
+            prefeitura concluir que a equipe não registrou nada. */}
         {naoEncerra&&<span style={{fontSize:10,color:C.textDim,display:"block",marginTop:2,
           fontStyle:"italic"}}>
           o robô não busca foto de passagem que não encerra a OS — havendo foto aqui, suba-a pelo +
