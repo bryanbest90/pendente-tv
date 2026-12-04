@@ -51,10 +51,28 @@ $$;
 REVOKE ALL ON FUNCTION eh_admin() FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION eh_admin() TO authenticated, service_role;
 
--- O PRIMEIRO ADMIN É O BRYAN, e tem de ser dado aqui: ninguém se
--- promove sozinho, então sem esta linha a aba Admin não teria como
--- ser aberta pela primeira vez.
-UPDATE perfis SET admin = true WHERE email = 'bmdeodato@gmail.com';
+-- O PRIMEIRO ADMIN TEM DE SER DADO AQUI: ninguém se promove sozinho,
+-- então sem isto a aba Admin não teria como ser aberta pela primeira
+-- vez.
+UPDATE perfis SET admin = true WHERE lower(email) = 'bmdeodato@gmail.com';
+
+/* E SE ESSE E-MAIL NÃO FOR O DA CONTA, o UPDATE acima não acha
+   ninguém e o arquivo roda inteiro, sem erro, deixando o sistema sem
+   admin nenhum — a aba simplesmente não aparece e não há pista do
+   porquê. Foi o que aconteceu na primeira vez (04/12/2026).
+   Então: não havendo admin nenhum depois do UPDATE, promove a conta
+   MAIS ANTIGA, que é a de quem montou o sistema. Só dispara quando o
+   painel ficaria inutilizável, e avisa quem foi. */
+DO $$
+DECLARE quem TEXT;
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM perfis WHERE admin) THEN
+    UPDATE perfis SET admin = true
+     WHERE id = (SELECT id FROM perfis ORDER BY criado_em, email LIMIT 1)
+    RETURNING email INTO quem;
+    RAISE NOTICE 'Nenhum admin existia; promovi a conta mais antiga: %', quem;
+  END IF;
+END $$;
 
 -- ------------------------------------------------------------
 -- 2. O admin enxerga e edita todo mundo
@@ -174,8 +192,12 @@ END $$;
 -- CONFERÊNCIA — uma de cada vez
 -- ============================================================
 
--- (A) Quem é admin hoje. Tem de aparecer o Bryan; sem ninguém aqui,
---     a aba Admin não abre para ninguém.
+-- (A) QUEM É ADMIN HOJE. É a única conferência ligada, e de
+--     propósito: o SQL Editor mostra só o resultado do último
+--     comando, e esta é a pergunta que decide se a aba vai aparecer.
+--     Tem de haver pelo menos um `admin = true`, e ele tem de ser o
+--     SEU e-mail de login — se não for, marque o certo:
+--       UPDATE perfis SET admin = true WHERE email = 'o-seu@email';
 SELECT email, nome, admin, pode_producao, pode_idg, pode_analise, pode_convias
   FROM perfis ORDER BY admin DESC, email;
 

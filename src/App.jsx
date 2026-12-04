@@ -11318,7 +11318,13 @@ export default function App(){
       s.access_token=novo.access_token;s.refresh_token=novo.refresh_token;s.expires_at=novo.expires_at;
     }
     const perfil=await fetchPerfil(tok);
-    if(!perfil?.pode_producao&&!perfil?.pode_importar&&!perfil?.pode_cadastro&&!perfil?.pode_idg&&!perfil?.pode_analise){saveSess(null);return;}
+    /* PELA LISTA, como na tela de login. Esta cópia ficou para trás
+       quando eu consertei a de lá, e é o mesmo defeito: ela não
+       conhece `pode_convias` nem `admin`, então quem fosse liberado
+       só para uma dessas duas era DESLOGADO ao recarregar a página,
+       sem mensagem nenhuma — a sessão era apagada aqui dentro.
+       Regra copiada é regra que diverge, e divergiu. (04/12/2026) */
+    if(!perfil||!PERMISSOES.some(x=>perfil[x.k])){saveSess(null);return;}
     const atual={...s,perfil};
     saveSess(atual);setSess(atual);
   })();},[]);
