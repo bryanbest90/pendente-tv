@@ -927,7 +927,41 @@ foto diária e no histórico, que é o que alimenta o gráfico.
 
   O `etapasSemResultado` conta separado do `etapasPuladas` de
   propósito: lá dentro também estão as de FIM DO DIA, que são o
-  contrário — etapa terminada, de quem volta amanhã.
+  contrário — etapa terminada, de quem volta amanhã. E ele é contado
+  ANTES do pular por clipe: na outra ordem, etapa sem resultado e sem
+  clipe saía pelo outro `continue` sem nunca ser contada, e a OS era
+  dada por encerrada com etapa em aberto. A regra do clipe está
+  desligada, mas ligá-la é uma linha de config — a ordem é a trava.
+
+- **A OUTRA METADE DO ADENDO É O CLIPE QUE PROMETE E NÃO ENTREGA.** O
+  robô já media isso ("⚠ tem clipe e não rendeu foto") e deixava só no
+  log, sem contador. É literalmente o que o Bryan descreveu — "apesar
+  de mostrar o clipe como se a foto estivesse lá" — e era o caminho
+  pior: etapa com resultado PREENCHIDO e clipe vazio não acendia o
+  `etapa_aberta`, a OS era selada em dia, as três condições de parada
+  ficavam satisfeitas e a foto nunca mais era buscada, com a tela
+  dizendo "0 foto(s)" em cinza. Hoje acendem o `etapa_aberta` quatro
+  coisas: etapa sem resultado, clipe sem foto, etapa que não abriu e
+  foto que não baixou.
+
+- **ZERO ETAPA NA TELA NUMA OS QUE TEM ETAPA NA `execucao` É TELA
+  QUEBRADA, não OS vazia.** Esse é o modo de falha mais caro deste
+  robô (23/11/2026: "numa rodada inteira o robô releu a lista da OS
+  anterior sem desconfiar"; e `el.click()` não reclama de nada). Com o
+  ramo novo de "pronto, sem foto", ele passaria como "nenhuma equipe
+  passou ainda", código 0, cinza na tela e a OS selada em dia. A
+  conferência é de graça porque o `convias_coletada` já lê a contagem
+  da `execucao`: o robô manda quantas etapas VIU, e divergindo das que
+  existem o banco recusa marcar a coleta e o robô sai com código 1.
+
+- **Coleta que consegue LER a tela zera o freio das tentativas — e por
+  isso a revisita diária precisou de teto próprio.** Uma etapa que
+  nunca abre, ou um serviço abandonado sem resultado por semanas, lê a
+  tela bem todo dia: `tentativas` voltava a 0 em cada coleta e a OS era
+  recoletada a cada 21h para sempre. O `revisitas` conta só as voltas
+  do adendo, para em 10 (dez dias, uns 15 min de GEOCALL no total) e
+  zera quando o estado da OS muda de verdade. Provado no Postgres
+  local: 11 visitas e depois silêncio, e uma baixa nova solta o teto.
 
 - **Onde a varredura PARA.** Uma OS deixa de ser visitada quando saiu
   da carteira, não ganhou etapa nova na `execucao` e não ficou etapa
@@ -947,6 +981,30 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   varreduras. Mudança do dia a dia não tem teto: quinze serviços
   atualizados viram quinze na fila, e o ritmo é controlado onde já
   era — o robô drena um por vez e cede a vez ao orquestrador.
+
+- **GENTE NA FRENTE DE ROBÔ, na fila do `analise_pedido`.** A fila é
+  FIFO e é a mesma para a Análise e para o CONVIAS; com a varredura
+  enchendo-a sozinha, quem clicasse entrava atrás de até uma hora e
+  meia de dívida do robô — enquanto a tela promete "leva alguns
+  minutos". O `pegarPedido` passou a procurar primeiro pedido com
+  `pedido_por` preenchido (é o id de quem clicou; o da varredura vem
+  nulo), e só não havendo ninguém esperando é que pega o do robô. A
+  separação é estrutural, não por texto.
+
+- **A semente só vale para coleta que terminou LIMPA.** Uma foto de
+  quatorze bastava para dar a OS por encerrada, e o caso está medido:
+  18/11/2026, OS 26112417935, quatro etapas com foto e veio UMA.
+  Semeada assim, as outras três nunca seriam buscadas e a tela diria
+  "coletada". Fica de fora toda OS cujo último pedido falhou, voltou
+  com OS incompleta ou carregou ressalva. E a data da semente é a da
+  foto (`max(criado_em)`), não `now()` — senão uma coleta de 28/11
+  aparece como "coletada 04/12", data inventada com cara de robô.
+
+- **Teto 0 na varredura NÃO é varredura de mentira.** Ele só segura o
+  motivo 'primeira coleta'; todos os outros passam e enfileiram de
+  verdade, queimando uma tentativa do freio. Para só olhar quem está
+  na fila e por quê, é um SELECT na `v_convias_coleta_fila` — a
+  conferência (B) do arquivo é essa, e era o contrário antes.
 
 - **A memória é escrita com o estado LIDO NO FIM DA COLETA**, não com
   o que a varredura viu ao enfileirar. A varredura compara o agora com

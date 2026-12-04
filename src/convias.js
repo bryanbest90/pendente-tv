@@ -309,7 +309,8 @@ export async function fetchConviasRobo(tok) {
     fetch(`${SUPABASE_URL}/rest/v1/convias_varredura?id=eq.1` +
       `&select=quando,carteira_em,olhadas,enfileiradas,resumo`, { headers: h }),
     fetch(`${SUPABASE_URL}/rest/v1/convias_coleta` +
-      `?select=numero_os,coletada_em,enfileirada_em,fotos,etapas_com_foto,etapa_aberta,tentativas,motivo` +
+      `?select=numero_os,coletada_em,enfileirada_em,fotos,etapas_com_foto,etapa_aberta,` +
+      `tentativas,revisitas,leitura_suspeita,etapas_vistas,etapas_execucao,motivo` +
       `&order=numero_os.asc`, { headers: h }),
   ]);
   /* AUSENTE NÃO É ERRO: enquanto o sql/convias_coleta.sql não tiver
@@ -321,6 +322,22 @@ export async function fetchConviasRobo(tok) {
   const coletas = await k.json();
   const porOS = new Map(coletas.map(c => [String(c.numero_os).trim(), c]));
   return { varredura, coletas, porOS };
+}
+
+/* POR QUE A OS VAI VOLTAR — e as duas respostas não valem o mesmo.
+   O banco escreve o motivo em texto justamente para separar "a equipe
+   ainda não terminou" (espera, não é defeito) de "não conseguimos
+   ler" (defeito nosso, e alguém tem de saber). A tela lia só o
+   booleano `etapa_aberta` e chamava os dois de "esperando a equipe
+   terminar": tropeço do robô apresentado como não-problema. */
+export function porqueVolta(coleta) {
+  if (!coleta) return null;
+  if (coleta.leitura_suspeita) return "leitura";
+  if (!coleta.etapa_aberta) return null;
+  const m = String(coleta.motivo || "");
+  if (/não abriram|não baixaram/i.test(m)) return "defeito";
+  if (/sem resultado|clipe/i.test(m)) return "espera";
+  return "espera";
 }
 
 /* ── Casar foto com etapa ─────────────────────────────────

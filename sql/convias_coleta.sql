@@ -106,6 +106,19 @@ CREATE TABLE IF NOT EXISTS convias_coleta (
   motivo           TEXT
 );
 
+/* AS COLUNAS NOVAS VÊM POR ALTER, e não só no CREATE acima: o
+   `CREATE TABLE IF NOT EXISTS` não acrescenta coluna em tabela que já
+   existe, então um banco onde este arquivo já rodou ficaria sem elas e
+   as funções quebrariam. É a mesma razão do `DROP VIEW` na frente das
+   views. */
+ALTER TABLE convias_coleta ADD COLUMN IF NOT EXISTS revisitas INT NOT NULL DEFAULT 0;
+ALTER TABLE convias_coleta ADD COLUMN IF NOT EXISTS leitura_suspeita BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE convias_coleta ADD COLUMN IF NOT EXISTS etapas_vistas INT;
+COMMENT ON COLUMN convias_coleta.revisitas IS
+  'Voltas dadas só porque sobrou etapa em aberto. Zera quando o estado da OS muda de verdade.';
+COMMENT ON COLUMN convias_coleta.leitura_suspeita IS
+  'O robô leu ZERO etapa na tela numa OS que tem etapa na execucao: tela falhou calada.';
+
 -- ------------------------------------------------------------
 -- 2. A varredura: uma linha, para a tela saber quando foi a última
 --
@@ -155,7 +168,11 @@ cart AS (
      a unidade da coleta de fotos (o robô busca por OS), mas a
      carteira tem uma linha por serviço — e é comum a OS carregar o
      REPOR ASFALTO junto com o NIVELAR POÇO. Olhar só uma linha
-     perderia a mudança da outra. */
+     perderia a mudança da outra.
+
+     O `JOIN marcada` não é enfeite: sem ele isto agrega a
+     `pendente_os` INTEIRA (mil linhas) e a `execucao` inteira
+     (dezenas de milhares) para usar 64 OS, três vezes por hora. */
   SELECT btrim(p.dados->>'Número OS') AS numero_os,
          string_agg(
            coalesce(p.dados->>'TSS','')               || '~' ||
@@ -164,11 +181,13 @@ cart AS (
            coalesce(p.dados->>'Data Fim Execução',''),
            ' | ' ORDER BY coalesce(p.dados->>'TSS','')) AS assinatura
     FROM pendente_os p
+    JOIN marcada m ON m.numero_os = btrim(p.dados->>'Número OS')
    GROUP BY 1
 ),
 ex AS (
   SELECT btrim(x.numero_os) AS numero_os, count(*)::int AS etapas
     FROM execucao x
+    JOIN marcada m ON m.numero_os = btrim(x.numero_os)
    GROUP BY 1
 ),
 agora AS (
@@ -188,6 +207,8 @@ SELECT a.numero_os,
        k.etapa_aberta,
        k.fotos,
        k.tentativas,
+       k.revisitas,
+       k.leitura_suspeita,
        /* O ESTADO DE AGORA numa string só. É esta que o freio compara
           para saber se a OS mudou de verdade desde a última tentativa
           — mudou, o freio zera; igual, ele conta. */
@@ -205,7 +226,26 @@ SELECT a.numero_os,
          /* 5. O ADENDO: sobrou etapa sem resultado na última coleta,
                então há foto que ainda vai nascer. Uma vez por dia,
                porque nada aqui muda de minuto em minuto. */
-         WHEN k.etapa_aberta AND k.coletada_em < now() - INTERVAL '20 hours' THEN 'etapa estava aberta'
+         /* 5. O ADENDO: sobrou etapa sem resultado, etapa que não
+               abriu, clipe que prometeu foto e não deu, ou foto que
+               não baixou. Uma vez por dia, porque nada aqui muda de
+               minuto em minuto.
+
+               O TETO DE 10 VOLTAS é o que faltava, e sem ele isto era
+               para sempre: o `convias_coletada` zera as tentativas em
+               toda coleta que consegue LER a tela, e uma etapa que
+               nunca abre — ou um serviço abandonado, deixado sem
+               resultado por semanas — lê a tela bem todo dia. Dez
+               voltas são dez dias e uns 15 min de GEOCALL no total;
+               passadas elas, a OS cala até algo mudar de verdade, que
+               é o que zera o `revisitas`. */
+         WHEN k.etapa_aberta AND k.coletada_em < now() - INTERVAL '20 hours'
+              AND coalesce(k.revisitas,0) < 10 THEN 'etapa estava aberta'
+         /* 6. A TELA MENTIU NA ÚLTIMA COLETA: o robô leu zero etapa
+               numa OS que tem etapa na `execucao`. É defeito nosso, e
+               insistir é certo — o freio das três tentativas é quem
+               limita, não este motivo. */
+         WHEN k.leitura_suspeita THEN 'a leitura anterior veio vazia'
          ELSE NULL
        END AS motivo
   FROM agora a
@@ -262,6 +302,25 @@ BEGIN
     RETURN;
   END IF;
 
+  /* UMA VARREDURA DE CADA VEZ. O robô roda de minuto em minuto, e
+     duas chamadas sobrepostas passam as duas pelo `NOT EXISTS` e
+     batem no índice único da `analise_pedido`: a função levanta, as
+     escritas voltam atrás, e o log recebe um erro cru do PostgREST
+     que não é defeito nenhum. Quem não pegar o cadeado sai quieto —
+     a outra está fazendo o mesmo trabalho. */
+  IF NOT pg_try_advisory_xact_lock(hashtext('convias_enfileirar')::BIGINT) THEN
+    RETURN;
+  END IF;
+
+  /* LIMPA O QUE DEIXOU DE SER CONVIAS. Tirada a etiqueta de uma OS, a
+     linha dela ficava aqui para sempre, contando como "em dia" na
+     faixa da tela e encolhendo a dívida — a tela compara esta tabela
+     com a lista de casos, que já não tem essa OS. */
+  DELETE FROM convias_coleta k
+   WHERE NOT EXISTS (SELECT 1 FROM os_nota n
+                      WHERE btrim(n.numero_os) = k.numero_os
+                        AND 'CONVIAS' = ANY (n.tags));
+
   SELECT count(*) INTO v_olhadas FROM v_convias_coleta_fila;
 
   /* UM COMANDO SÓ, de propósito: as quatro escritas (pedido, memória,
@@ -316,6 +375,13 @@ BEGIN
     ON CONFLICT (numero_os) DO UPDATE
        SET tentativas = CASE WHEN convias_coleta.estado_tentado IS DISTINCT FROM EXCLUDED.estado_tentado
                              THEN 1 ELSE convias_coleta.tentativas + 1 END,
+           /* As voltas do adendo contam separado e SÓ zeram quando o
+              estado muda — é isso que dá fim à revisita diária de uma
+              OS parada. */
+           revisitas = CASE
+             WHEN convias_coleta.estado_tentado IS DISTINCT FROM EXCLUDED.estado_tentado THEN 0
+             WHEN EXCLUDED.motivo = 'etapa estava aberta' THEN convias_coleta.revisitas + 1
+             ELSE convias_coleta.revisitas END,
            estado_tentado = EXCLUDED.estado_tentado,
            enfileirada_em = EXCLUDED.enfileirada_em,
            motivo         = EXCLUDED.motivo
@@ -352,74 +418,141 @@ END $$;
 -- tela dessa OS, então ou pegou a foto dela, ou a etapa estava sem
 -- resultado e o `etapa_aberta` abaixo traz a OS de volta.
 --
--- `p_etapas_sem_resultado` É O ADENDO DO BRYAN. Vem do robô, que
--- acabou de ver a tela: quantas etapas da OS estavam sem resultado
--- ("-" ou vazio). Maior que zero, a OS NÃO é dada por encerrada.
+-- QUATRO COISAS FAZEM A OS VOLTAR, e todas vêm do robô, que acabou de
+-- ver a tela. Chamá-las de "etapa em aberto" é o adendo do Bryan
+-- virado conta:
+--   `p_etapas_sem_resultado` — a equipe ainda não terminou. A foto vai
+--     nascer; é o caso que ele descreveu.
+--   `p_clipe_sem_foto` — o GEOCALL mostrou o clipe e entregou zero
+--     foto. É a OUTRA metade do mesmo adendo ("apesar de mostrar o
+--     clipe como se a foto estivesse lá") e ficava só no log: sem
+--     contá-la, a etapa com resultado preenchido e clipe vazio selava
+--     a OS como em dia e a foto nunca mais era buscada.
+--   `p_etapas_nao_abriram` — tropeço de tela. A foto existe e não a
+--     pegamos.
+--   `p_fotos_perdidas` — a foto estava lá e o download falhou nas duas
+--     tentativas (as de ~20s). Contraria a decisão de 29/11 deixá-la
+--     só na ressalva do pedido, que desaparece na coleta seguinte.
+--
+-- `p_etapas_vistas` NÃO FAZ VOLTAR — ELE DESCONFIA. É quantas etapas o
+-- robô leu na TELA. Zero etapas na tela numa OS que tem etapa na
+-- `execucao` é contradição, e prova tela quebrada calada: é um modo de
+-- falha documentado deste robô (23/11/2026, "numa rodada inteira o
+-- robô releu a lista da OS anterior sem desconfiar"). Sem esta
+-- conferência, a OS sairia "PRONTO, sem foto — nenhuma equipe passou
+-- ainda", com código 0, cinza na tela e selada em dia. A comparação é
+-- de graça: a contagem da `execucao` já é lida aqui.
+--
+-- AS FOTOS SÃO CONTADAS AQUI, não mandadas pelo robô. Antes vinham
+-- dois números de origens diferentes — o total acumulado da OS e as
+-- etapas desta rodada só —, e eles iam para a mesma frase da tela:
+-- uma revisita que não trouxe nada escrevia "10 foto(s) em 0
+-- etapa(s)". É a mesma classe de defeito da coluna Entradas de
+-- 30/11/2026, número velho encostado em número novo.
 -- ------------------------------------------------------------
 CREATE OR REPLACE FUNCTION convias_coletada(
   p_os                   TEXT,
+  p_etapas_vistas        INT DEFAULT 0,
   p_etapas_sem_resultado INT DEFAULT 0,
-  p_fotos                INT DEFAULT 0,
-  p_etapas_com_foto      INT DEFAULT 0,
-  p_etapas_nao_abriram   INT DEFAULT 0
-) RETURNS TEXT
+  p_etapas_nao_abriram   INT DEFAULT 0,
+  p_clipe_sem_foto       INT DEFAULT 0,
+  p_fotos_perdidas       INT DEFAULT 0
+) RETURNS JSONB
 LANGUAGE plpgsql AS $$
 #variable_conflict use_column
 DECLARE
-  v_assin TEXT;
-  v_cart  BOOLEAN;
-  v_etp   INT;
+  v_assin    TEXT;
+  v_cart     BOOLEAN;
+  v_etp      INT;
+  v_fotos    INT;
+  v_etapas   INT;
+  v_suspeita BOOLEAN;
+  v_pend     BOOLEAN;
+  v_motivo   TEXT;
 BEGIN
   SELECT f.assinatura, f.na_carteira, f.etapas
     INTO v_assin, v_cart, v_etp
     FROM v_convias_coleta_fila f WHERE f.numero_os = btrim(p_os);
   IF NOT FOUND THEN
-    RETURN 'OS ' || p_os || ' não está marcada como CONVIAS — nada gravado';
+    RETURN jsonb_build_object('ok', false, 'suspeita', false,
+      'motivo', 'OS ' || p_os || ' não está marcada como CONVIAS — nada gravado');
   END IF;
 
+  /* `etapa_chave` é SEMPRE vazia nas fotos que o robô grava (de
+     propósito — ver o sql/convias_foto.sql), então contar por ela
+     daria 1 para toda OS. O par (serviço, TSE) é o que a tela usa
+     para casar foto com etapa, e é o que o robô de fato distingue. */
+  SELECT count(*), count(DISTINCT coalesce(o.tss,'') || '|' || coalesce(o.tse,''))
+    INTO v_fotos, v_etapas
+    FROM convias_foto o WHERE btrim(o.numero_os) = btrim(p_os);
+
+  v_suspeita := (p_etapas_vistas = 0 AND v_etp > 0);
+  v_pend := (p_etapas_sem_resultado > 0 OR p_etapas_nao_abriram > 0
+             OR p_clipe_sem_foto > 0 OR p_fotos_perdidas > 0);
+
+  v_motivo := CASE
+    WHEN v_suspeita THEN 'a tela veio sem etapa nenhuma, mas a execução tem '
+                         || v_etp || ' — a leitura falhou, não a OS'
+    WHEN NOT v_pend THEN 'em dia'
+    /* `concat_ws` pula o que é NULL, então só aparece o que aconteceu
+       — sem vírgula solta e sem precisar contar os casos. */
+    ELSE (concat_ws(', ',
+           nullif(CASE WHEN p_etapas_sem_resultado > 0
+                  THEN p_etapas_sem_resultado || ' etapa(s) sem resultado' END,''),
+           nullif(CASE WHEN p_clipe_sem_foto > 0
+                  THEN p_clipe_sem_foto || ' com clipe e sem foto' END,''),
+           nullif(CASE WHEN p_etapas_nao_abriram > 0
+                  THEN p_etapas_nao_abriram || ' que não abriram' END,''),
+           nullif(CASE WHEN p_fotos_perdidas > 0
+                  THEN p_fotos_perdidas || ' foto(s) que não baixaram' END,''))
+         || ' — volto')
+  END;
+
+  /* LEITURA SUSPEITA NÃO MARCA COLETA. Gravar `coletada_em` aqui
+     satisfaria as três condições de parada da varredura e a OS nunca
+     voltaria. Então só o aviso é gravado, e o freio das três
+     tentativas é quem limita a insistência. */
   INSERT INTO convias_coleta
     (numero_os, assinatura, etapas_execucao, na_carteira, etapa_aberta,
-     fotos, etapas_com_foto, coletada_em, tentativas, motivo)
+     etapas_vistas, leitura_suspeita, fotos, etapas_com_foto,
+     coletada_em, tentativas, motivo)
   VALUES
-    (btrim(p_os), v_assin, v_etp, v_cart,
-     (p_etapas_sem_resultado > 0 OR p_etapas_nao_abriram > 0),
-     p_fotos, p_etapas_com_foto, now(), 0,
-     /* AS DUAS RAZÕES DE VOLTAR SÃO DIFERENTES, e a tela tem de poder
-        dizer qual é: etapa sem resultado é a equipe que ainda não
-        terminou (a foto vai nascer); etapa que não abriu é tropeço de
-        tela (a foto existe e nós não a pegamos). Uma espera, a outra
-        é defeito nosso. */
-     CASE WHEN p_etapas_sem_resultado > 0 AND p_etapas_nao_abriram > 0
-          THEN p_etapas_sem_resultado || ' etapa(s) sem resultado e '
-               || p_etapas_nao_abriram || ' que não abriram — volto'
-          WHEN p_etapas_sem_resultado > 0
-          THEN p_etapas_sem_resultado || ' etapa(s) ainda sem resultado — volto'
-          WHEN p_etapas_nao_abriram > 0
-          THEN p_etapas_nao_abriram || ' etapa(s) não abriram — volto'
-          ELSE 'em dia' END)
+    (btrim(p_os), v_assin, v_etp, v_cart, v_pend,
+     p_etapas_vistas, v_suspeita, v_fotos, v_etapas,
+     CASE WHEN v_suspeita THEN NULL ELSE now() END, 0, v_motivo)
   ON CONFLICT (numero_os) DO UPDATE
-     SET assinatura = EXCLUDED.assinatura,
-         etapas_execucao = EXCLUDED.etapas_execucao,
-         na_carteira = EXCLUDED.na_carteira,
-         etapa_aberta = EXCLUDED.etapa_aberta,
-         fotos = EXCLUDED.fotos,
-         etapas_com_foto = EXCLUDED.etapas_com_foto,
-         coletada_em = EXCLUDED.coletada_em,
-         /* ZERA O FREIO: coleta boa é o único jeito de recomeçar a
-            contagem das três tentativas. */
-         tentativas = 0,
-         motivo = EXCLUDED.motivo;
+     SET assinatura       = CASE WHEN v_suspeita THEN convias_coleta.assinatura
+                                 ELSE EXCLUDED.assinatura END,
+         etapas_execucao  = CASE WHEN v_suspeita THEN convias_coleta.etapas_execucao
+                                 ELSE EXCLUDED.etapas_execucao END,
+         na_carteira      = EXCLUDED.na_carteira,
+         etapa_aberta     = CASE WHEN v_suspeita THEN convias_coleta.etapa_aberta
+                                 ELSE EXCLUDED.etapa_aberta END,
+         etapas_vistas    = EXCLUDED.etapas_vistas,
+         leitura_suspeita = EXCLUDED.leitura_suspeita,
+         fotos            = EXCLUDED.fotos,
+         etapas_com_foto  = EXCLUDED.etapas_com_foto,
+         coletada_em      = CASE WHEN v_suspeita THEN convias_coleta.coletada_em
+                                 ELSE EXCLUDED.coletada_em END,
+         /* ZERA O FREIO DAS TENTATIVAS, não o das revisitas: ler a
+            tela foi um sucesso, mas voltar dez vezes na mesma OS
+            parada não pode ser. Ver o teto no motivo 5 da view. */
+         tentativas       = CASE WHEN v_suspeita THEN convias_coleta.tentativas ELSE 0 END,
+         motivo           = EXCLUDED.motivo;
 
-  RETURN (SELECT k.motivo FROM convias_coleta k WHERE k.numero_os = btrim(p_os));
+  RETURN jsonb_build_object('ok', NOT v_suspeita, 'suspeita', v_suspeita,
+    'motivo', v_motivo, 'fotos', v_fotos, 'etapas_com_foto', v_etapas);
 END $$;
 
-REVOKE ALL ON FUNCTION convias_coletada(TEXT, INT, INT, INT, INT) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION convias_coletada(TEXT, INT, INT, INT, INT) TO service_role;
-/* A assinatura de 4 argumentos existiu numa versão anterior deste
-   arquivo; deixada para trás, o robô novo chamaria a função velha
-   (que ignora o `p_etapas_nao_abriram`) e o PostgREST escolheria pelo
-   número de argumentos, calado. */
+REVOKE ALL ON FUNCTION convias_coletada(TEXT, INT, INT, INT, INT, INT) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION convias_coletada(TEXT, INT, INT, INT, INT, INT) TO service_role;
+/* AS ASSINATURAS ANTIGAS SÃO DERRUBADAS, uma a uma. Deixadas para
+   trás, o PostgREST escolhe a função pelo conjunto de argumentos que
+   recebe: o robô novo manda seis nomes, erra a velha e devolve 404 —
+   ou, pior, acerta uma intermediária e grava ignorando o adendo, sem
+   dizer nada. */
 DROP FUNCTION IF EXISTS convias_coletada(TEXT, INT, INT, INT);
+DROP FUNCTION IF EXISTS convias_coletada(TEXT, INT, INT, INT, INT);
 
 
 -- ------------------------------------------------------------
@@ -437,16 +570,34 @@ DROP FUNCTION IF EXISTS convias_coletada(TEXT, INT, INT, INT);
 -- pode ter ganhado etapa desde a coleta manual — e é justamente o
 -- caso do adendo. Erra para o lado de ir olhar.
 -- ------------------------------------------------------------
+-- ⚠ E A SEMENTE SÓ VALE PARA COLETA QUE TERMINOU LIMPA. Uma foto de
+-- quatorze bastava para a OS ser dada por encerrada, e o projeto tem
+-- o caso medido: em 18/11/2026 a OS 26112417935 tinha quatro etapas
+-- com foto e veio UMA. Semeada assim, as três condições de parada
+-- valeriam e as outras três etapas nunca seriam buscadas — com a tela
+-- dizendo "coletada". Então fica de fora toda OS cujo último pedido
+-- falhou, voltou com OS incompleta ou carregou ressalva.
 INSERT INTO convias_coleta
   (numero_os, assinatura, etapas_execucao, na_carteira, etapa_aberta,
    fotos, etapas_com_foto, coletada_em, motivo)
 SELECT f.numero_os, NULL, f.etapas, false, false,
        (SELECT count(*) FROM convias_foto o WHERE btrim(o.numero_os) = f.numero_os),
-       (SELECT count(DISTINCT o.etapa_chave) FROM convias_foto o WHERE btrim(o.numero_os) = f.numero_os),
-       now(), 'semente: já tinha foto e está fora da carteira'
+       (SELECT count(DISTINCT coalesce(o.tss,'') || '|' || coalesce(o.tse,''))
+          FROM convias_foto o WHERE btrim(o.numero_os) = f.numero_os),
+       /* A DATA É A DA FOTO, não `now()`. Com `now()`, uma OS
+          coletada à mão em 28/11 apareceria na tela como "coletada
+          04/12/2026" — data inventada com cara de coleta do robô. */
+       (SELECT max(o.criado_em) FROM convias_foto o WHERE btrim(o.numero_os) = f.numero_os),
+       'semente: já tinha foto e está fora da carteira'
   FROM v_convias_coleta_fila f
  WHERE NOT f.na_carteira
    AND EXISTS (SELECT 1 FROM convias_foto o WHERE btrim(o.numero_os) = f.numero_os)
+   AND NOT EXISTS (
+     SELECT 1 FROM analise_pedido q
+      WHERE q.tipo = 'convias' AND btrim(q.numero_os) = f.numero_os
+        AND (q.estado = 'falhou'
+             OR coalesce(cardinality(q.os_incompletas),0) > 0
+             OR q.erro IS NOT NULL))
 ON CONFLICT (numero_os) DO NOTHING;
 
 
@@ -486,9 +637,17 @@ CREATE POLICY convias_varredura_ler ON convias_varredura
    `WHERE tem_convias()` no corpo: a função que a usa roda com a chave
    de serviço, para quem `tem_convias()` é falso. A trava aqui é não
    dar SELECT a anon nem a authenticated. */
-GRANT SELECT ON convias_coleta, convias_varredura TO authenticated;
 REVOKE ALL ON convias_coleta, convias_varredura, v_convias_coleta_fila FROM anon;
 REVOKE ALL ON v_convias_coleta_fila FROM authenticated;
+/* DUAS CAMADAS, NÃO UMA. O Supabase concede ALL (inclusive INSERT,
+   UPDATE e DELETE) a `authenticated` por DEFAULT PRIVILEGES no CREATE
+   TABLE. Hoje a RLS recusa a escrita porque não existe política de
+   INSERT nem de UPDATE — mas a trava fica de uma camada só, e quem
+   acrescentar uma política ampla amanhã não vai se lembrar disto.
+   Quem escreve nestas duas tabelas é o robô, e só ele. */
+REVOKE INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES
+    ON convias_coleta, convias_varredura FROM authenticated;
+GRANT SELECT ON convias_coleta, convias_varredura TO authenticated;
 
 
 -- ============================================================
@@ -497,6 +656,13 @@ REVOKE ALL ON v_convias_coleta_fila FROM authenticated;
 
 -- (A) O tamanho da dívida inicial. `primeira coleta` é o que o robô
 --     vai buscar nas próximas varreduras, 8 por vez.
+--     É a ÚNICA conferência deixada ligada, e de propósito: o SQL
+--     Editor do Supabase roda o arquivo todo numa transação e mostra
+--     só o resultado do último comando, então sem ela não dá para
+--     saber se funcionou. O preço é saber que, se ela algum dia der
+--     erro, desfaz o arquivo inteiro — ela é um SELECT na view que
+--     acabou de ser criada acima, então ou as duas funcionam ou
+--     nenhuma.
 SELECT motivo, count(*) AS os
   FROM v_convias_coleta_fila
  GROUP BY motivo ORDER BY 2 DESC;
@@ -507,9 +673,14 @@ SELECT motivo, count(*) AS os
 --      segundos. Esta linha força, e é inofensiva.
 -- NOTIFY pgrst, 'reload schema';
 
--- (B) A varredura de mentira: `p_forcar` com teto 0 não enfileira
---     nada e mostra que a conta roda. Tem de devolver zero linhas.
--- SELECT * FROM convias_enfileirar(0, 0, true);
+-- (B) VER SEM MEXER. Teto 0 **não** é varredura de mentira: ele só
+--     segura o motivo 'primeira coleta', e todos os outros passam e
+--     ENFILEIRAM de verdade, queimando uma tentativa do freio. Para
+--     só olhar quem está na fila e por quê, é esta consulta — ela não
+--     escreve nada.
+-- SELECT numero_os, motivo, na_carteira, etapas, coletada_em, etapa_aberta,
+--        tentativas, revisitas
+--   FROM v_convias_coleta_fila WHERE motivo IS NOT NULL ORDER BY motivo, numero_os;
 
 -- (C) A varredura de verdade, uma vez, na mão. Deve devolver até 8
 --     linhas com o motivo de cada uma.

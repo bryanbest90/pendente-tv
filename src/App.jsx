@@ -8,7 +8,7 @@ import { SUPABASE_URL, SUPABASE_KEY, HEADERS, authHeaders } from "./supabase.js"
 import { fetchConviasCasos, fetchConviasCaso, ordenarEtapas, criarEtapa, apagarEtapa, salvarOrdem, moverOS,
          fetchConviasFotos, assinarConvias, subirFotoConvias, apagarFotoConvias,
          pedirFotosConvias, fetchPedidosConvias, casarFotosComEtapas,
-         fetchConviasRobo } from "./convias.js";
+         fetchConviasRobo, porqueVolta } from "./convias.js";
 
 // A sessao do login precisa chegar la no fundo, no modal de OS, e
 // so para saber se aparece o lapis de cadastrar coordenada. Passar
@@ -6333,8 +6333,14 @@ function ConviasView({sess}){
 function ConviasFaixaRobo({robo,totalOS}){
   const v=robo.varredura, cs=robo.coletas||[];
   const coletadas=cs.filter(c=>c.coletada_em);
-  const esperando=coletadas.filter(c=>c.etapa_aberta).length;
-  const emDia=coletadas.length-esperando;
+  /* AS TRÊS RAZÕES DE VOLTAR CONTAM SEPARADO. Juntas num número só,
+     o tropeço do robô era apresentado como "esperando a equipe
+     terminar" — não-problema no lugar de defeito nosso. O texto para
+     separar já está gravado no `motivo`. */
+  const razao=c=>porqueVolta(c);
+  const esperando=coletadas.filter(c=>razao(c)==="espera").length;
+  const tropecou=cs.filter(c=>["defeito","leitura"].includes(razao(c))).length;
+  const emDia=coletadas.filter(c=>!razao(c)).length;
   const travadas=cs.filter(c=>!c.coletada_em&&(c.tentativas||0)>=3).length;
   const faltam=Math.max(0,totalOS-coletadas.length);
   const nunca=!v||v.resumo==="ainda não rodou";
@@ -6353,6 +6359,7 @@ function ConviasFaixaRobo({robo,totalOS}){
     {!nunca&&<>
       {n(emDia,"em dia",C.green)}
       {esperando>0&&n(esperando,"esperando a equipe terminar",C.amber)}
+      {tropecou>0&&n(tropecou,"o robô não conseguiu ler",C.red)}
       {faltam>0&&n(faltam,"ainda sem primeira coleta",C.accent)}
       {travadas>0&&n(travadas,"desistiu depois de 3 tentativas",C.red)}
       {v.enfileiradas>0&&n(v.enfileiradas,"na fila agora")}
@@ -6360,6 +6367,10 @@ function ConviasFaixaRobo({robo,totalOS}){
     {esperando>0&&<span style={{color:C.textDim,flexBasis:"100%",fontSize:10.5}}>
       Etapa sincronizada na rua e ainda sem resultado não tem foto no GEOCALL — o robô
       volta nessas OS em vez de dá-las por prontas.
+    </span>}
+    {tropecou>0&&<span style={{color:C.textDim,flexBasis:"100%",fontSize:10.5}}>
+      Nessas, a foto está no GEOCALL e não veio — etapa que não abriu ou download que falhou.
+      O robô insiste, mas vale conferir no GEOCALL se continuar aparecendo.
     </span>}
   </div>;
 }
@@ -6680,19 +6691,37 @@ function ConviasCaso({sess,casoChave,caso,outrosCasos,onVoltar}){
           relatório para a prefeitura decidiria com a grade vazia sem
           saber que o robô ainda vai voltar ali. (04/12/2026) */}
       {(()=>{
-        const k=robo?.porOS?.get(String(o.numero_os));
+        /* `trim()` porque as chaves do Map são trimadas: um espaço no
+            numero_os faria a busca errar e a linha ficaria para
+            sempre em "o robô ainda não visitou". */
+        const k=robo?.porOS?.get(String(o.numero_os).trim());
         if(!k) return robo?<div style={{fontSize:10.5,color:C.textDim,marginBottom:7}}>
             🤖 o robô ainda não visitou esta OS — ele vai, sem precisar de clique.
           </div>:null;
+        const razao=porqueVolta(k);
+        /* A LEITURA SUSPEITA É VERMELHA, não âmbar: o robô leu zero
+            etapa numa OS que tem etapa na execução, e isso é tela
+            quebrada — não a OS estando vazia. Era o caminho em que a
+            OS saía selada "em dia", em cinza. */
+        if(razao==="leitura") return <div style={{fontSize:10.5,color:C.red,marginBottom:7,lineHeight:1.45}}>
+            ⚠ A última leitura do GEOCALL veio sem etapa nenhuma, mas a execução tem{" "}
+            {k.etapas_execucao} — quem falhou foi a leitura, não a OS. O robô volta nela.
+          </div>;
         if(!k.coletada_em) return <div style={{fontSize:10.5,color:C.accent,marginBottom:7}}>
             🤖 na vez dela{(k.tentativas||0)>=3?" — desistiu depois de 3 tentativas; o botão força outra"
                                               :` (${k.motivo||"na fila"})`}
           </div>;
-        return <div style={{fontSize:10.5,marginBottom:7,
-          color:k.etapa_aberta?C.amber:C.textDim}}>
-          🤖 {k.etapa_aberta
-              ? `o robô volta nesta OS: ${k.motivo}`
-              : `coletada ${fmtDate(k.coletada_em)} · ${k.fotos} foto(s) em ${k.etapas_com_foto} etapa(s)`}
+        if(razao) return <div style={{fontSize:10.5,marginBottom:7,
+          color:razao==="defeito"?C.red:C.amber}}>
+          🤖 o robô volta nesta OS: {k.motivo}
+          {(k.revisitas||0)>=10&&" (10 voltas já dadas — agora só volta se algo mudar)"}
+        </div>;
+        /* Os dois números vêm da MESMA contagem no banco, feita no fim
+            da coleta. Antes um era o total da OS e o outro as etapas
+            daquela rodada, e uma revisita sem foto nova escrevia "10
+            foto(s) em 0 etapa(s)". */
+        return <div style={{fontSize:10.5,marginBottom:7,color:C.textDim}}>
+          🤖 coletada {fmtDate(k.coletada_em)} · {k.fotos} foto(s) em {k.etapas_com_foto} etapa(s)
         </div>;
       })()}
 
