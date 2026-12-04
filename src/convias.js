@@ -547,7 +547,9 @@ export function imprimirRelatorio({ cab, nota, osTexto, logo, blocos }) {
   .titulo td { text-align:center; }
   .titulo h1 { margin:0; font-size:19pt; font-weight:700; line-height:1.15; }
   .logo { width:27%; text-align:center; padding:4px; }
-  .logo img { max-width:100%; max-height:22mm; }
+  /* 24mm é o que deixa a marca legível sem esticar a linha do título
+     acima do que ela tem no modelo. Dá para mexer num número só. */
+  .logo img { max-width:100%; max-height:24mm; }
   .cabecalho td { font-weight:700; font-size:10.5pt; }
   .faixa { background:#5b9bd5; color:#fff; font-weight:700; text-align:center;
            letter-spacing:.5px; font-size:10.5pt; }
