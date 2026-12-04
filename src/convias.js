@@ -290,6 +290,39 @@ export async function fetchPedidosConvias(tok, numerosOS) {
   return r.ok ? r.json() : [];
 }
 
+/* ── O que o robô fez sozinho ──────────────────────────────
+   Desde 04/12/2026 o robô não espera mais o botão: ele compara a
+   carteira de hora em hora com o que já coletou e vai buscar o que
+   mudou (sql/convias_coleta.sql). Sem esta leitura, a tela continuaria
+   oferecendo "buscar fotos" como se nada estivesse acontecendo — e
+   quem olha não teria como saber se a OS já foi visitada, nem por que
+   uma OS sem foto está sem foto.
+
+   DUAS CONSULTAS E NÃO UMA VIEW: a view que decide (`v_convias_coleta_fila`)
+   é do robô e não é liberada para o navegador — ela lê `os_nota`,
+   `execucao` e `pendente_os` sem a trava da aba, porque a chave de
+   serviço do robô não passa pelo `tem_convias()`. A tela já tem a
+   lista de casos; cruzar aqui custa nada e não abre porta nenhuma. */
+export async function fetchConviasRobo(tok) {
+  const h = authHeaders(tok);
+  const [v, k] = await Promise.all([
+    fetch(`${SUPABASE_URL}/rest/v1/convias_varredura?id=eq.1` +
+      `&select=quando,carteira_em,olhadas,enfileiradas,resumo`, { headers: h }),
+    fetch(`${SUPABASE_URL}/rest/v1/convias_coleta` +
+      `?select=numero_os,coletada_em,enfileirada_em,fotos,etapas_com_foto,etapa_aberta,tentativas,motivo` +
+      `&order=numero_os.asc`, { headers: h }),
+  ]);
+  /* AUSENTE NÃO É ERRO: enquanto o sql/convias_coleta.sql não tiver
+     sido rodado, as tabelas não existem e a aba tem de continuar
+     funcionando como antes, com o botão. `null` é esse estado, e a
+     tela o distingue de "rodou e não achou nada". */
+  if (!v.ok || !k.ok) return null;
+  const varredura = (await v.json())[0] || null;
+  const coletas = await k.json();
+  const porOS = new Map(coletas.map(c => [String(c.numero_os).trim(), c]));
+  return { varredura, coletas, porOS };
+}
+
 /* ── Casar foto com etapa ─────────────────────────────────
    A do robô vem sem etapa (ver o comentário no sql/convias_foto.sql):
    ele lê o serviço e o resultado na tela do GEOCALL, mas não a data,

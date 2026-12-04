@@ -7,7 +7,8 @@ import { XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Area, AreaCh
 import { SUPABASE_URL, SUPABASE_KEY, HEADERS, authHeaders } from "./supabase.js";
 import { fetchConviasCasos, fetchConviasCaso, ordenarEtapas, criarEtapa, apagarEtapa, salvarOrdem, moverOS,
          fetchConviasFotos, assinarConvias, subirFotoConvias, apagarFotoConvias,
-         pedirFotosConvias, fetchPedidosConvias, casarFotosComEtapas } from "./convias.js";
+         pedirFotosConvias, fetchPedidosConvias, casarFotosComEtapas,
+         fetchConviasRobo } from "./convias.js";
 
 // A sessao do login precisa chegar la no fundo, no modal de OS, e
 // so para saber se aparece o lapis de cadastrar coordenada. Passar
@@ -6205,11 +6206,17 @@ function ConviasView({sess}){
   const [busca,setBusca]=useState("");
   const [aberto,setAberto]=useState(null);   // caso_chave aberto, ou null = lista
 
+  const [robo,setRobo]=useState(undefined);  // undefined=lendo, null=sem as tabelas
+
   const recarregar=useCallback(async()=>{
     setCarregando(true);setErro("");
-    const r=await fetchConviasCasos(sess?.access_token);
+    const [r,rb]=await Promise.all([
+      fetchConviasCasos(sess?.access_token),
+      fetchConviasRobo(sess?.access_token),
+    ]);
     if(!r){setCasos(null);setErro("As views não responderam. Rode o sql/convias_casos.sql no Supabase.");}
     else setCasos(r);
+    setRobo(rb);
     setCarregando(false);
   },[sess?.access_token]);
 
@@ -6286,6 +6293,23 @@ function ConviasView({sess}){
         color:C.textMuted}}>↻</button>
     </div>
 
+    {/* O QUE O ROBÔ FEZ SOZINHO. Antes de 04/12/2026 só havia o botão
+        "buscar fotos" dentro de cada caso, e quem abria a aba não
+        tinha como saber se alguém já tinha ido buscar. Agora o robô
+        vai sozinho, e a faixa é onde isso aparece — senão a coleta
+        automática seria invisível e indistinguível de não existir.
+
+        "Nunca coletada" é dito como DÍVIDA e não como defeito: são as
+        OS que o robô ainda vai visitar, 8 por varredura, de propósito
+        (ver o teto no sql/convias_coleta.sql). */}
+    {robo&&<ConviasFaixaRobo robo={robo} totalOS={casos?casos.reduce((s,c)=>s+(c.os_count||0),0):0}/>}
+    {robo===null&&!carregando&&
+      <div style={{fontSize:11.5,color:C.textDim,marginBottom:12,padding:"8px 11px",
+        borderRadius:9,background:C.cardAlt,border:`1px solid ${C.border}`}}>
+        🤖 A coleta automática não está ligada — rode o <b>sql/convias_coleta.sql</b> no
+        Supabase. Até lá as fotos só chegam pelo botão de cada OS.
+      </div>}
+
     {erro&&<div style={{color:C.amber,fontSize:13,padding:"14px 0"}}>{erro}</div>}
     {!erro&&!carregando&&!lista.length&&
       <div style={{color:C.textDim,fontSize:13,padding:"14px 0"}}>
@@ -6293,6 +6317,50 @@ function ConviasView({sess}){
       </div>}
 
     <div style={{display:"grid",gap:7}}>{lista.map(cartao)}</div>
+  </div>;
+}
+
+/* ── A faixa do robô ──────────────────────────────────────
+   Quatro números, e cada um responde a uma pergunta diferente de quem
+   abre a aba: ele foi? o que falta? o que está esperando a equipe? o
+   que ele não conseguiu?
+
+   O "esperando a equipe terminar" é o adendo do Bryan virado número:
+   "algumas vezes quando a equipe está executando o serviço, eles
+   sincronizam na rua, mas as fotos ainda não aparecem no GEOCALL".
+   Essas OS não são dadas por encerradas, e dizer isso na tela é o que
+   separa "sem foto porque não tem" de "sem foto porque ainda não". */
+function ConviasFaixaRobo({robo,totalOS}){
+  const v=robo.varredura, cs=robo.coletas||[];
+  const coletadas=cs.filter(c=>c.coletada_em);
+  const esperando=coletadas.filter(c=>c.etapa_aberta).length;
+  const emDia=coletadas.length-esperando;
+  const travadas=cs.filter(c=>!c.coletada_em&&(c.tentativas||0)>=3).length;
+  const faltam=Math.max(0,totalOS-coletadas.length);
+  const nunca=!v||v.resumo==="ainda não rodou";
+
+  const n=(valor,texto,cor)=><span style={{whiteSpace:"nowrap"}}>
+    <b style={{color:cor||C.text}}>{valor}</b>{" "}
+    <span style={{color:C.textDim}}>{texto}</span></span>;
+
+  return <div style={{marginBottom:12,padding:"9px 12px",borderRadius:9,
+    background:C.cardAlt,border:`1px solid ${C.border}`,fontSize:11.5,
+    display:"flex",gap:14,alignItems:"center",flexWrap:"wrap"}}>
+    <span style={{whiteSpace:"nowrap",color:C.textMuted}}>
+      🤖 {nunca?"a varredura ainda não rodou"
+            :`varreu ${fmtDate(v.quando)}`}
+    </span>
+    {!nunca&&<>
+      {n(emDia,"em dia",C.green)}
+      {esperando>0&&n(esperando,"esperando a equipe terminar",C.amber)}
+      {faltam>0&&n(faltam,"ainda sem primeira coleta",C.accent)}
+      {travadas>0&&n(travadas,"desistiu depois de 3 tentativas",C.red)}
+      {v.enfileiradas>0&&n(v.enfileiradas,"na fila agora")}
+    </>}
+    {esperando>0&&<span style={{color:C.textDim,flexBasis:"100%",fontSize:10.5}}>
+      Etapa sincronizada na rua e ainda sem resultado não tem foto no GEOCALL — o robô
+      volta nessas OS em vez de dá-las por prontas.
+    </span>}
   </div>;
 }
 
@@ -6313,6 +6381,7 @@ function ConviasCaso({sess,casoChave,caso,outrosCasos,onVoltar}){
   const [pedidos,setPedidos]=useState([]);
   const [lupa,setLupa]=useState(null);
   const [subindo,setSubindo]=useState(null);     // etapa_chave recebendo foto
+  const [robo,setRobo]=useState(undefined);      // undefined=lendo, null=sem as tabelas
   const arrastada=useRef(null);
 
   const recarregar=useCallback(async()=>{
@@ -6335,6 +6404,12 @@ function ConviasCaso({sess,casoChave,caso,outrosCasos,onVoltar}){
       const caminhos=(f||[]).map(x=>x.caminho_min||x.caminho);
       if(caminhos.length) setUrls(await assinarConvias(sess.access_token,caminhos));
       setPedidos(await fetchPedidosConvias(sess.access_token,listaOS));
+      /* A MEMÓRIA DO ROBÔ VEM NA MESMA LEVADA das fotos, e não num
+         efeito próprio: as duas mudam juntas (o robô grava a memória
+         no fim da coleta), e um efeito separado leria uma das duas
+         velha. É o mesmo defeito da coluna Entradas de 30/11 —
+         número velho encostado em número novo. */
+      setRobo(await fetchConviasRobo(sess.access_token));
     }catch(e){ setErro(String(e.message||e)); }
   },[sess?.access_token]);
 
@@ -6481,6 +6556,21 @@ function ConviasCaso({sess,casoChave,caso,outrosCasos,onVoltar}){
             ? `${e.criado_por_nome||"—"}${e.texto?" · "+e.texto:""}`
             : `${e.equipe||"—"}${e.resultado?" · "+e.resultado:""}`}
         </span>
+        {/* O ROBÔ NÃO FOTOGRAFA PASSAGEM QUE NÃO ENCERRA A OS, e isso
+            tem de estar escrito aqui. A regra é antiga e vale para a
+            aba Análise, onde o argumento é "a execução de verdade está
+            em outra linha, com as mesmas fotos" — suposição, nunca
+            medida. No CONVIAS ela pesa: medido em 04/12/2026, 34 das
+            76 etapas das OS marcadas são FIM DO DIA ou CONTINUA, em 17
+            OS, e CINCO dessas OS têm só etapas dessas — para elas não
+            existe "a outra linha". Etapa vazia sem explicação faria
+            quem monta o relatório da prefeitura concluir que a equipe
+            não registrou nada. Dizer o motivo é o mínimo enquanto a
+            regra não for medida. */}
+        {naoEncerra&&<span style={{fontSize:10,color:C.textDim,display:"block",marginTop:2,
+          fontStyle:"italic"}}>
+          o robô não busca foto de passagem que não encerra a OS — havendo foto aqui, suba-a pelo +
+        </span>}
       </span>
       {!manual&&<span style={{flexShrink:0,fontSize:10.5,fontWeight:700,alignSelf:"center",
         color:e.executado?C.green:(naoEncerra?C.textDim:C.amber)}}>
@@ -6551,7 +6641,8 @@ function ConviasCaso({sess,casoChave,caso,outrosCasos,onVoltar}){
           style={{padding:"4px 11px",borderRadius:8,fontSize:11.5,fontWeight:700,
             cursor:o.pedido?"default":"pointer",border:`1px solid ${C.border}`,
             background:"transparent",color:o.pedido?C.textDim:C.textMuted}}>
-          {o.pedido?(o.pedido.estado==="coletando"?"🤖 coletando…":"🤖 na fila"):"🤖 buscar fotos"}
+          {o.pedido?(o.pedido.estado==="coletando"?"🤖 coletando…":"🤖 na fila")
+            :(robo?.porOS?.get(String(o.numero_os))?.coletada_em?"🤖 buscar de novo":"🤖 buscar fotos")}
         </button>
         <button onClick={()=>setCriando(criando===o.numero_os?null:o.numero_os)}
           style={{padding:"4px 11px",borderRadius:8,fontSize:11.5,fontWeight:700,cursor:"pointer",
@@ -6582,6 +6673,29 @@ function ConviasCaso({sess,casoChave,caso,outrosCasos,onVoltar}){
         </select>
       </div>
 
+      {/* O ESTADO DA COLETA AUTOMÁTICA, por OS. Esta linha responde a
+          pergunta que a grade de fotos não responde: "está sem foto
+          porque não tem, ou porque ainda não foi?". Sem ela, a coleta
+          automática seria um robô invisível — e quem monta o
+          relatório para a prefeitura decidiria com a grade vazia sem
+          saber que o robô ainda vai voltar ali. (04/12/2026) */}
+      {(()=>{
+        const k=robo?.porOS?.get(String(o.numero_os));
+        if(!k) return robo?<div style={{fontSize:10.5,color:C.textDim,marginBottom:7}}>
+            🤖 o robô ainda não visitou esta OS — ele vai, sem precisar de clique.
+          </div>:null;
+        if(!k.coletada_em) return <div style={{fontSize:10.5,color:C.accent,marginBottom:7}}>
+            🤖 na vez dela{(k.tentativas||0)>=3?" — desistiu depois de 3 tentativas; o botão força outra"
+                                              :` (${k.motivo||"na fila"})`}
+          </div>;
+        return <div style={{fontSize:10.5,marginBottom:7,
+          color:k.etapa_aberta?C.amber:C.textDim}}>
+          🤖 {k.etapa_aberta
+              ? `o robô volta nesta OS: ${k.motivo}`
+              : `coletada ${fmtDate(k.coletada_em)} · ${k.fotos} foto(s) em ${k.etapas_com_foto} etapa(s)`}
+        </div>;
+      })()}
+
       {/* O QUE O ROBÔ DISSE, NA TELA. O número de fotos que ele não
           conseguiu baixar vivia só no `erro` do pedido, que ninguém
           abre — e quem monta o relatório para a prefeitura olha a
@@ -6595,17 +6709,28 @@ function ConviasCaso({sess,casoChave,caso,outrosCasos,onVoltar}){
           para o orquestrador, pedido sem resultado é falha — mas na
           tela isso aparecia como "a coleta falhou", e quem lê conclui
           que o robô está quebrado. (04/12/2026) */}
-      {o.ultimo&&o.ultimo.estado==="falhou"&&/nenhuma foto/i.test(String(o.ultimo.erro||""))&&
+      {/* E DESDE 04/12/2026 ELE SAI COMO "PRONTO, SEM FOTO", não como
+          falha: com o robô varrendo sozinho, as 29 OS que não têm uma
+          linha na `execucao` dariam 29 alarmes por dia para 29
+          não-problemas. O texto do próprio robô diz qual é o caso
+          (OS sem etapa, etapa sem resultado, fim do dia), e é melhor
+          que a frase genérica de antes. */}
+      {o.ultimo&&!o.ultimo.fotos&&o.ultimo.erro&&
+       (o.ultimo.estado==="pronto"||/nenhuma foto/i.test(String(o.ultimo.erro||"")))&&
         <div style={{fontSize:11,color:C.textDim,marginBottom:7,lineHeight:1.45}}>
-          O GEOCALL não tem foto desta OS — costuma ser baixa feita internamente, que não carrega
-          foto. Havendo foto noutro lugar, suba-a pelo + da etapa.
+          {o.ultimo.estado==="pronto"?o.ultimo.erro
+            :"O GEOCALL não tem foto desta OS — costuma ser baixa feita internamente, que não carrega foto."}
+          {" "}Havendo foto noutro lugar, suba-a pelo + da etapa.
         </div>}
       {o.ultimo&&o.ultimo.estado==="falhou"&&!/nenhuma foto/i.test(String(o.ultimo.erro||""))&&
         <div style={{fontSize:11,color:C.red,marginBottom:7,lineHeight:1.45}}>
           ⚠ A última coleta do robô falhou{o.ultimo.erro?`: ${o.ultimo.erro}`:"."} Clique em buscar
           fotos para tentar de novo.
         </div>}
-      {o.ultimo&&o.ultimo.estado==="pronto"&&o.ultimo.erro&&
+      {/* `fotos>0`: ressalva é para quando VEIO foto e falta alguma.
+          Sem isto, a OS que saiu "pronto, sem foto" mostraria o mesmo
+          texto duas vezes — em cinza acima e em âmbar aqui. */}
+      {o.ultimo&&o.ultimo.estado==="pronto"&&o.ultimo.erro&&o.ultimo.fotos>0&&
         <div style={{fontSize:11,color:C.amber,marginBottom:7,lineHeight:1.45}}>
           ⚠ A coleta terminou, mas com perda: {o.ultimo.erro}
         </div>}

@@ -887,6 +887,111 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   que estão praticamente pretas. Salve cada cópia com compressão
   diferente, senão o tamanho em disco entrega a armadilha.
 
+## CONVIAS — coleta automática das fotos
+
+- **O robô passou a buscar as fotos sozinho, e o motor é a CARTEIRA.**
+  A ideia é do Bryan: o robô do pendente já puxa a carteira de hora em
+  hora, então comparar a carteira de agora com a de quando coletamos é
+  uma consulta, contra uma varredura do GEOCALL. A assinatura são três
+  campos de TODOS os serviços da OS juntos — `Status da OS`,
+  `Causa Resultado`, `Data Fim Execução`. Medido em 04/12/2026 nas 33
+  OS de CONVIAS que estavam na carteira: 26 têm Causa e Data Fim
+  vazias, logo assinatura estável, que é o que importa — varredura que
+  acha mudança em toda OS todo dia não é sinal nenhum.
+
+  **O que ficou fora, e por quê:** `Tempo Residual` é contagem
+  regressiva e muda em toda linha a cada hora (entrando, toda OS
+  "mudaria" toda hora); `Status da Operação` é idêntico ao
+  `Status da OS` nas 33 linhas medidas; `Formulário de Baixa` andou
+  exatamente junto com o `Causa Resultado` (7 e 7).
+
+- **O segundo sinal é a `execucao`, e é ele que pega o passado.** Das
+  64 OS marcadas, 31 já saíram da carteira — para elas não existe mais
+  assinatura. Medido em 04/12/2026: 76 etapas em 35 OS, e **zero com
+  resultado vazio ou "-"**. Então toda linha da `execucao` é etapa
+  TERMINADA, e a contagem dela é quantas etapas finalizadas deveriam
+  ter foto. É medida, não dedução — e é o que faz o portão abaixo ser
+  confiável.
+
+- **ETAPA SINCRONIZADA NA RUA NÃO TEM FOTO AINDA, e a OS não pode ser
+  dada por encerrada por causa dela.** *(Bryan, 04/12/2026: "eles
+  sincronizam na rua, mas as fotos ainda não aparecem no geocall,
+  muitas vezes dependem do serviço estar de fato finalizado, apesar de
+  mostrar o clipe como se a foto estivesse lá".)* O robô já pulava
+  etapa sem resultado; o que faltava era o contrário — contá-la e
+  dizer para fora. Sem isso a OS seria coletada uma vez, marcada em
+  dia, e a foto que nasce quando o serviço termina **nunca** seria
+  buscada; e na tela a OS pareceria completa, que é o pior desfecho
+  desta ferramenta. A coluna é `convias_coleta.etapa_aberta`, e a OS
+  volta a ser visitada no dia seguinte.
+
+  O `etapasSemResultado` conta separado do `etapasPuladas` de
+  propósito: lá dentro também estão as de FIM DO DIA, que são o
+  contrário — etapa terminada, de quem volta amanhã.
+
+- **Onde a varredura PARA.** Uma OS deixa de ser visitada quando saiu
+  da carteira, não ganhou etapa nova na `execucao` e não ficou etapa
+  aberta na última coleta. As três juntas significam que não há mais
+  nada para chegar. E o freio: três enfileiramentos sem coleta boa e
+  aquele estado desiste — até o estado mudar de verdade, que zera a
+  conta. Provado num Postgres local, os cinco motivos um a um, mais o
+  freio soltando e travando de novo.
+
+- **O TETO É PARA A DÍVIDA INICIAL, NÃO PARA O DIA A DIA.** *(Bryan,
+  04/12/2026: "não entendi porque esse teto de 10 por rodada? e se as
+  equipes atualizarem 15 serviços em uma hora?" — e o teto estava
+  mesmo no lugar errado.)* São 64 OS e nenhuma na memória: sem teto, a
+  primeira varredura enfileiraria 64 coletas e o GEOCALL ficaria mais
+  de uma hora só nisso, atrasando o robô do pendente, que é o dado
+  principal do site. Com teto de 8 a dívida escorre em oito
+  varreduras. Mudança do dia a dia não tem teto: quinze serviços
+  atualizados viram quinze na fila, e o ritmo é controlado onde já
+  era — o robô drena um por vez e cede a vez ao orquestrador.
+
+- **A memória é escrita com o estado LIDO NO FIM DA COLETA**, não com
+  o que a varredura viu ao enfileirar. A varredura compara o agora com
+  o que está gravado: guardando o estado velho, a OS pareceria
+  "mudada" em toda varredura seguinte, para sempre.
+
+- **"Nenhuma foto" deixou de ser falha no CONVIAS.** Medido em
+  04/12/2026: das 64 OS marcadas, **29 não têm uma linha na
+  `execucao`** — equipe nenhuma passou, não existe foto para baixar.
+  Pelo caminho antigo cada uma sairia `FALHOU: nenhuma foto` com
+  código 1 no orquestrador: 29 alarmes para 29 não-problemas, e alarme
+  que grita todo dia por nada é alarme que ninguém lê. A pergunta
+  certa não é "veio foto?", é "havia foto para vir?" — só é falha se o
+  robô não conseguiu LER (etapa que não abriu, foto que não baixou).
+  **Na aba Análise nada mudou:** um dia com zero foto continua sendo
+  falha, porque sempre houve execução em algum dia.
+
+- **45% das etapas do CONVIAS o robô NÃO fotografa, e isso está em
+  aberto.** Medido em 04/12/2026: 34 das 76 etapas das OS marcadas são
+  `FIM DO DIA` (27) ou `CONTINUA — SERVIÇO NÃO CONCLUÍDO` (7), em 17
+  OS, e **CINCO dessas OS têm só etapas dessas**. A regra que as pula
+  é antiga e o argumento dela é "a execução de verdade está em outra
+  linha, com as mesmas fotos" — suposição, nunca medida, e nessas
+  cinco OS não existe a outra linha. Ligar para o CONVIAS custa ~7
+  minutos de GEOCALL uma vez; o risco é a mesma foto entrar duas vezes
+  com outro TSE, e aí teria de ser apagada à mão. Levado ao Bryan em
+  04/12/2026, aguardando. Enquanto isso a etapa diz na tela que o robô
+  não busca foto dela, em vez de parecer que a equipe não registrou
+  nada.
+
+- **A regra "quais OS são CONVIAS" aparece em dois lugares, e é
+  consciente.** A canônica é a `v_convias_os`, mas ela termina em
+  `WHERE tem_convias()`, e `tem_convias()` lê a `perfis` por
+  `auth.uid()` — nulo para a chave de serviço do robô, que leria ZERO
+  OS. Repetir o predicado de uma linha (`'CONVIAS' = ANY(tags)`) é
+  mais barato que afrouxar a trava da aba. A conferência (D) do
+  `sql/convias_coleta.sql` compara as duas contagens, e é ela que pega
+  a divergência se um dia a regra mudar de um lado só.
+
+- **A `v_convias_coleta_fila` não é liberada para o navegador.** Ela lê
+  `os_nota`, `execucao` e `pendente_os` sem a trava da aba (ver
+  acima), então a trava dela é não dar SELECT a anon nem a
+  authenticated. A tela cruza a `convias_coleta` com a lista de casos
+  que já tem — custa nada e não abre porta.
+
 ## Mapa de ocorrências
 
 - **A contagem por setor sai do campo SF, NUNCA dos pinos.** O SF vem
