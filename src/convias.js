@@ -427,24 +427,20 @@ export function casarFotosComEtapas(etapas, fotos) {
    linha, que são dois serviços no mesmo buraco. */
 export async function fetchRelatorio(tok, casoChave) {
   const h = authHeaders(tok);
-  const [d, f, m, cfg] = await Promise.all([
+  const [d, f, m] = await Promise.all([
     fetch(`${SUPABASE_URL}/rest/v1/convias_relatorio?caso_chave=eq.${igual(casoChave)}&select=*`, { headers: h }),
     fetch(`${SUPABASE_URL}/rest/v1/convias_relatorio_foto?caso_chave=eq.${igual(casoChave)}` +
           `&select=foto_id,rotulo,posicao&order=posicao.asc,foto_id.asc`, { headers: h }),
     fetch(`${SUPABASE_URL}/rest/v1/convias_nota_modelo?select=id,titulo,texto,ordem&order=ordem.asc,id.asc`, { headers: h }),
-    fetch(`${SUPABASE_URL}/rest/v1/convias_config?select=chave,valor`, { headers: h }),
   ]);
   /* Sem as tabelas, a aba continua funcionando sem o relatório — é o
      mesmo trato do `fetchConviasRobo`: arquivo de SQL não rodado é
      estado conhecido, não erro para derrubar a tela. */
-  if (!d.ok || !f.ok || !m.ok || !cfg.ok) return null;
+  if (!d.ok || !f.ok || !m.ok) return null;
   return {
     dados: (await d.json())[0] || null,
     fotos: await f.json(),
     modelos: await m.json(),
-    /* O logotipo é configuração global (uma linha), não do caso: a
-       marca do cabeçalho é a mesma em todo relatório. */
-    config: Object.fromEntries((await cfg.json()).map(r => [r.chave, r.valor])),
   };
 }
 
@@ -501,6 +497,18 @@ export function partirEndereco(completo) {
   return m ? { rua: m[1].trim(), numero: m[2].trim() } : { rua: s, numero: "" };
 }
 
+/* A MARCA DO CABEÇALHO VEM JUNTO COM O SITE, e não de um arquivo que
+   alguém sobe. É sempre a mesma em todo relatório — fazê-la depender
+   de uma configuração só criava um jeito de o documento sair sem ela.
+     (Bryan, 04/12/2026: "quero que não tenha essa opção, quero que
+      seja usado sempre esse logotipo")
+   Ela é TEXTO embutido, e não um `import` da imagem: o Vite só embute
+   arquivo abaixo de 4 KB, e acima disso o import vira um endereço —
+   que não resolve na aba em branco onde o PDF é escrito. A marca
+   sairia faltando, e só no papel. O porquê do tamanho está no próprio
+   src/assets/logoRelatorio.js. */
+import logoRelatorio from "./assets/logoRelatorio.js";
+
 /* ── O PDF ────────────────────────────────────────────────
    Abre uma ABA NOVA com o documento pronto e chama a impressão, onde
    a pessoa escolhe "Salvar como PDF". Uma aba isolada e não um canto
@@ -515,7 +523,8 @@ export function partirEndereco(completo) {
    `page-break-inside: avoid` em cada bloco: foto partida ao meio por
    uma quebra de página num documento que vai para a prefeitura é
    defeito visível a olho nu. */
-export function imprimirRelatorio({ cab, nota, osTexto, logo, blocos }) {
+export function imprimirRelatorio({ cab, nota, osTexto, blocos }) {
+  const logo = logoRelatorio;
   const E = (t) => String(t ?? "").replace(/[&<>"]/g,
     c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;" }[c]));
   const dataBR = (() => {
@@ -606,36 +615,4 @@ export function imprimirRelatorio({ cab, nota, osTexto, logo, blocos }) {
   if (!w) throw new Error("o navegador bloqueou a aba nova — libere o pop-up deste site");
   w.document.write(html);
   w.document.close();
-}
-
-/* ── O logotipo do cabeçalho ──────────────────────────────
-   O modelo traz a marca da Sabesp no canto. O site NÃO a desenha e
-   não a embute no código: ela é marca registrada deles, e um
-   documento oficial com a marca redesenhada por mim seria pior que um
-   sem marca nenhuma. Quem envia o arquivo é o Bryan, que já o usa nos
-   documentos da empresa.
-
-   O caminho leva a hora na frente para o navegador não servir a
-   imagem velha do cache depois de uma troca, e o `upsert` evita
-   deixar lixo quando se troca duas vezes no mesmo segundo. */
-export async function salvarLogoRelatorio(tok, blob) {
-  const ext = (blob.type || "").includes("png") ? "png"
-            : (blob.type || "").includes("svg") ? "svg" : "jpg";
-  const caminho = `config/logo-relatorio-${Date.now()}.${ext}`;
-  const env = await fetch(`${SUPABASE_URL}/storage/v1/object/convias-fotos/${encodeURI(caminho)}`, {
-    method: "POST",
-    headers: { ...authHeaders(tok), "Content-Type": blob.type || "image/png", "x-upsert": "true" },
-    body: blob,
-  });
-  if (!env.ok) throw new Error(await textoDoErro(env, "Não consegui subir o logotipo"));
-
-  const res = await fetch(`${SUPABASE_URL}/rest/v1/convias_config?on_conflict=chave`, {
-    method: "POST",
-    headers: { ...authHeaders(tok), "Content-Type": "application/json",
-               Prefer: "resolution=merge-duplicates" },
-    body: JSON.stringify([{ chave: "logo_caminho", valor: caminho, mexido_em: new Date().toISOString() }]),
-  });
-  if (!res.ok) throw new Error(await textoDoErro(res,
-    "O logotipo subiu mas não consegui guardar onde ele ficou"));
-  return caminho;
 }

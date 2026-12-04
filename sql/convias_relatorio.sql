@@ -149,25 +149,6 @@ SELECT 'Nivelamento de caixa de parada — reparo pontual',
 
 
 -- ------------------------------------------------------------
--- 3b. O logotipo do cabeçalho
---
--- O modelo traz a marca da Sabesp no canto do cabeçalho. Ela é marca
--- registrada deles, então o site NÃO a desenha nem a embute: a
--- imagem é ENVIADA pelo Bryan, que já a usa nos documentos da
--- empresa, e fica guardada no mesmo bucket das fotos. Até ela chegar,
--- o PDF sai com a célula vazia — documento com a marca redesenhada
--- por mim seria pior que documento sem marca.
---
--- Uma tabela de chave e valor porque isto é configuração de uma linha
--- só; criar uma tabela por ajuste futuro é que daria bagunça.
--- ------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS convias_config (
-  chave TEXT PRIMARY KEY,
-  valor TEXT,
-  mexido_em TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-
--- ------------------------------------------------------------
 -- 4. Permissões
 --
 -- Mesma trava das outras tabelas da aba: a aba CONVIAS é do Bryan
@@ -181,27 +162,21 @@ CREATE TABLE IF NOT EXISTS convias_config (
 ALTER TABLE convias_relatorio       ENABLE ROW LEVEL SECURITY;
 ALTER TABLE convias_relatorio_foto  ENABLE ROW LEVEL SECURITY;
 ALTER TABLE convias_nota_modelo     ENABLE ROW LEVEL SECURITY;
-ALTER TABLE convias_config          ENABLE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS convias_relatorio_tudo      ON convias_relatorio;
 DROP POLICY IF EXISTS convias_relatorio_foto_tudo ON convias_relatorio_foto;
 DROP POLICY IF EXISTS convias_nota_modelo_tudo    ON convias_nota_modelo;
-DROP POLICY IF EXISTS convias_config_tudo         ON convias_config;
 CREATE POLICY convias_relatorio_tudo ON convias_relatorio
   FOR ALL TO authenticated USING (tem_convias()) WITH CHECK (tem_convias());
 CREATE POLICY convias_relatorio_foto_tudo ON convias_relatorio_foto
   FOR ALL TO authenticated USING (tem_convias()) WITH CHECK (tem_convias());
 CREATE POLICY convias_nota_modelo_tudo ON convias_nota_modelo
   FOR ALL TO authenticated USING (tem_convias()) WITH CHECK (tem_convias());
-CREATE POLICY convias_config_tudo ON convias_config
-  FOR ALL TO authenticated USING (tem_convias()) WITH CHECK (tem_convias());
 
-REVOKE ALL ON convias_relatorio, convias_relatorio_foto, convias_nota_modelo,
-              convias_config FROM anon;
+REVOKE ALL ON convias_relatorio, convias_relatorio_foto, convias_nota_modelo FROM anon;
 REVOKE ALL ON SEQUENCE convias_nota_modelo_id_seq FROM anon;
 GRANT SELECT, INSERT, UPDATE, DELETE
-   ON convias_relatorio, convias_relatorio_foto, convias_nota_modelo,
-      convias_config TO authenticated;
+   ON convias_relatorio, convias_relatorio_foto, convias_nota_modelo TO authenticated;
 GRANT USAGE, SELECT ON SEQUENCE convias_nota_modelo_id_seq TO authenticated;
 
 
@@ -235,6 +210,12 @@ SELECT id, ordem, titulo, length(texto) AS letras FROM convias_nota_modelo ORDER
 -- ============================================================
 -- DESFAZER
 -- ============================================================
+-- A `convias_config` existiu numa versão anterior deste arquivo, para
+-- guardar o caminho do logotipo. A marca passou a vir junto com o
+-- site, então ela não é usada mais. Rodando a versão de antes, a
+-- tabela ficou lá vazia — inofensiva, e só se apaga à mão porque
+-- apagar tabela sozinho não é coisa que este arquivo deva fazer:
+-- DROP TABLE IF EXISTS convias_config;
 -- DROP TABLE IF EXISTS convias_relatorio_foto;
 -- DROP TABLE IF EXISTS convias_relatorio;
 -- DROP TABLE IF EXISTS convias_nota_modelo;

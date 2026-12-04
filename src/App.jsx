@@ -10,7 +10,7 @@ import { fetchConviasCasos, fetchConviasCaso, ordenarEtapas, criarEtapa, apagarE
          pedirFotosConvias, fetchPedidosConvias, casarFotosComEtapas,
          fetchConviasRobo, porqueVolta, varrerConviasAgora,
          fetchRelatorio, salvarRelatorio, salvarRelatorioFotos, salvarNotaModelo,
-         partirEndereco, imprimirRelatorio, salvarLogoRelatorio } from "./convias.js";
+         partirEndereco, imprimirRelatorio } from "./convias.js";
 
 // A sessao do login precisa chegar la no fundo, no modal de OS, e
 // so para saber se aparece o lapis de cadastrar coordenada. Passar
@@ -7050,12 +7050,9 @@ function RelatorioConvias({casoChave,caso,porOS,fotos,urls,inicial,sess,onFechar
          da tela pode já estar perto de vencer quando alguém abre o
          relatório depois de uma hora mexendo nele. */
       const caminhos=escolhidas.map(e=>porId.get(e.foto_id)?.caminho).filter(Boolean);
-      const logoCaminho=inicial?.config?.logo_caminho;
-      const m=await assinarConvias(sess.access_token,
-        logoCaminho?[...caminhos,logoCaminho]:caminhos, 3600);
+      const m=await assinarConvias(sess.access_token,caminhos,3600);
       imprimirRelatorio({
         cab, nota, osTexto, bairro:caso?.bairro,
-        logo: logoCaminho?m[logoCaminho]:null,
         blocos: escolhidas.map(e=>({rotulo:e.rotulo, url:m[porId.get(e.foto_id)?.caminho]}))
                           .filter(b=>b.url),
       });
@@ -7107,28 +7104,10 @@ function RelatorioConvias({casoChave,caso,porOS,fotos,urls,inicial,sess,onFechar
       <b>O.S:</b> {osTexto||"—"} <span style={{color:C.textDim}}>
       (entram sozinhas, todas as OS marcadas deste endereço)</span>
     </div>
-    {/* O LOGOTIPO É ENVIADO, NÃO DESENHADO. A marca do cabeçalho é da
-        Sabesp; eu não a redesenho nem a embuto no código. Enquanto não
-        chegar, o PDF sai com a célula vazia — e isso é melhor que uma
-        imitação num documento oficial. Vale para todos os relatórios,
-        não só para este caso. */}
-    <div style={{fontSize:10.5,color:C.textDim,marginBottom:16,display:"flex",gap:8,
-      alignItems:"center",flexWrap:"wrap"}}>
-      <span>{inicial?.config?.logo_caminho
-        ? "Logotipo do cabeçalho: enviado ✓"
-        : "O cabeçalho sai sem logotipo — envie a imagem que vocês já usam nos documentos."}</span>
-      <label style={{cursor:"pointer",color:C.accent,textDecoration:"underline"}}>
-        {inicial?.config?.logo_caminho?"trocar":"enviar logotipo"}
-        <input type="file" accept="image/*" style={{display:"none"}} onChange={async e=>{
-          const f=e.target.files?.[0]; if(!f) return;
-          try{ await salvarLogoRelatorio(sess?.access_token,f); await onGravou?.();
-               setRecado("logotipo enviado — vale para todos os relatórios"); }
-          catch(err){ setErro(String(err.message||err)); }
-          e.target.value="";
-        }}/>
-      </label>
-    </div>
-
+    <div style={{marginBottom:16}}/>
+    {/* A marca do cabeçalho não aparece aqui porque não há o que
+        configurar: ela vem junto com o site e é a mesma em todo
+        relatório. (Bryan, 04/12/2026) */}
     {/* ── 2 ── */}
     {passo(2,"Fotos",
       "Clique numa foto para pôr no relatório. A lista da direita é a ORDEM DAS PÁGINAS do "+
