@@ -4903,20 +4903,54 @@ function Sidebar({activeUnit,setActiveUnit,unitCounts,collapsed,setCollapsed,nNo
             🔑 Admin
           </button>)}
       {collapsed
-        ? <div onClick={onSair} title={`Sair (${sess.perfil?.nome||sess.perfil?.email||""})`}
-            style={{textAlign:"center",cursor:"pointer",fontSize:14,color:C.textDim,padding:"4px 0"}}>⎋</div>
+        ? <div onClick={onSair} title={`${sess.perfil?.nome||sess.perfil?.email||""} — sair`}
+            style={{display:"flex",justifyContent:"center",cursor:"pointer",padding:"2px 0"}}>
+            <Inicial perfil={sess.perfil}/></div>
         : <>
-            <div style={{fontSize:11.5,color:C.text,fontWeight:600,whiteSpace:"nowrap",
-              overflow:"hidden",textOverflow:"ellipsis"}}>
-              {sess.perfil?.nome||sess.perfil?.email}</div>
-            {sess.perfil?.nome&&<div style={{fontSize:10,color:C.textDim,whiteSpace:"nowrap",
-              overflow:"hidden",textOverflow:"ellipsis",marginTop:1}}>{sess.perfil?.email}</div>}
+            <div style={{display:"flex",gap:9,alignItems:"center",minWidth:0}}>
+              <Inicial perfil={sess.perfil}/>
+              <div style={{minWidth:0}}>
+                <div style={{fontSize:11.5,color:C.text,fontWeight:600,whiteSpace:"nowrap",
+                  overflow:"hidden",textOverflow:"ellipsis"}}>
+                  {sess.perfil?.nome||sess.perfil?.email}</div>
+                {sess.perfil?.nome&&<div style={{fontSize:10,color:C.textDim,whiteSpace:"nowrap",
+                  overflow:"hidden",textOverflow:"ellipsis",marginTop:1}}>{sess.perfil?.email}</div>}
+              </div>
+            </div>
             <button onClick={onSair} style={{marginTop:8,width:"100%",padding:"6px 0",borderRadius:RAIO,
               fontSize:11.5,fontWeight:600,cursor:"pointer",background:"transparent",color:C.textDim,
               border:`1px solid ${C.border}`}}>Sair</button>
           </>}
     </div>}
   </div>;
+}
+
+/* ── O CÍRCULO DE QUEM ESTÁ LOGADO ───────────────────────
+   "Fique sempre um círculo com cara de login, com as iniciais do
+    login, por exemplo: Bryan (fica B)" (Bryan, 04/12/2026)
+
+   Duas letras quando há sobrenome, uma quando não há; sem nome
+   nenhum, a primeira do e-mail — nunca um círculo vazio.
+
+   A COR SAI DO PRÓPRIO NOME, e não é enfeite: com a lateral fechada
+   o círculo é a única coisa que diz quem está logado, e numa máquina
+   compartilhada a diferença de cor avisa antes de a pessoa ler. A
+   mesma pessoa tem sempre a mesma cor porque a conta é do texto, não
+   de sorteio. */
+function Inicial({perfil,tam=30}){
+  const nome=String(perfil?.nome||"").trim();
+  const base=nome||String(perfil?.email||"?").trim();
+  const partes=nome?nome.split(/\s+/).filter(Boolean):[];
+  const letras=(partes.length>1
+    ? partes[0][0]+partes[partes.length-1][0]
+    : base[0]||"?").toUpperCase();
+  let h=0; for(const c of base.toLowerCase()) h=(h*31+c.charCodeAt(0))%360;
+  return <div title={perfil?.nome||perfil?.email||""} style={{
+    width:tam,height:tam,flexShrink:0,borderRadius:"50%",
+    display:"flex",alignItems:"center",justifyContent:"center",
+    fontSize:tam*0.4,fontWeight:800,letterSpacing:.2,color:"#fff",
+    background:`linear-gradient(145deg, hsl(${h} 62% 52%), hsl(${(h+28)%360} 62% 38%))`,
+    boxShadow:`0 3px 10px -4px hsl(${h} 62% 45%)`}}>{letras}</div>;
 }
 
 /* ── Dashboard ── */
@@ -11579,7 +11613,12 @@ export default function App(){
   })();},[]);
 
   const entrar=useCallback(s=>{usarSessao(s.access_token);saveSess(s);setSess(s);setShowLogin(false);
-    if(s.perfil?.pode_producao)setActiveTab("producao");
+    /* SEMPRE NA PENDENTE. Quem tinha Produção caía direto nela, de um
+       tempo em que a Produção era a única coisa atrás do login. Hoje
+       a Pendente é a aba que todo mundo tem, e cair sempre no mesmo
+       lugar é o que faz a tela ser previsível.
+       (Bryan, 04/12/2026) */
+    setActiveTab("pendente");
     flash("Bem-vindo, "+(s.perfil?.nome||s.perfil?.email));},[]);
   const sair=useCallback(()=>{usarSessao(null);saveSess(null);setSess(null);setActiveTab("pendente");flash("Sessão encerrada");},[]);
 
@@ -11832,7 +11871,17 @@ export default function App(){
   if(!sess) return <LoginModal onOk={entrar}/>;
 
   return <SessaoCtx.Provider value={sess}><div style={{minHeight:"100vh",background:C.bg,color:C.text,fontFamily:FONTE_UI,display:"flex"}}>
-    {rawRows&&<Sidebar activeUnit={activeUnit} setActiveUnit={switchUnit} unitCounts={unitCounts} collapsed={sideCollapsed} setCollapsed={setSideCollapsed} nNotas={notasDoPendente.length} onNotas={t=>{setFiltroNota(t);setShowNotas(true);}} tagsNotas={tagsNotas} onBuscarOS={buscarOS} onBuscarEndereco={buscarEndereco} onSair={sair}
+    {/* A LATERAL APARECE SEMPRE, e não só quando há dados. Ela
+        dependia de `rawRows` desde quando só continha a lista de
+        unidades — sem linhas, não havia o que listar. Agora ela
+        carrega o Sair e o Admin, e a conta mudou: falhando a
+        carteira (token vencido, Supabase fora, ou uma consulta
+        esquecida depois do sql/fechar_anonimo.sql) a pessoa ficava
+        SEM jeito de sair e sem jeito de chegar ao Admin — presa
+        justamente na hora em que mais precisa dos dois.
+        Descoberto tirando print: a lateral não aparecia e eu culpei
+        o recorte. (04/12/2026) */}
+    {<Sidebar activeUnit={activeUnit} setActiveUnit={switchUnit} unitCounts={unitCounts} collapsed={sideCollapsed} setCollapsed={setSideCollapsed} nNotas={notasDoPendente.length} onNotas={t=>{setFiltroNota(t);setShowNotas(true);}} tagsNotas={tagsNotas} onBuscarOS={buscarOS} onBuscarEndereco={buscarEndereco} onSair={sair}
       onAdmin={()=>setShowAdmin(true)}/>}
     {/* SEM `overflowY` AQUI. Quem rola é a janela: este div só tem
         `minHeight`, nunca uma altura máxima, então ele cresce com o
