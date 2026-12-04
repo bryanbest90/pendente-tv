@@ -4774,6 +4774,24 @@ function Sidebar({activeUnit,setActiveUnit,unitCounts,collapsed,setCollapsed,nNo
      O `overflow` virou só `overflowX`: escondendo os dois eixos, o
      rodapé sumia em tela baixa. (04/12/2026) */
   return <div style={{width:collapsed?56:210,minWidth:collapsed?56:210,background:C.sidebar,borderRight:`1px solid ${C.border}`,display:"flex",flexDirection:"column",transition:"width 0.25s ease,min-width 0.25s ease",overflowX:"hidden",overflowY:"auto",flexShrink:0,position:"sticky",top:0,height:"100vh",alignSelf:"flex-start"}}>
+    {/* QUEM ESTÁ LOGADO FICA NO TOPO, acima das Unidades: é
+        identidade, não ação. As ações — Admin e Sair — continuam no
+        rodapé. ("Essa parte do círculo do login deveria ficar lá em
+        cima, em cima de unidades, o resto pode ficar embaixo mesmo"
+        — Bryan, 04/12/2026) */}
+    {sess&&<div style={{padding:collapsed?"14px 0":"14px 14px",display:"flex",gap:9,
+      alignItems:"center",borderBottom:`1px solid ${C.border}`,
+      justifyContent:collapsed?"center":"flex-start",minWidth:0}}>
+      <Inicial perfil={sess.perfil}/>
+      {!collapsed&&<div style={{minWidth:0}}>
+        <div style={{fontSize:12,color:C.text,fontWeight:700,whiteSpace:"nowrap",
+          overflow:"hidden",textOverflow:"ellipsis"}}>
+          {sess.perfil?.nome||sess.perfil?.email}</div>
+        {sess.perfil?.nome&&<div style={{fontSize:10,color:C.textDim,whiteSpace:"nowrap",
+          overflow:"hidden",textOverflow:"ellipsis",marginTop:1}}>{sess.perfil?.email}</div>}
+      </div>}
+    </div>}
+
     <div style={{padding:collapsed?"16px 0":"16px 16px",display:"flex",alignItems:"center",justifyContent:collapsed?"center":"space-between",borderBottom:`1px solid ${C.border}`,minHeight:56}}>
       {!collapsed&&<span style={{fontSize:13,fontWeight:800,color:C.accent,letterSpacing:0.5,textTransform:"uppercase",whiteSpace:"nowrap"}}>Unidades</span>}
       <button onClick={()=>setCollapsed(!collapsed)} style={{background:"transparent",border:"none",color:C.textDim,cursor:"pointer",fontSize:16,padding:4,display:"flex"}}>{collapsed?"▶":"◀"}</button>
@@ -4903,24 +4921,11 @@ function Sidebar({activeUnit,setActiveUnit,unitCounts,collapsed,setCollapsed,nNo
             🔑 Admin
           </button>)}
       {collapsed
-        ? <div onClick={onSair} title={`${sess.perfil?.nome||sess.perfil?.email||""} — sair`}
-            style={{display:"flex",justifyContent:"center",cursor:"pointer",padding:"2px 0"}}>
-            <Inicial perfil={sess.perfil}/></div>
-        : <>
-            <div style={{display:"flex",gap:9,alignItems:"center",minWidth:0}}>
-              <Inicial perfil={sess.perfil}/>
-              <div style={{minWidth:0}}>
-                <div style={{fontSize:11.5,color:C.text,fontWeight:600,whiteSpace:"nowrap",
-                  overflow:"hidden",textOverflow:"ellipsis"}}>
-                  {sess.perfil?.nome||sess.perfil?.email}</div>
-                {sess.perfil?.nome&&<div style={{fontSize:10,color:C.textDim,whiteSpace:"nowrap",
-                  overflow:"hidden",textOverflow:"ellipsis",marginTop:1}}>{sess.perfil?.email}</div>}
-              </div>
-            </div>
-            <button onClick={onSair} style={{marginTop:8,width:"100%",padding:"6px 0",borderRadius:RAIO,
-              fontSize:11.5,fontWeight:600,cursor:"pointer",background:"transparent",color:C.textDim,
-              border:`1px solid ${C.border}`}}>Sair</button>
-          </>}
+        ? <div onClick={onSair} title="Sair"
+            style={{textAlign:"center",cursor:"pointer",fontSize:14,color:C.textDim,padding:"4px 0"}}>⎋</div>
+        : <button onClick={onSair} style={{width:"100%",padding:"6px 0",borderRadius:RAIO,
+            fontSize:11.5,fontWeight:600,cursor:"pointer",background:"transparent",color:C.textDim,
+            border:`1px solid ${C.border}`}}>Sair</button>}
     </div>}
   </div>;
 }
