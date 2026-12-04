@@ -625,8 +625,27 @@ async function fetchExecucao(diaIni,diaFim){
 
 /* ── Auth (Supabase) — só a aba Produção depende disto ── */
 const AUTH_STORE="sabesp-auth-v1";
-function loadSess(){try{const d=localStorage.getItem(AUTH_STORE);return d?JSON.parse(d):null;}catch{return null;}}
-function saveSess(s){try{s?localStorage.setItem(AUTH_STORE,JSON.stringify(s)):localStorage.removeItem(AUTH_STORE);}catch{}}
+/* A SESSÃO MORRE COM O NAVEGADOR, e isso foi pedido:
+     "uma vez logado, quando você fecha o navegador, ele não pede para
+      entrar novamente" (Bryan, 04/12/2026)
+   `sessionStorage` acaba quando a aba fecha; `localStorage`, que
+   estava aqui antes, durava semanas — e com o site agora todo atrás
+   do login, uma máquina compartilhada ficava aberta para quem
+   sentasse nela depois.
+
+   O PREÇO, e é real: `sessionStorage` é POR ABA. Abrir o site numa
+   aba nova pede senha de novo, mesmo com a primeira aberta. Quem
+   deixa isto num telão o dia inteiro sente. Trocar a regra para "pede
+   depois de N horas" é mudar estas duas linhas.
+
+   O `localStorage.removeItem` continua: quem já estava logado pelo
+   jeito antigo tem de ser desconectado de verdade, senão a sessão
+   velha sobreviveria justamente à mudança que veio encurtá-la. */
+function loadSess(){try{const d=sessionStorage.getItem(AUTH_STORE);return d?JSON.parse(d):null;}catch{return null;}}
+function saveSess(s){try{
+  localStorage.removeItem(AUTH_STORE);
+  s?sessionStorage.setItem(AUTH_STORE,JSON.stringify(s)):sessionStorage.removeItem(AUTH_STORE);
+}catch{}}
 
 async function authLogin(email,senha){
   const res=await fetch(SUPABASE_URL+"/auth/v1/token?grant_type=password",
@@ -689,8 +708,32 @@ async function tokenFresco(sess){
   return sess.access_token;
 }
 
-// A RLS de `perfis` devolve só a própria linha — daí a lista de quem
-// tem acesso não vaza nem para quem está logado.
+/* O ID DE DENTRO DO PRÓPRIO TOKEN. Não é conferência de segurança —
+   quem confere é o banco; é só para a consulta saber de QUEM é o
+   perfil que ela quer. O `sub` do JWT é o id do usuário. */
+function idDoToken(tok){
+  try{
+    const c=JSON.parse(atob(String(tok).split(".")[1].replace(/-/g,"+").replace(/_/g,"/")));
+    return c?.sub||null;
+  }catch{ return null; }
+}
+
+/* ⚠ ESTA CONSULTA FILTRA PELO ID, E O FILTRO NÃO É ENFEITE.
+   Ela já leu `perfis?select=...` sem filtro nenhum, confiando na RLS
+   devolver uma linha só — e isso era verdade enquanto a única
+   política era "cada um lê o próprio perfil".
+
+   Em 04/12/2026 eu acrescentei a política que deixa o ADMIN ler todo
+   mundo, para a aba Admin existir, e não vi que esta função dependia
+   daquilo. Resultado: para quem é admin a consulta passou a voltar a
+   LISTA INTEIRA, o `[0]` pegava a primeira linha qualquer, e o Bryan
+   entrou com a senha dele e o site o chamou de Walber — com as
+   permissões do Walber. Trocar a identidade de quem entrou é o pior
+   defeito que este site pode ter.
+
+   A lição: função que depende de a RLS devolver UMA linha é função
+   que quebra calada quando alguém acrescenta uma política. O filtro
+   explícito é o que a torna independente disso. */
 async function fetchPerfil(tok){
   /* Duas tentativas, como a da Produção. Pedir uma coluna que não
      existe faz o PostgREST recusar a consulta INTEIRA — e é esta que
@@ -699,12 +742,24 @@ async function fetchPerfil(tok){
      o site inteiro pararia de deixar entrar, inclusive quem só usa a
      Produção. */
   const puxar=async sel=>{
-    const res=await fetch(SUPABASE_URL+"/rest/v1/perfis?select="+sel,{headers:authHeaders(tok)});
+    const eu=idDoToken(tok);
+    const res=await fetch(SUPABASE_URL+"/rest/v1/perfis?select="+sel+
+      (eu?`&id=eq.${eu}`:"")+"&limit=1",{headers:authHeaders(tok)});
     if(!res.ok) return null;
     const j=await res.json().catch(()=>[]);
+    /* Sem o id no token (não deveria acontecer) a consulta volta sem
+       filtro, e aí uma linha que não é a minha seria pior que erro
+       nenhum: melhor não entrar do que entrar como outra pessoa. */
+    if(!eu) return null;
     return j?.[0]||null;
   };
   const base="email,nome,pode_producao,pode_importar,pode_cadastro,pode_idg";
+  /* As três das abas abertas entram no degrau de cima, e só nele:
+     quem ainda não rodou o SQL continua entrando, e o `?? ` abaixo
+     devolve o perfil sem elas — com `undefined`, que a tela lê como
+     "não pode". Por isso o UPDATE do arquivo marca TRUE para quem já
+     existe: senão a equipe perderia abas que já usava. */
+  const abas="pode_carteira,pode_etiquetas,pode_mapa";
   /* O degrau ganhou mais um passo com o pode_convias (02/12/2026).
      Mesma razão de sempre: pedir coluna que não existe faz o
      PostgREST recusar a consulta INTEIRA, e é esta que decide se a
@@ -713,7 +768,8 @@ async function fetchPerfil(tok){
      sempre: coluna que não existe faz o PostgREST recusar a consulta
      INTEIRA, e é esta que decide se a pessoa entra no site — quem não
      rodou o sql/admin_acesso.sql continuaria entrando normalmente. */
-  return (await puxar(base+",pode_analise,analise_admin,pode_convias,admin"))
+  return (await puxar(base+",pode_analise,analise_admin,pode_convias,admin,"+abas))
+      ?? (await puxar(base+",pode_analise,analise_admin,pode_convias,admin"))
       ?? (await puxar(base+",pode_analise,analise_admin,pode_convias"))
       ?? (await puxar(base+",pode_analise,analise_admin"))
       ?? (await puxar(base+",pode_analise"))
@@ -5814,6 +5870,9 @@ const diasAtras=n=>{const d=new Date();d.setDate(d.getDate()-n);return fmtISO(d)
    na terceira sem ninguém perceber — regra copiada é regra que
    diverge. */
 const PERMISSOES=[
+  {k:"pode_carteira",t:"Carteira",       d:"a carteira diária por frente"},
+  {k:"pode_etiquetas",t:"Etiquetas",     d:"o que fechou, por etiqueta"},
+  {k:"pode_mapa",    t:"Mapa",           d:"onde estão os serviços"},
   {k:"pode_producao",t:"Produção",       d:"a aba de execuções por equipe"},
   {k:"pode_importar",t:"Importar",       d:"os botões de subir arquivo"},
   {k:"pode_cadastro",t:"Cadastro",       d:"RGI e dados do imóvel"},
@@ -11731,7 +11790,17 @@ export default function App(){
           </p>
           {/* Tabs */}
           <div style={{display:"flex",justifyContent:"center",gap:4,marginTop:14}}>
-            {[{id:"pendente",label:"Pendente",icon:"📋"},{id:"carteira",label:"Carteira",icon:"📊"},{id:"etiquetas",label:"Etiquetas",icon:"🏷"},{id:"mapa",label:"Mapa",icon:"🗺"},
+            {/* CARTEIRA, ETIQUETAS E MAPA PASSARAM A DEPENDER DE
+                PERMISSÃO (04/12/2026). Eram abertas a todo mundo
+                porque o site inteiro era aberto; com o login na
+                frente e cadastro livre, conta nova caía vendo as
+                quatro. A Pendente é a única que todo mundo vê, que é
+                o que o Bryan pediu: "enxergará apenas a aba
+                pendente". */}
+            {[{id:"pendente",label:"Pendente",icon:"📋"},
+              ...(sess?.perfil?.pode_carteira?[{id:"carteira",label:"Carteira",icon:"📊"}]:[]),
+              ...(sess?.perfil?.pode_etiquetas?[{id:"etiquetas",label:"Etiquetas",icon:"🏷"}]:[]),
+              ...(sess?.perfil?.pode_mapa?[{id:"mapa",label:"Mapa",icon:"🗺"}]:[]),
               ...(sess?.perfil?.pode_producao?[{id:"producao",label:"Produção",icon:"👷"},{id:"itinerario",label:"Itinerário",icon:"🚚"}]:[]),
               ...(sess?.perfil?.pode_idg?[{id:"idg",label:"IDG",icon:"🎯"}]:[]),
               ...(sess?.perfil?.pode_analise?[{id:"analise",label:"Análise",icon:"📷"}]:[]),

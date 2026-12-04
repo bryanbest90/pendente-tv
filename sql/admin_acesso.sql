@@ -112,6 +112,26 @@ CREATE TRIGGER trg_perfis_ultimo_admin
 
 
 -- ------------------------------------------------------------
+-- 2b. Carteira, Etiquetas e Mapa passam a ter permissão
+--
+-- Elas eram abertas a todo mundo porque o site inteiro era aberto.
+-- Com o login na frente e o cadastro livre, conta nova caía vendo as
+-- quatro abas, e o combinado era outro:
+--   "enxergará apenas a aba pendente" (Bryan, 04/12/2026)
+-- A Pendente continua sendo a única que todo mundo vê.
+--
+-- ⚠ O UPDATE MARCA TRUE PARA QUEM JÁ EXISTE, e isso não é detalhe:
+-- sem ele, todo mundo que já usa o site perderia três abas no
+-- instante em que este arquivo rodasse. Permissão nova fecha para
+-- quem vem depois, nunca para quem já estava dentro.
+-- ------------------------------------------------------------
+ALTER TABLE perfis ADD COLUMN IF NOT EXISTS pode_carteira  BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE perfis ADD COLUMN IF NOT EXISTS pode_etiquetas BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE perfis ADD COLUMN IF NOT EXISTS pode_mapa      BOOLEAN NOT NULL DEFAULT false;
+UPDATE perfis SET pode_carteira = true, pode_etiquetas = true, pode_mapa = true
+ WHERE criado_em < now() - INTERVAL '2 minutes';
+
+-- ------------------------------------------------------------
 -- 3. Os convites
 --
 -- Uma linha por e-mail autorizado, com as permissões já escolhidas.
@@ -126,6 +146,9 @@ CREATE TRIGGER trg_perfis_ultimo_admin
 CREATE TABLE IF NOT EXISTS convite (
   email           TEXT PRIMARY KEY,
   nome            TEXT,
+  pode_carteira   BOOLEAN NOT NULL DEFAULT false,
+  pode_etiquetas  BOOLEAN NOT NULL DEFAULT false,
+  pode_mapa       BOOLEAN NOT NULL DEFAULT false,
   pode_producao   BOOLEAN NOT NULL DEFAULT false,
   pode_importar   BOOLEAN NOT NULL DEFAULT false,
   pode_cadastro   BOOLEAN NOT NULL DEFAULT false,
@@ -139,6 +162,10 @@ CREATE TABLE IF NOT EXISTS convite (
   usado_em        TIMESTAMPTZ,
   CONSTRAINT convite_email_minusculo CHECK (email = lower(btrim(email)))
 );
+
+ALTER TABLE convite ADD COLUMN IF NOT EXISTS pode_carteira  BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE convite ADD COLUMN IF NOT EXISTS pode_etiquetas BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE convite ADD COLUMN IF NOT EXISTS pode_mapa      BOOLEAN NOT NULL DEFAULT false;
 
 ALTER TABLE convite ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS convite_admin ON convite;
@@ -172,9 +199,12 @@ DECLARE c convite%ROWTYPE;
 BEGIN
   SELECT * INTO c FROM convite WHERE email = lower(btrim(NEW.email));
 
-  INSERT INTO perfis (id, email, nome, pode_producao, pode_importar, pode_cadastro,
+  INSERT INTO perfis (id, email, nome, pode_carteira, pode_etiquetas, pode_mapa,
+                      pode_producao, pode_importar, pode_cadastro,
                       pode_idg, pode_analise, analise_admin, pode_convias, admin)
   VALUES (NEW.id, NEW.email, c.nome,
+          COALESCE(c.pode_carteira,false), COALESCE(c.pode_etiquetas,false),
+          COALESCE(c.pode_mapa,false),
           COALESCE(c.pode_producao,false), COALESCE(c.pode_importar,false),
           COALESCE(c.pode_cadastro,false),  COALESCE(c.pode_idg,false),
           COALESCE(c.pode_analise,false),   COALESCE(c.analise_admin,false),
@@ -198,7 +228,8 @@ END $$;
 --     Tem de haver pelo menos um `admin = true`, e ele tem de ser o
 --     SEU e-mail de login — se não for, marque o certo:
 --       UPDATE perfis SET admin = true WHERE email = 'o-seu@email';
-SELECT email, nome, admin, pode_producao, pode_idg, pode_analise, pode_convias
+SELECT email, nome, admin, pode_carteira, pode_etiquetas, pode_mapa,
+       pode_producao, pode_idg, pode_analise, pode_convias
   FROM perfis ORDER BY admin DESC, email;
 
 -- (B) O último admin está protegido: esta linha tem de DAR ERRO
