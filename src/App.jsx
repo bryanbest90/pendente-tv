@@ -6009,6 +6009,13 @@ function AdminView({sess}){
   </div>;
 }
 
+/* A TELA DE LOGIN É A PRIMEIRA PÁGINA, e o site inteiro fica atrás
+   dela. Antes a Pendente era aberta a quem chegasse e o login existia
+   só para as abas restritas.
+     (Bryan, 04/12/2026: "a primeira página tem que ser um painel de
+      login, e depois que a pessoa digitar, daí sim libera o
+      pendente-tv")
+   Sem `onClose`, ela não fecha: não há para onde voltar. */
 function LoginModal({onClose,onOk}){
   const [email,setEmail]=useState("");
   const [senha,setSenha]=useState("");
@@ -6030,9 +6037,8 @@ function LoginModal({onClose,onOk}){
         setBusy(false);return;
       }
       const perfil=await fetchPerfil(j.access_token);
-      if(!perfil||!PERMISSOES.some(p=>perfil[p.k]))
-        throw new Error("Conta criada, mas este e-mail não estava autorizado — por isso ela "+
-          "ainda não vê nada. Peça para quem administra o sistema autorizá-lo.");
+      if(!perfil) throw new Error("A conta foi criada, mas o perfil dela não apareceu no "+
+        "banco. Avise quem administra o sistema.");
       onOk({access_token:j.access_token,refresh_token:j.refresh_token,expires_at:j.expires_at,perfil});
     }catch(e){setErro(e.message);}
     setBusy(false);
@@ -6045,12 +6051,14 @@ function LoginModal({onClose,onOk}){
       const s=await authLogin(email,senha);
       const perfil=await fetchPerfil(s.access_token);
       if(!perfil) throw new Error("Usuário sem linha em `perfis`. Rode a etapa 1 de sql/producao.sql.");
-      /* Pela LISTA, e não por um `if` com cinco nomes: do jeito
-         antigo, quem fosse liberado só para o CONVIAS ou só para o
-         Admin levava "não está liberado para nada" e não entrava. */
-      if(!PERMISSOES.some(p=>perfil[p.k]))
-        throw new Error("Esta conta existe, mas ainda não foi liberada para nada. "+
-          "Peça para quem administra o sistema marcar o que você pode ver.");
+      /* NÃO EXIGE PERMISSÃO NENHUMA PARA ENTRAR. Quem tem conta vê a
+         Pendente; as outras abas é que dependem do que estiver
+         marcado. O `if` antigo recusava o login de quem não tinha
+         nada — e, pior, não conhecia `pode_convias` nem `admin`,
+         então também recusava quem tinha só uma dessas duas.
+           (Bryan, 04/12/2026: "caso ela não tenha, ela pode fazer o
+            cadastro, apenas login e senha, mas enxergará apenas a aba
+            pendente") */
       onOk({access_token:s.access_token,refresh_token:s.refresh_token,expires_at:s.expires_at,perfil});
     }catch(e){setErro(e.message);}
     setBusy(false);
@@ -6059,11 +6067,13 @@ function LoginModal({onClose,onOk}){
   const inp={width:"100%",boxSizing:"border-box",padding:"10px 12px",borderRadius:8,fontSize:13,
     border:`1px solid ${C.border}`,background:C.cardAlt,color:C.text,outline:"none"};
 
-  return <div onClick={onClose} style={{position:"fixed",inset:0,background:"rgba(2,6,16,0.75)",backdropFilter:"blur(4px)",zIndex:3000,display:"flex",alignItems:"center",justifyContent:"center",padding:16}}>
+  return <div onClick={onClose||undefined} style={{position:"fixed",inset:0,
+      background:onClose?"rgba(2,6,16,0.75)":C.bg,backdropFilter:onClose?"blur(4px)":"none",
+      zIndex:3000,display:"flex",alignItems:"center",justifyContent:"center",padding:16}}>
     <div onClick={e=>e.stopPropagation()} style={{width:340,maxWidth:"100%",background:C.card,borderRadius:16,border:`1px solid ${C.border}`,padding:24,animation:"modalIn 0.2s ease"}}>
       <div style={{textAlign:"center",marginBottom:18}}>
         <div style={{fontSize:28,marginBottom:6}}>🔒</div>
-        <h3 style={{margin:0,fontSize:16,fontWeight:800}}>Produção por Equipes</h3>
+        <h3 style={{margin:0,fontSize:16,fontWeight:800}}>Pendente TV</h3>
         <p style={{margin:"6px 0 0",fontSize:12,color:C.textDim}}>
           {criando?"Primeiro acesso — escolha a sua senha":"Área restrita — entre com sua conta"}</p>
       </div>
@@ -6089,7 +6099,7 @@ function LoginModal({onClose,onOk}){
             border:"none",background:"transparent",color:C.accent}}>
           {criando?"já tenho senha — entrar":"primeiro acesso — ainda não tenho senha"}
         </button>
-        <button onClick={onClose} style={{padding:"6px 0",borderRadius:8,fontSize:12,fontWeight:600,cursor:"pointer",border:"none",background:"transparent",color:C.textDim}}>cancelar</button>
+        {onClose&&<button onClick={onClose} style={{padding:"6px 0",borderRadius:8,fontSize:12,fontWeight:600,cursor:"pointer",border:"none",background:"transparent",color:C.textDim}}>cancelar</button>}
       </div>
     </div>
   </div>;
@@ -11299,6 +11309,10 @@ export default function App(){
   const [buscandoDesde,setBuscandoDesde]=useState(false);
   const [sess,setSess]=useState(null);          // sessão do Supabase Auth (só a aba Produção usa)
   const [showLogin,setShowLogin]=useState(false);
+  /* `null` = ainda conferindo a sessão guardada. Sem este estado, quem
+     já está logado veria a tela de login PISCAR a cada carregamento,
+     porque o perfil só chega depois de uma ida ao servidor. */
+  const [restaurando,setRestaurando]=useState(true);
   const inputRef=useRef();
   // Ref própria do botão do cabeçalho: quando não há pendente nenhum, a
   // área de arrastar também está na tela, e duas <input> na mesma ref
@@ -11309,11 +11323,11 @@ export default function App(){
   // refresh_token — senão o usuário teria que logar de novo a cada hora.
   useEffect(()=>{(async()=>{
     const s=loadSess();
-    if(!s?.refresh_token)return;
+    if(!s?.refresh_token){setRestaurando(false);return;}
     let tok=s.access_token;
     if(!s.expires_at||s.expires_at*1000<Date.now()+60000){
       const novo=await authRefresh(s.refresh_token);
-      if(!novo?.access_token){saveSess(null);return;}
+      if(!novo?.access_token){saveSess(null);setRestaurando(false);return;}
       tok=novo.access_token;
       s.access_token=novo.access_token;s.refresh_token=novo.refresh_token;s.expires_at=novo.expires_at;
     }
@@ -11324,9 +11338,17 @@ export default function App(){
        só para uma dessas duas era DESLOGADO ao recarregar a página,
        sem mensagem nenhuma — a sessão era apagada aqui dentro.
        Regra copiada é regra que diverge, e divergiu. (04/12/2026) */
-    if(!perfil||!PERMISSOES.some(x=>perfil[x.k])){saveSess(null);return;}
+    /* ENTRAR NÃO DEPENDE MAIS DE PERMISSÃO NENHUMA. Antes, perfil sem
+       nada marcado tinha a sessão APAGADA aqui dentro, calado — foi
+       assim que eu deixei o Bryan de fora da própria aba Admin. Agora
+       quem tem conta entra e vê a Pendente; as outras abas é que
+       dependem de permissão.
+         (Bryan, 04/12/2026: "caso ela não tenha, ela pode fazer o
+          cadastro, apenas login e senha, mas enxergará apenas a aba
+          pendente") */
+    if(!perfil){saveSess(null);setRestaurando(false);return;}
     const atual={...s,perfil};
-    saveSess(atual);setSess(atual);
+    saveSess(atual);setSess(atual);setRestaurando(false);
   })();},[]);
 
   const entrar=useCallback(s=>{saveSess(s);setSess(s);setShowLogin(false);
@@ -11559,6 +11581,20 @@ export default function App(){
     <span>Carregando dados do Supabase…</span><style>{`@keyframes spin{to{transform:rotate(360deg)}}`}</style>
   </div>;
 
+  /* ── A PORTA ──────────────────────────────────────────
+     O site inteiro fica atrás do login. Antes a Pendente era aberta a
+     quem chegasse, e o login existia só para as abas restritas.
+       (Bryan, 04/12/2026: "a primeira página tem que ser um painel de
+        login, e depois que a pessoa digitar, daí sim libera o
+        pendente-tv")
+     `restaurando` evita o pisca: sem ele, quem já está logado veria a
+     tela de login por um instante a cada carregamento, enquanto o
+     perfil vai e volta do servidor. */
+  if(restaurando) return <div style={{minHeight:"100vh",background:C.bg,color:C.textDim,
+    fontFamily:FONTE_UI,display:"flex",alignItems:"center",justifyContent:"center",fontSize:13}}>
+    Carregando…</div>;
+  if(!sess) return <LoginModal onOk={entrar}/>;
+
   return <SessaoCtx.Provider value={sess}><div style={{minHeight:"100vh",background:C.bg,color:C.text,fontFamily:FONTE_UI,display:"flex"}}>
     {rawRows&&<Sidebar activeUnit={activeUnit} setActiveUnit={switchUnit} unitCounts={unitCounts} collapsed={sideCollapsed} setCollapsed={setSideCollapsed} nNotas={notasDoPendente.length} onNotas={t=>{setFiltroNota(t);setShowNotas(true);}} tagsNotas={tagsNotas} onBuscarOS={buscarOS} onBuscarEndereco={buscarEndereco}/>}
     {/* SEM `overflowY` AQUI. Quem rola é a janela: este div só tem
@@ -11593,6 +11629,19 @@ export default function App(){
               {" "}A carteira abaixo é a da última subida boa — não é a de agora.
               O robô tenta de novo na hora seguinte.
             </div>
+          </div>}
+
+        {/* CONTA SEM PERMISSÃO NENHUMA VÊ ISTO, e precisa ver: com o
+            cadastro aberto, quem acabou de criar a senha chega aqui e
+            encontra uma aba só, sem explicação. E serve de
+            diagnóstico para quem administra — a frase diz o que o
+            banco respondeu sobre a conta, não o que a tela supõe.
+            (04/12/2026) */}
+        {!PERMISSOES.some(x=>sess?.perfil?.[x.k])&&
+          <div style={{marginBottom:16,padding:"10px 13px",borderRadius:10,fontSize:12,
+            lineHeight:1.5,background:C.cardAlt,border:`1px solid ${C.border}`,color:C.textMuted}}>
+            Sua conta ({sess?.perfil?.email}) está liberada só para esta aba. As outras
+            aparecem quando quem administra o sistema marcar o que você pode ver.
           </div>}
 
         <div style={{marginBottom:24,textAlign:"center"}}>
