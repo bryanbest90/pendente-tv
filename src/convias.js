@@ -560,7 +560,11 @@ export function imprimirRelatorio({ cab, nota, osTexto, blocos }) {
      acima do que ela tem no modelo. Dá para mexer num número só. */
   .logo img { max-width:100%; max-height:24mm; }
   .cabecalho td { font-weight:700; font-size:10.5pt; }
-  .faixa { background:#5b9bd5; color:#fff; font-weight:700; text-align:center;
+  /* #4c94d8 NÃO É CHUTE: medido no PDF modelo do Bryan, varrendo os
+     pixels da faixa — 3.439 de 3.442 na página 1 e 4.255 de 4.260 na
+     página 2, o mesmo valor nas duas. Eu tinha posto #5b9bd5 de
+     memória, e ele viu a diferença na tela. */
+  .faixa { background:#4c94d8; color:#fff; font-weight:700; text-align:center;
            letter-spacing:.5px; font-size:10.5pt; }
   .foto { text-align:center; padding:6px; }
   /* 85mm deixa DOIS blocos por página com folga para o rodapé; mais

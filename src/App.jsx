@@ -7150,7 +7150,11 @@ function RelatorioConvias({casoChave,caso,porOS,fotos,urls,inicial,sess,onFechar
               <button onClick={()=>trocarRotulo(i)} title="clique para trocar"
                 style={{flex:1,cursor:"pointer",fontSize:10,fontWeight:700,letterSpacing:.6,
                   padding:"4px 6px",borderRadius:5,color:"#fff",border:"none",
-                  background:e.rotulo==="LOCAL"?"#64748b":"#4a90d9"}}>{e.rotulo}</button>
+                  /* A MESMA COR DA FAIXA DO PDF (#4c94d8, medida no
+                     modelo): o botão aqui é a prévia dela. LOCAL fica
+                     cinza só na tela, para separar o que já foi
+                     marcado — no papel as duas faixas são azuis. */
+                  background:e.rotulo==="LOCAL"?"#64748b":"#4c94d8"}}>{e.rotulo}</button>
               <div style={{display:"grid",gap:2}}>
                 <button onClick={()=>mover(i,-1)} disabled={!i} style={bt0}>▲</button>
                 <button onClick={()=>mover(i,1)} disabled={i===escolhidas.length-1} style={bt0}>▼</button>
