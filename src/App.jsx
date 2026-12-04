@@ -4,7 +4,7 @@ import { MAPA_SETORES, PROJ } from "./data/mapaSetores";
 import { tempo } from "./prazo.js";
 import { XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Area, AreaChart, ComposedChart, Bar as RBar, Line as RLine } from "recharts";
 
-import { SUPABASE_URL, SUPABASE_KEY, HEADERS, authHeaders } from "./supabase.js";
+import { SUPABASE_URL, SUPABASE_KEY, HEADERS, authHeaders, usarSessao } from "./supabase.js";
 import { fetchConviasCasos, fetchConviasCaso, ordenarEtapas, criarEtapa, apagarEtapa, salvarOrdem, moverOS,
          fetchConviasFotos, assinarConvias, subirFotoConvias, apagarFotoConvias,
          pedirFotosConvias, fetchPedidosConvias, casarFotosComEtapas,
@@ -647,6 +647,16 @@ function saveSess(s){try{
   s?sessionStorage.setItem(AUTH_STORE,JSON.stringify(s)):sessionStorage.removeItem(AUTH_STORE);
 }catch{}}
 
+/* O TOKEN ENTRA NAS CONSULTAS ANTES DE O REACT DESENHAR, e esta
+   linha solta é o que garante isso. Aplicá-lo dentro do efeito que
+   retoma a sessão não bastava: efeitos rodam DEPOIS do primeiro
+   desenho, e quatro consultas já tinham saído com a chave anônima
+   até lá — a auditoria, o vigia do `pendente_meta`, as notas e a
+   `os_entrada`. Fechado o anônimo, seriam quatro telas vazias.
+   Peguei medindo o cabeçalho de cada consulta no navegador, não
+   lendo o código. (04/12/2026) */
+usarSessao(loadSess()?.access_token);
+
 async function authLogin(email,senha){
   const res=await fetch(SUPABASE_URL+"/auth/v1/token?grant_type=password",
     {method:"POST",headers:{"apikey":SUPABASE_KEY,"Content-Type":"application/json"},
@@ -704,6 +714,7 @@ async function tokenFresco(sess){
   sess.access_token=novo.access_token;
   sess.refresh_token=novo.refresh_token;
   sess.expires_at=novo.expires_at;
+  usarSessao(novo.access_token);   // senão as 34 consultas seguem com o token vencido
   saveSess(sess);
   return sess.access_token;
 }
@@ -11546,6 +11557,7 @@ export default function App(){
       tok=novo.access_token;
       s.access_token=novo.access_token;s.refresh_token=novo.refresh_token;s.expires_at=novo.expires_at;
     }
+    usarSessao(tok);   // antes do fetchPerfil, não depois
     const perfil=await fetchPerfil(tok);
     /* PELA LISTA, como na tela de login. Esta cópia ficou para trás
        quando eu consertei a de lá, e é o mesmo defeito: ela não
@@ -11566,15 +11578,24 @@ export default function App(){
     saveSess(atual);setSess(atual);setRestaurando(false);
   })();},[]);
 
-  const entrar=useCallback(s=>{saveSess(s);setSess(s);setShowLogin(false);
+  const entrar=useCallback(s=>{usarSessao(s.access_token);saveSess(s);setSess(s);setShowLogin(false);
     if(s.perfil?.pode_producao)setActiveTab("producao");
     flash("Bem-vindo, "+(s.perfil?.nome||s.perfil?.email));},[]);
-  const sair=useCallback(()=>{saveSess(null);setSess(null);setActiveTab("pendente");flash("Sessão encerrada");},[]);
+  const sair=useCallback(()=>{usarSessao(null);saveSess(null);setSess(null);setActiveTab("pendente");flash("Sessão encerrada");},[]);
 
   const flash=(msg)=>{setToast(msg);setTimeout(()=>setToast(""),4000);};
   const saveFilters=useCallback((excSet,sort,unit)=>{saveLocal({excluded:[...excSet],sortBy:sort,activeUnit:unit});},[]);
 
-  useEffect(()=>{(async()=>{
+  /* A CARGA SÓ COMEÇA DEPOIS DO LOGIN, e isso é o que permite fechar
+     as tabelas para o anônimo depois. Antes ela disparava no instante
+     em que a página abria — com a chave anônima, porque ainda não
+     havia sessão —, e seguia assim a sessão inteira: entrar não
+     refazia a busca. Fechado o anônimo, a carteira viria vazia e a
+     tela diria "Carregando dados do Supabase…" para sempre.
+     `sess?.access_token` na dependência faz a busca acontecer quando
+     o token chega, e de novo se a pessoa trocar de conta.
+     (04/12/2026) */
+  useEffect(()=>{if(!sess?.access_token)return;(async()=>{
     const local=loadLocal();
     if(local){if(local.excluded?.length>0)setExcludedTSS(new Set(local.excluded));if(local.sortBy)setSortBy(local.sortBy);if(local.activeUnit)setActiveUnit(local.activeUnit);}
     let loaded=false;
@@ -11590,7 +11611,7 @@ export default function App(){
     // passar por "nenhuma nota": o menu some e ninguem desconfia.
     try{setNotas(await fetchTodasNotas());}catch(e){console.warn("Notas indisponiveis:",e.message);}
     setLoading(false);
-  })();},[]);
+  })();},[sess?.access_token]);
 
   const handleFile=useCallback(async(file)=>{
     if(!file)return;
