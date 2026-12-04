@@ -4911,7 +4911,12 @@ function Sidebar({activeUnit,setActiveUnit,unitCounts,collapsed,setCollapsed,nNo
         abas são os jeitos de olhar o trabalho; administrar quem entra
         é outra coisa, e misturar as duas faz a barra de abas virar
         gaveta de tudo. */}
-    {sess&&<div style={{borderTop:`1px solid ${C.border}`,padding:collapsed?"10px 0":"11px 12px"}}>
+    {/* A FOLGA DE BAIXO É MAIOR QUE A DE CIMA, de propósito: a lateral
+        tem 100vh, então o rodapé dela encosta na borda da tela, e ali
+        embaixo ainda passa a barra do Windows. "admin e sair tão no
+        limite lá embaixo, melhor subir um pouquinho só"
+        (Bryan, 04/12/2026). */}
+    {sess&&<div style={{borderTop:`1px solid ${C.border}`,padding:collapsed?"10px 0 20px":"11px 12px 24px"}}>
       {sess.perfil?.admin&&(collapsed
         ? <div onClick={onAdmin} title="Admin"
             style={{textAlign:"center",cursor:"pointer",fontSize:14,padding:"4px 0 8px"}}>🔑</div>
