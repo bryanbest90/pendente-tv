@@ -6022,6 +6022,7 @@ function LoginModal({onClose,onOk}){
   const [erro,setErro]=useState("");
   const [busy,setBusy]=useState(false);
   const [criando,setCriando]=useState(false);   // modo primeiro acesso
+  const [foco,setFoco]=useState("");            // qual campo está em foco, para o anel
   const [aviso,setAviso]=useState("");
 
   const criarConta=async()=>{
@@ -6064,42 +6065,119 @@ function LoginModal({onClose,onOk}){
     setBusy(false);
   };
 
-  const inp={width:"100%",boxSizing:"border-box",padding:"10px 12px",borderRadius:8,fontSize:13,
-    border:`1px solid ${C.border}`,background:C.cardAlt,color:C.text,outline:"none"};
+  const inp={width:"100%",boxSizing:"border-box",padding:"11px 13px",borderRadius:10,fontSize:13.5,
+    border:`1px solid ${C.border}`,background:C.cardAlt,color:C.text,outline:"none",
+    transition:"border-color .15s, box-shadow .15s"};
 
-  return <div onClick={onClose||undefined} style={{position:"fixed",inset:0,
-      background:onClose?"rgba(2,6,16,0.75)":C.bg,backdropFilter:onClose?"blur(4px)":"none",
-      zIndex:3000,display:"flex",alignItems:"center",justifyContent:"center",padding:16}}>
-    <div onClick={e=>e.stopPropagation()} style={{width:340,maxWidth:"100%",background:C.card,borderRadius:16,border:`1px solid ${C.border}`,padding:24,animation:"modalIn 0.2s ease"}}>
-      <div style={{textAlign:"center",marginBottom:18}}>
-        <div style={{fontSize:28,marginBottom:6}}>🔒</div>
-        <h3 style={{margin:0,fontSize:16,fontWeight:800}}>Pendente TV</h3>
-        <p style={{margin:"6px 0 0",fontSize:12,color:C.textDim}}>
-          {criando?"Primeiro acesso — escolha a sua senha":"Área restrita — entre com sua conta"}</p>
+  const campo=(props)=><div style={{display:"flex",flexDirection:"column",gap:5}}>
+    <span style={{fontSize:10,letterSpacing:.8,textTransform:"uppercase",color:C.textDim,
+      fontWeight:600}}>{props.rotulo}</span>
+    <input {...props.input} style={{...inp,
+      borderColor:props.foco?C.accent:C.border,
+      boxShadow:props.foco?`0 0 0 3px ${C.accentBg}`:"none"}}/>
+  </div>;
+
+  return <div onClick={onClose||undefined} style={{position:"fixed",inset:0,zIndex:3000,
+      display:"flex",alignItems:"center",justifyContent:"center",padding:"24px 16px",
+      overflowY:"auto",
+      /* FONTE E COR AQUI, e não herdadas: como modal, esta tela ficava
+         DENTRO do site e pegava as duas do contêiner de fora. Virando
+         a primeira página, não há mais de quem herdar — e o resultado
+         era texto quase invisível em serifa, no padrão do navegador.
+         Só aparece olhando. (04/12/2026) */
+      fontFamily:FONTE_UI, color:C.text,
+      /* O FUNDO É O DA PORTA DE ENTRADA, não um véu por cima do site:
+         desde 04/12/2026 esta tela é a primeira página, e não mais um
+         modal. Com `onClose` ela ainda é usada como modal (quando
+         alguém troca de conta), e aí volta a escurecer o que está
+         atrás. */
+      background:onClose?"rgba(2,6,16,0.78)":
+        `radial-gradient(1100px 620px at 50% -12%, #16304f 0%, ${C.bg} 62%)`,
+      backdropFilter:onClose?"blur(4px)":"none"}}>
+    <div onClick={e=>e.stopPropagation()} style={{width:392,maxWidth:"100%"}}>
+
+      {/* A MARCA. Um relógio porque o que este site faz é contar
+          prazo — e desenhado aqui, em SVG, para não depender de
+          arquivo nem de fonte de emoji, que muda de forma conforme o
+          sistema de quem abre. */}
+      <div style={{textAlign:"center",marginBottom:20}}>
+        <div style={{width:54,height:54,margin:"0 auto 13px",borderRadius:16,
+          display:"flex",alignItems:"center",justifyContent:"center",
+          background:"linear-gradient(145deg,#3b82f6,#1d4ed8)",
+          boxShadow:"0 10px 30px -10px rgba(59,130,246,.65)"}}>
+          <svg width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="#fff"
+            strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+            <circle cx="12" cy="12" r="9"/><path d="M12 7.2V12l3.1 1.9"/>
+          </svg>
+        </div>
+        <h3 style={{margin:0,fontSize:21,fontWeight:800,letterSpacing:-.3}}>Pendente TV</h3>
+        <p style={{margin:"5px 0 0",fontSize:12,color:C.textDim}}>
+          Controle de prazos · Polo Interlagos</p>
       </div>
-      <div style={{display:"flex",flexDirection:"column",gap:10}}>
-        <input style={inp} type="email" placeholder="e-mail" value={email} autoFocus
-          onChange={e=>setEmail(e.target.value)} onKeyDown={e=>e.key==="Enter"&&entrar()}/>
-        <input style={inp} type="password" placeholder="senha" value={senha}
-          onChange={e=>setSenha(e.target.value)}
-          onKeyDown={e=>e.key==="Enter"&&(criando?criarConta():entrar())}/>
-        {criando&&!erro&&!aviso&&<div style={{fontSize:11,color:C.textDim,lineHeight:1.45}}>
-          Use o e-mail que foi autorizado para você. A senha é sua — ninguém da empresa a vê.
-        </div>}
-        {aviso&&<div style={{fontSize:12,color:C.amber,background:C.amberBg,
-          border:`1px solid ${C.border}`,borderRadius:8,padding:"8px 10px",lineHeight:1.45}}>{aviso}</div>}
-        {erro&&<div style={{fontSize:12,color:C.red,background:C.redBg,border:`1px solid ${C.redBorder}`,borderRadius:8,padding:"8px 10px",lineHeight:1.4}}>{erro}</div>}
-        <button onClick={criando?criarConta:entrar} disabled={busy||!email||!senha}
-          style={{padding:"10px 0",borderRadius:8,fontSize:13,fontWeight:700,cursor:busy?"wait":"pointer",border:"1px solid rgba(59,130,246,0.4)",
-            background:busy?C.border:C.accentBg,color:busy?C.textDim:C.accent,opacity:(!email||!senha)?0.5:1}}>
-          {busy?(criando?"Criando…":"Entrando…"):(criando?"Criar minha senha e entrar":"Entrar")}
-        </button>
+
+      <div style={{background:C.card,borderRadius:16,border:`1px solid ${C.border}`,
+        padding:"24px 24px 20px",boxShadow:"0 24px 60px -24px rgba(0,0,0,.75)"}}>
+        <div style={{fontSize:13.5,fontWeight:700,marginBottom:3}}>
+          {criando?"Criar a sua senha":"Entrar"}</div>
+        <div style={{fontSize:11.5,color:C.textDim,marginBottom:17,lineHeight:1.5}}>
+          {criando
+            ? "Escolha uma senha sua. Ninguém da empresa a vê — nem quem administra o sistema."
+            : "Use o e-mail e a senha da sua conta."}
+        </div>
+
+        <div style={{display:"flex",flexDirection:"column",gap:13}}>
+          {campo({rotulo:"E-mail",foco:foco==="email",input:{
+            type:"email",placeholder:"nome@empresa.com",value:email,autoFocus:true,
+            onFocus:()=>setFoco("email"),onBlur:()=>setFoco(""),
+            onChange:e=>setEmail(e.target.value),
+            onKeyDown:e=>e.key==="Enter"&&(criando?criarConta():entrar())}})}
+          {campo({rotulo:criando?"Senha nova":"Senha",foco:foco==="senha",input:{
+            type:"password",placeholder:criando?"pelo menos 6 caracteres":"••••••••",value:senha,
+            onFocus:()=>setFoco("senha"),onBlur:()=>setFoco(""),
+            onChange:e=>setSenha(e.target.value),
+            onKeyDown:e=>e.key==="Enter"&&(criando?criarConta():entrar())}})}
+
+          {aviso&&<div style={{fontSize:12,color:C.amber,background:C.amberBg,
+            border:`1px solid rgba(245,158,11,.3)`,borderRadius:9,padding:"9px 11px",
+            lineHeight:1.45}}>{aviso}</div>}
+          {erro&&<div style={{fontSize:12,color:C.red,background:C.redBg,
+            border:`1px solid ${C.redBorder}`,borderRadius:9,padding:"9px 11px",
+            lineHeight:1.45}}>{erro}</div>}
+
+          <button onClick={criando?criarConta:entrar} disabled={busy||!email||!senha}
+            style={{padding:"11px 0",borderRadius:10,fontSize:13,fontWeight:700,marginTop:2,
+              cursor:(busy||!email||!senha)?"not-allowed":"pointer",border:"none",color:"#fff",
+              background:(busy||!email||!senha)?"#1e3a68":C.accent,
+              boxShadow:(busy||!email||!senha)?"none":"0 8px 22px -10px rgba(59,130,246,.9)",
+              transition:"background .15s"}}>
+            {busy?(criando?"Criando…":"Entrando…"):(criando?"Criar senha e entrar":"Entrar")}
+          </button>
+        </div>
+      </div>
+
+      {/* O CAMINHO DE QUEM NÃO TEM CONTA FICA FORA DO CARTÃO, com uma
+          linha dizendo o que acontece — senão "primeiro acesso" parece
+          outro jeito de entrar, e a pessoa tenta ali com uma senha que
+          ainda não existe. */}
+      <div style={{textAlign:"center",marginTop:15,fontSize:12,color:C.textDim}}>
+        {criando?"Já tem senha? ":"Primeira vez aqui? "}
         <button onClick={()=>{setCriando(c=>!c);setErro("");setAviso("");}}
-          style={{padding:"6px 0",borderRadius:8,fontSize:12,fontWeight:600,cursor:"pointer",
-            border:"none",background:"transparent",color:C.accent}}>
-          {criando?"já tenho senha — entrar":"primeiro acesso — ainda não tenho senha"}
+          style={{background:"none",border:"none",padding:0,cursor:"pointer",fontSize:12,
+            fontWeight:700,color:C.accent}}>
+          {criando?"entrar":"criar a sua senha"}
         </button>
-        {onClose&&<button onClick={onClose} style={{padding:"6px 0",borderRadius:8,fontSize:12,fontWeight:600,cursor:"pointer",border:"none",background:"transparent",color:C.textDim}}>cancelar</button>}
+        {!criando&&<div style={{fontSize:11,marginTop:4,color:C.textDim,opacity:.85}}>
+          Conta nova enxerga só a aba Pendente até ser liberada.
+        </div>}
+      </div>
+
+      {onClose&&<div style={{textAlign:"center",marginTop:14}}>
+        <button onClick={onClose} style={{background:"none",border:"none",cursor:"pointer",
+          fontSize:12,color:C.textDim}}>cancelar</button>
+      </div>}
+
+      <div style={{textAlign:"center",marginTop:22,fontSize:10.5,color:C.textDim,opacity:.6}}>
+        Desenvolvido por Bryan Mendes Deodato
       </div>
     </div>
   </div>;
