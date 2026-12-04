@@ -6341,6 +6341,37 @@ function ConviasCaso({sess,casoChave,caso,outrosCasos,onVoltar}){
   useEffect(()=>{ if(dados?.os?.length) recarregarFotos(dados.os.map(o=>o.numero_os)); },
     [dados,recarregarFotos]);
 
+  /* O VIGIA DA COLETA. Sem ele, clicar em "buscar fotos" não mudava
+     mais nada na tela: o robô levava uns minutos, terminava, e a
+     única forma de saber era sair da página e entrar de novo.
+     (Bryan, 04/12/2026)
+
+     Só roda enquanto há pedido na fila — tela parada não fica
+     batendo no banco —, e quando o último sai da fila ele busca as
+     fotos UMA vez e para sozinho. 15 segundos porque a coleta leva
+     minutos: olhar mais rápido não adianta e só gasta. */
+  const listaOS=useMemo(()=>(dados?.os||[]).map(o=>o.numero_os).join(","),[dados]);
+  const coletando=useMemo(()=>pedidos.some(p=>["na_fila","coletando"].includes(p.estado)
+    &&listaOS.split(",").includes(String(p.numero_os))),[pedidos,listaOS]);
+
+  useEffect(()=>{
+    if(!coletando||!listaOS) return;
+    let vivo=true;
+    const t=setInterval(async()=>{
+      try{
+        const ps=await fetchPedidosConvias(sess.access_token,listaOS.split(","));
+        if(!vivo) return;
+        setPedidos(ps);
+        const aindaNaFila=ps.some(p=>["na_fila","coletando"].includes(p.estado)
+          &&listaOS.split(",").includes(String(p.numero_os)));
+        /* Terminou: as fotos novas só existem depois disto. Recarregar
+           a cada volta do vigia faria as miniaturas piscarem à toa. */
+        if(!aindaNaFila) await recarregarFotos(listaOS.split(","));
+      }catch{ /* a próxima volta tenta de novo */ }
+    },15000);
+    return()=>{vivo=false;clearInterval(t);};
+  },[coletando,listaOS,sess?.access_token,recarregarFotos]);
+
   const porOS=useMemo(()=>{
     if(!dados) return [];
     return dados.os.map(o=>{
@@ -6493,6 +6524,12 @@ function ConviasCaso({sess,casoChave,caso,outrosCasos,onVoltar}){
     {erro&&<div style={{color:C.amber,fontSize:13,marginBottom:12}}>{erro}</div>}
     {carregando&&<div style={{color:C.textDim,fontSize:13}}>Carregando…</div>}
 
+    {coletando&&<div style={{marginBottom:12,padding:"8px 12px",borderRadius:9,fontSize:12,
+        border:`1px solid rgba(59,130,246,0.4)`,background:C.accentBg,color:C.accent}}>
+      🤖 O robô está buscando as fotos no GEOCALL. Leva alguns minutos e a tela se atualiza
+      sozinha quando ele terminar — não precisa sair e voltar.
+    </div>}
+
     {lupa&&<LupaConvias foto={lupa} urls={urls} sess={sess} onFechar={()=>setLupa(null)}
       onApagou={async()=>{setLupa(null);await recarregarFotos(dados.os.map(o=>o.numero_os));}}/>}
 
@@ -6551,7 +6588,19 @@ function ConviasCaso({sess,casoChave,caso,outrosCasos,onVoltar}){
           grade, vê as fotos que estão lá e não tem como saber que
           faltam três. O anti-objetivo deste projeto é taxativo sobre
           isso. (03/12/2026) */}
-      {o.ultimo&&o.ultimo.estado==="falhou"&&
+      {/* "NENHUMA FOTO" NÃO É DEFEITO DO ROBÔ. O GEOCALL guarda foto
+          de baixa feita pelo PDA, no campo; baixa interna não carrega
+          foto nenhuma, e é o que a bolinha verde do Status de
+          Validação indica. O robô marca o pedido como falhou porque,
+          para o orquestrador, pedido sem resultado é falha — mas na
+          tela isso aparecia como "a coleta falhou", e quem lê conclui
+          que o robô está quebrado. (04/12/2026) */}
+      {o.ultimo&&o.ultimo.estado==="falhou"&&/nenhuma foto/i.test(String(o.ultimo.erro||""))&&
+        <div style={{fontSize:11,color:C.textDim,marginBottom:7,lineHeight:1.45}}>
+          O GEOCALL não tem foto desta OS — costuma ser baixa feita internamente, que não carrega
+          foto. Havendo foto noutro lugar, suba-a pelo + da etapa.
+        </div>}
+      {o.ultimo&&o.ultimo.estado==="falhou"&&!/nenhuma foto/i.test(String(o.ultimo.erro||""))&&
         <div style={{fontSize:11,color:C.red,marginBottom:7,lineHeight:1.45}}>
           ⚠ A última coleta do robô falhou{o.ultimo.erro?`: ${o.ultimo.erro}`:"."} Clique em buscar
           fotos para tentar de novo.
