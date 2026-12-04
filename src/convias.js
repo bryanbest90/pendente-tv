@@ -324,6 +324,34 @@ export async function fetchConviasRobo(tok) {
   return { varredura, coletas, porOS };
 }
 
+/* VARRER AGORA, à mão.
+   A varredura automática só enfileira das 19h às 7h, porque o robô
+   entra no GEOCALL com o login do Bryan e sessão de robô disputando
+   com sessão de gente derruba a coleta (medido em 26/11, e de novo na
+   primeira rodada automática, 04/12 às 09:21). Mas testar precisa ser
+   possível na hora:
+     "tenho que ter a opção de fazer essa varredura manualmente, só
+      para nossos testes" (Bryan, 04/12/2026)
+
+   O `p_forcar` passa por cima do relógio, da carteira e da janela.
+   Quem pode chamar é conferido DENTRO da função, no banco, pelo
+   `pode_convias` — não aqui. */
+export async function varrerConviasAgora(tok, teto = 8) {
+  const r = await fetch(`${SUPABASE_URL}/rest/v1/rpc/convias_enfileirar`, {
+    method: "POST", headers: { ...authHeaders(tok), "Content-Type": "application/json" },
+    body: JSON.stringify({ p_teto_novas: teto, p_minimo_min: 0, p_forcar: true }),
+  });
+  if (!r.ok) {
+    const t = await r.text();
+    /* 404 do PostgREST aqui é o arquivo de SQL não rodado — e vale
+       dizer isso em vez de mostrar o texto cru, que não ajuda. */
+    throw new Error(r.status === 404
+      ? "a varredura não existe no banco — rode o sql/convias_coleta.sql"
+      : (t.slice(0, 200) || `erro ${r.status}`));
+  }
+  return r.json();   // [{numero_os, motivo}, ...]
+}
+
 /* POR QUE A OS VAI VOLTAR — e as duas respostas não valem o mesmo.
    O banco escreve o motivo em texto justamente para separar "a equipe
    ainda não terminou" (espera, não é defeito) de "não conseguimos

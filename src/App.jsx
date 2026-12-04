@@ -8,7 +8,7 @@ import { SUPABASE_URL, SUPABASE_KEY, HEADERS, authHeaders } from "./supabase.js"
 import { fetchConviasCasos, fetchConviasCaso, ordenarEtapas, criarEtapa, apagarEtapa, salvarOrdem, moverOS,
          fetchConviasFotos, assinarConvias, subirFotoConvias, apagarFotoConvias,
          pedirFotosConvias, fetchPedidosConvias, casarFotosComEtapas,
-         fetchConviasRobo, porqueVolta } from "./convias.js";
+         fetchConviasRobo, porqueVolta, varrerConviasAgora } from "./convias.js";
 
 // A sessao do login precisa chegar la no fundo, no modal de OS, e
 // so para saber se aparece o lapis de cadastrar coordenada. Passar
@@ -6302,7 +6302,8 @@ function ConviasView({sess}){
         "Nunca coletada" é dito como DÍVIDA e não como defeito: são as
         OS que o robô ainda vai visitar, 8 por varredura, de propósito
         (ver o teto no sql/convias_coleta.sql). */}
-    {robo&&<ConviasFaixaRobo robo={robo} totalOS={casos?casos.reduce((s,c)=>s+(c.os_count||0),0):0}/>}
+    {robo&&<ConviasFaixaRobo robo={robo} tok={sess?.access_token} aoVarrer={recarregar}
+      totalOS={casos?casos.reduce((s,c)=>s+(c.os_count||0),0):0}/>}
     {robo===null&&!carregando&&
       <div style={{fontSize:11.5,color:C.textDim,marginBottom:12,padding:"8px 11px",
         borderRadius:9,background:C.cardAlt,border:`1px solid ${C.border}`}}>
@@ -6330,7 +6331,9 @@ function ConviasView({sess}){
    sincronizam na rua, mas as fotos ainda não aparecem no GEOCALL".
    Essas OS não são dadas por encerradas, e dizer isso na tela é o que
    separa "sem foto porque não tem" de "sem foto porque ainda não". */
-function ConviasFaixaRobo({robo,totalOS}){
+function ConviasFaixaRobo({robo,totalOS,tok,aoVarrer}){
+  const [varrendo,setVarrendo]=useState(false);
+  const [recado,setRecado]=useState("");
   const v=robo.varredura, cs=robo.coletas||[];
   const coletadas=cs.filter(c=>c.coletada_em);
   /* AS TRÊS RAZÕES DE VOLTAR CONTAM SEPARADO. Juntas num número só,
@@ -6372,6 +6375,37 @@ function ConviasFaixaRobo({robo,totalOS}){
       Nessas, a foto está no GEOCALL e não veio — etapa que não abriu ou download que falhou.
       O robô insiste, mas vale conferir no GEOCALL se continuar aparecendo.
     </span>}
+
+    {/* VARRER AGORA, À MÃO. A varredura automática só enfileira das
+        19h às 7h: o robô entra no GEOCALL com o login do Bryan, e
+        sessão de robô disputando com sessão de gente derruba a coleta
+        (medido em 26/11, e de novo na primeira rodada automática, em
+        04/12 às 09:21). O botão existe porque testar precisa ser
+        possível na hora — e o aviso ao lado existe porque usá-lo às
+        2h da tarde põe o robô dentro do GEOCALL junto com quem
+        clicou. (Bryan, 04/12/2026) */}
+    <span style={{flexBasis:"100%",display:"flex",gap:9,alignItems:"center",flexWrap:"wrap",marginTop:2}}>
+      <button onClick={async()=>{
+        setVarrendo(true);setRecado("");
+        try{
+          const n=await varrerConviasAgora(tok);
+          setRecado(n.length
+            ? `${n.length} OS na fila: ${n.map(x=>`${x.numero_os} (${x.motivo})`).join(", ")}`
+            : "nada novo para coletar agora");
+          await aoVarrer?.();
+        }catch(e){ setRecado("não deu: "+String(e.message||e)); }
+        setVarrendo(false);
+      }} disabled={varrendo}
+        style={{fontSize:10.5,padding:"4px 10px",borderRadius:7,cursor:varrendo?"wait":"pointer",
+          background:"transparent",color:C.textMuted,border:`1px solid ${C.border}`}}>
+        {varrendo?"varrendo…":"varrer agora"}
+      </button>
+      <span style={{fontSize:10,color:C.textDim}}>
+        Sozinho, o robô só busca das 19h às 7h, para não disputar o GEOCALL com você.
+        Forçando agora, saia do GEOCALL enquanto ele coleta.
+      </span>
+    </span>
+    {recado&&<span style={{flexBasis:"100%",fontSize:10.5,color:C.textMuted}}>{recado}</span>}
   </div>;
 }
 

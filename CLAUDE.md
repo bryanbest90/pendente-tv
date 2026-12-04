@@ -982,6 +982,40 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   atualizados viram quinze na fila, e o ritmo é controlado onde já
   era — o robô drena um por vez e cede a vez ao orquestrador.
 
+- **A VARREDURA AUTOMÁTICA SÓ ENFILEIRA DE NOITE, das 19h às 7h.** O
+  robô de fotos entra no GEOCALL com o login do Bryan (552656), e
+  sessão de robô disputando com sessão de gente derruba a coleta —
+  medido em 26/11/2026. A regra de uso que nasceu dali ("não mexer no
+  GEOCALL enquanto houver pedido sendo coletado") funcionava porque a
+  coleta só acontecia quando alguém clicava; **a automação quebrou
+  essa premissa, e eu não tinha pensado nisso.** A prova veio na
+  primeira rodada de verdade: 04/12/2026, 09:21, a primeira OS falhou
+  nas duas tentativas enquanto o Bryan trabalhava no sistema.
+
+  **A janela vale só para ENFILEIRAR, nunca para coletar.** A fila
+  continua sendo drenada a qualquer hora, porque pedido de gente tem
+  de ser atendido no instante em que a pessoa clica — e ela sabe sair
+  do GEOCALL, o robô não.
+
+  **E existe o botão "varrer agora" na aba**, que passa por cima do
+  relógio, da carteira e da janela (`p_forcar`). *(Bryan, 04/12/2026:
+  "tenho que ter a opção de fazer essa varredura manualmente, só para
+  nossos testes".)* Para o botão existir, o `convias_enfileirar`
+  precisou ser `SECURITY DEFINER` — quem está logado não tem, e não
+  deve ter, escrita na `convias_coleta` nem na `analise_pedido`. **A
+  trava passou a ser de duas peças que andam juntas:** o `IF` no
+  começo do corpo libera quem vem sem `auth.uid()`, porque esse é o
+  robô, e é o `REVOKE ... FROM anon` que impede a chave do bundle de
+  chegar a esse corpo — ela também vem sem uid. Tendo uid, a pessoa
+  precisa do `pode_convias`. Provado no Postgres local: robô de dia
+  dá 0, robô forçando passa, gente sem `pode_convias` é recusada,
+  gente com ele passa.
+
+  **A alternativa descartada** era trocar o robô de fotos para a conta
+  emprestada do funcionário da Sabesp (40043). O Bryan já tinha
+  decidido em 26/11 não depender dela, e continua valendo: conta cuja
+  senha a gente não controla é dependência pior que esperar a noite.
+
 - **GENTE NA FRENTE DE ROBÔ, na fila do `analise_pedido`.** A fila é
   FIFO e é a mesma para a Análise e para o CONVIAS; com a varredura
   enchendo-a sozinha, quem clicasse entrava atrás de até uma hora e

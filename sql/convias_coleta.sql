@@ -269,13 +269,43 @@ SELECT a.numero_os,
 -- orquestrador, que é onde o controle de ritmo tem de estar.
 --   (Bryan, 04/12/2026: "e se as equipes atualizarem 15 serviços em
 --    uma hora?")
+--
+-- A VARREDURA AUTOMÁTICA SÓ ENFILEIRA DE NOITE, das 19h às 7h.
+-- O robô de fotos entra no GEOCALL com o login DO BRYAN (552656), e
+-- sessão do robô disputando com sessão de gente derruba a coleta —
+-- está medido e escrito no CLAUDE.md desde 26/11/2026. A regra de uso
+-- que nasceu dali ("não mexer no GEOCALL enquanto houver pedido sendo
+-- coletado") funcionava porque a coleta só acontecia quando alguém
+-- clicava. Com a varredura automática isso mudou, e na primeira
+-- rodada de verdade a prova veio na hora: 04/12/2026, 09:21, a
+-- primeira OS falhou nas duas tentativas enquanto o Bryan trabalhava
+-- no sistema.
+--   (Bryan, 04/12/2026, aceitando o conserto e pedindo o botão:
+--    "tenho que ter a opção de fazer essa varredura manualmente, só
+--    para nossos testes")
+--
+-- A JANELA VALE SÓ PARA ENFILEIRAR, nunca para coletar. A fila
+-- continua sendo drenada a qualquer hora, porque pedido de GENTE tem
+-- de ser atendido na hora em que a pessoa clica — e ela sabe sair do
+-- GEOCALL, o robô não.
+--
+-- `p_forcar` PASSA POR CIMA DE TUDO: do relógio, da carteira e da
+-- janela. É por ele que o botão "varrer agora" da aba funciona, e é
+-- por isso que esta função precisa ser SECURITY DEFINER (ver a nota
+-- das permissões no fim do arquivo).
 -- ------------------------------------------------------------
 CREATE OR REPLACE FUNCTION convias_enfileirar(
   p_teto_novas INT     DEFAULT 8,
   p_minimo_min INT     DEFAULT 20,
   p_forcar     BOOLEAN DEFAULT false
 ) RETURNS TABLE (numero_os TEXT, motivo TEXT)
-LANGUAGE plpgsql AS $$
+LANGUAGE plpgsql
+/* SECURITY DEFINER para o botão da aba poder chamá-la: quem está
+   logado não tem (e não deve ter) escrita na `convias_coleta` nem na
+   `analise_pedido`. Quem decide se pode é o IF no começo do corpo, e
+   o `SET search_path` impede que alguém plante uma tabela com nome
+   igual num esquema que venha antes. */
+SECURITY DEFINER SET search_path = public AS $$
 /* As colunas que a função devolve (`numero_os`, `motivo`) têm o mesmo
    nome de colunas das tabelas, e aí o `ON CONFLICT (numero_os)` sai
    como "referência ambígua". Isto manda o plpgsql resolver sempre
@@ -289,9 +319,31 @@ DECLARE
   v_quando     TIMESTAMPTZ;
   v_olhadas    INT := 0;
 BEGIN
+  /* QUEM PODE CHAMAR. A função é SECURITY DEFINER, então a trava tem
+     de estar aqui dentro também, e não só no GRANT:
+       - `auth.uid()` nulo = chave de serviço, o robô. `anon` também
+         tem uid nulo, e é por isso que o REVOKE do fim do arquivo é
+         metade desta trava: sem EXECUTE, a chave do bundle não chega
+         a rodar este corpo.
+       - tendo uid, a pessoa precisa do `pode_convias`. É a mesma
+         trava da aba, no mesmo lugar: o banco. */
+  IF auth.uid() IS NOT NULL AND NOT tem_convias() THEN
+    RAISE EXCEPTION 'a varredura do CONVIAS não é sua para rodar';
+  END IF;
+
   SELECT m.updated_at INTO v_cart_agora FROM pendente_meta m WHERE m.id = 1;
   SELECT v.carteira_em, v.quando INTO v_cart_vista, v_quando
     FROM convias_varredura v WHERE v.id = 1;
+
+  /* FORA DA JANELA DA NOITE: não enfileira. Ver a nota grande acima —
+     é a disputa de sessão no GEOCALL com o login do próprio Bryan.
+     O fuso é escrito, porque o servidor roda em UTC e "19h" aqui não
+     é 19h lá: sem isto a janela abriria às 16h da tarde dele. */
+  IF NOT p_forcar
+     AND (now() AT TIME ZONE 'America/Sao_Paulo')::TIME >= TIME '07:00'
+     AND (now() AT TIME ZONE 'America/Sao_Paulo')::TIME <  TIME '19:00' THEN
+    RETURN;
+  END IF;
 
   /* NÃO É HORA: a carteira é a mesma e o relógio não venceu. Sai sem
      escrever nada, para a tela continuar mostrando a varredura de
@@ -613,13 +665,20 @@ ON CONFLICT (numero_os) DO NOTHING;
 -- A tela só LÊ, e com a trava da aba: a OS de CONVIAS e o que já foi
 -- coletado dela são do Bryan ("não, por enquanto só eu").
 -- ------------------------------------------------------------
-REVOKE ALL ON FUNCTION convias_enfileirar(INT, INT, BOOLEAN) FROM PUBLIC, anon, authenticated;
-/* O GRANT para a chave de serviço é ESCRITO, não herdado. O Supabase
-   concede EXECUTE a `service_role` por DEFAULT PRIVILEGES, então sem
-   esta linha funcionaria hoje — e quebraria no dia em que alguém
+/* A CHAVE ANÔNIMA NÃO CHAMA A VARREDURA, e aqui isso é metade da
+   trava: a função é SECURITY DEFINER e o IF de dentro dela libera
+   quem vem sem `auth.uid()`, porque esse é o robô. `anon` também vem
+   sem uid — então é este REVOKE que o impede de chegar ao corpo. As
+   duas linhas andam juntas; tirar uma abre a porta. */
+REVOKE ALL ON FUNCTION convias_enfileirar(INT, INT, BOOLEAN) FROM PUBLIC, anon;
+/* Os GRANT são ESCRITOS, não herdados. O Supabase concede EXECUTE a
+   `service_role` e a `authenticated` por DEFAULT PRIVILEGES, então sem
+   estas linhas funcionaria hoje — e quebraria no dia em que alguém
    mudasse os padrões, com o PostgREST devolvendo 404 e o robô dizendo
-   que o arquivo não foi rodado. Erro certo, causa errada. */
-GRANT EXECUTE ON FUNCTION convias_enfileirar(INT, INT, BOOLEAN) TO service_role;
+   que o arquivo não foi rodado. Erro certo, causa errada.
+   `authenticated` entra por causa do botão "varrer agora" da aba; o
+   `pode_convias` é conferido dentro da função. */
+GRANT EXECUTE ON FUNCTION convias_enfileirar(INT, INT, BOOLEAN) TO service_role, authenticated;
 
 ALTER TABLE convias_coleta    ENABLE ROW LEVEL SECURITY;
 ALTER TABLE convias_varredura ENABLE ROW LEVEL SECURITY;
