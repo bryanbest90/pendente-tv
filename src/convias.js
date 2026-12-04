@@ -416,3 +416,224 @@ export function casarFotosComEtapas(etapas, fotos) {
   }
   return { porEtapa, soltas };
 }
+
+/* ── O relatório técnico de vistoria ──────────────────────
+   Tudo aqui sai do modelo que o Bryan mandou em 04/12/2026
+   (`DI - ESTRADA DO PORTO 98 - POLO INTERLAGOS.pdf`), não de uma ideia
+   de como um relatório deveria ser. O que o banco guarda está no
+   sql/convias_relatorio.sql.
+
+   É DO CASO, não da OS: o cabeçalho do modelo traz duas OS na mesma
+   linha, que são dois serviços no mesmo buraco. */
+export async function fetchRelatorio(tok, casoChave) {
+  const h = authHeaders(tok);
+  const [d, f, m, cfg] = await Promise.all([
+    fetch(`${SUPABASE_URL}/rest/v1/convias_relatorio?caso_chave=eq.${igual(casoChave)}&select=*`, { headers: h }),
+    fetch(`${SUPABASE_URL}/rest/v1/convias_relatorio_foto?caso_chave=eq.${igual(casoChave)}` +
+          `&select=foto_id,rotulo,posicao&order=posicao.asc,foto_id.asc`, { headers: h }),
+    fetch(`${SUPABASE_URL}/rest/v1/convias_nota_modelo?select=id,titulo,texto,ordem&order=ordem.asc,id.asc`, { headers: h }),
+    fetch(`${SUPABASE_URL}/rest/v1/convias_config?select=chave,valor`, { headers: h }),
+  ]);
+  /* Sem as tabelas, a aba continua funcionando sem o relatório — é o
+     mesmo trato do `fetchConviasRobo`: arquivo de SQL não rodado é
+     estado conhecido, não erro para derrubar a tela. */
+  if (!d.ok || !f.ok || !m.ok || !cfg.ok) return null;
+  return {
+    dados: (await d.json())[0] || null,
+    fotos: await f.json(),
+    modelos: await m.json(),
+    /* O logotipo é configuração global (uma linha), não do caso: a
+       marca do cabeçalho é a mesma em todo relatório. */
+    config: Object.fromEntries((await cfg.json()).map(r => [r.chave, r.valor])),
+  };
+}
+
+export async function salvarRelatorio(tok, casoChave, campos, usuarioId, nome) {
+  const r = await fetch(`${SUPABASE_URL}/rest/v1/convias_relatorio?on_conflict=caso_chave`, {
+    method: "POST",
+    headers: { ...authHeaders(tok), "Content-Type": "application/json",
+               Prefer: "resolution=merge-duplicates,return=representation" },
+    body: JSON.stringify([{ caso_chave: casoChave, ...campos,
+      atualizado_em: new Date().toISOString(),
+      atualizado_por: usuarioId || null, atualizado_por_nome: nome || null }]),
+  });
+  if (!r.ok) throw new Error((await r.text()).slice(0, 200));
+  return (await r.json())[0];
+}
+
+/* A ESCOLHA DAS FOTOS É GRAVADA INTEIRA, apagando e regravando. A
+   alternativa — comparar o que mudou e mandar só a diferença — é mais
+   código para um conjunto de no máximo algumas dezenas de linhas, e
+   erra calada quando a conta da diferença erra. */
+export async function salvarRelatorioFotos(tok, casoChave, lista) {
+  const h = { ...authHeaders(tok), "Content-Type": "application/json" };
+  const d = await fetch(`${SUPABASE_URL}/rest/v1/convias_relatorio_foto?caso_chave=eq.${igual(casoChave)}`,
+    { method: "DELETE", headers: h });
+  if (!d.ok) throw new Error((await d.text()).slice(0, 200));
+  if (!lista.length) return;
+  const r = await fetch(`${SUPABASE_URL}/rest/v1/convias_relatorio_foto`, {
+    method: "POST", headers: h,
+    body: JSON.stringify(lista.map((x, i) => ({
+      caso_chave: casoChave, foto_id: x.foto_id, rotulo: x.rotulo, posicao: i })))
+  });
+  if (!r.ok) throw new Error((await r.text()).slice(0, 200));
+}
+
+export async function salvarNotaModelo(tok, titulo, texto, nome) {
+  const r = await fetch(`${SUPABASE_URL}/rest/v1/convias_nota_modelo`, {
+    method: "POST",
+    headers: { ...authHeaders(tok), "Content-Type": "application/json", Prefer: "return=representation" },
+    body: JSON.stringify([{ titulo, texto, ordem: 100, criado_por_nome: nome || null }]),
+  });
+  if (!r.ok) throw new Error((await r.text()).slice(0, 200));
+  return (await r.json())[0];
+}
+
+/* O MODELO ESCREVE "ESTRADA DO PORTO" e "Nº: 98" em campos separados,
+   e a nossa `os_entrada` guarda os dois juntos numa string só. A
+   separação é pela ÚLTIMA vírgula, porque o nome da rua pode ter
+   vírgula e o número não tem. Não achando número, devolve tudo como
+   rua e deixa o Nº vazio — chutar um número num documento que vai
+   para a prefeitura é pior que deixar em branco. */
+export function partirEndereco(completo) {
+  const s = String(completo || "").trim();
+  const m = s.match(/^(.*),\s*([0-9][0-9A-Za-z\-/]*)\s*$/);
+  return m ? { rua: m[1].trim(), numero: m[2].trim() } : { rua: s, numero: "" };
+}
+
+/* ── O PDF ────────────────────────────────────────────────
+   Abre uma ABA NOVA com o documento pronto e chama a impressão, onde
+   a pessoa escolhe "Salvar como PDF". Uma aba isolada e não um canto
+   da tela: o CSS de impressão do relatório não encosta no do site, e
+   o navegador cuida de quebra de página e margem, que é trabalho dele.
+
+   A NOTA FICA NUM `<tfoot>`, e isso não é detalhe de estilo: é como o
+   navegador a repete no pé de TODA página sem a gente contar linha. É
+   a mesma coisa que o Word faz no modelo, e foi conferido gerando o
+   PDF de três páginas e lendo as três.
+
+   `page-break-inside: avoid` em cada bloco: foto partida ao meio por
+   uma quebra de página num documento que vai para a prefeitura é
+   defeito visível a olho nu. */
+export function imprimirRelatorio({ cab, nota, osTexto, logo, blocos }) {
+  const E = (t) => String(t ?? "").replace(/[&<>"]/g,
+    c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;" }[c]));
+  const dataBR = (() => {
+    const m = String(cab.data_relatorio || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    return m ? `${m[3]}/${m[2]}/${m[1]}` : E(cab.data_relatorio);
+  })();
+
+  const rodape = `
+    <div class="nota">
+      <p><b>Nota:</b> ${E(nota).replace(/\n/g, "<br>")}</p>
+      <p><b>Metragem executada:</b> ${E(cab.metragem)}</p>
+      <p><b>Revestimento:</b> ${E(cab.asfalto)}</p>
+    </div>`;
+
+  const corpo = blocos.map(b => `
+    <tbody class="bloco">
+      <tr><td colspan="3" class="faixa">${E(b.rotulo)}</td></tr>
+      <tr><td colspan="3" class="foto"><img src="${E(b.url)}" alt=""></td></tr>
+    </tbody>`).join("");
+
+  const html = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
+<title>Relatório técnico de vistoria — ${E(cab.endereco)}, ${E(cab.numero)}</title>
+<style>
+  @page { size: A4; margin: 10mm; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:11pt/1.35 Calibri,Carlito,"Segoe UI",Arial,sans-serif; color:#000; }
+  table { width:100%; border-collapse:collapse; table-layout:fixed; }
+  td { border:1px solid #000; padding:3px 6px; vertical-align:middle; }
+  .titulo td { text-align:center; }
+  .titulo h1 { margin:0; font-size:19pt; font-weight:700; line-height:1.15; }
+  .logo { width:27%; text-align:center; padding:4px; }
+  .logo img { max-width:100%; max-height:22mm; }
+  .cabecalho td { font-weight:700; font-size:10.5pt; }
+  .faixa { background:#5b9bd5; color:#fff; font-weight:700; text-align:center;
+           letter-spacing:.5px; font-size:10.5pt; }
+  .foto { text-align:center; padding:6px; }
+  /* 85mm deixa DOIS blocos por página com folga para o rodapé; mais
+     que isso e a segunda foto é empurrada sozinha para a página
+     seguinte, deixando meia folha em branco. */
+  .foto img { max-width:96%; max-height:85mm; }
+  .bloco { page-break-inside:avoid; break-inside:avoid; }
+  .nota { border:1px solid #000; border-top:none; padding:4px 6px;
+          font-size:10pt; text-align:justify; }
+  .nota p { margin:0 0 1px; font-weight:700; }
+  .vazio { color:#fff; }
+</style></head><body>
+
+<table>
+  <tr class="titulo">
+    <td colspan="2"><h1>RELATÓRIO TÉCNICO DE VISTORIA<br>INTERLAGOS</h1></td>
+    <td class="logo">${logo ? `<img src="${E(logo)}" alt="">` : '<span class="vazio">.</span>'}</td>
+  </tr>
+</table>
+<table class="cabecalho">
+  <tr><td style="width:55%">ENDEREÇO: ${E(cab.endereco)}</td>
+      <td style="width:22%">Nº: ${E(cab.numero)}</td>
+      <td>ASFALTO: ${E(cab.asfalto)}</td></tr>
+  <tr><td>PROCESSO: ${E(cab.processo)}</td>
+      <td colspan="2">DATA: ${dataBR}</td></tr>
+  <tr><td>O.S: ${E(osTexto)}</td>
+      <td colspan="2">METRAGEM: ${E(cab.metragem)}</td></tr>
+</table>
+
+<table>
+  <tfoot><tr><td colspan="3" style="border:none;padding:0">${rodape}</td></tr></tfoot>
+  ${corpo}
+</table>
+
+<script>
+  /* ESPERA AS FOTOS CARREGAREM ANTES DE IMPRIMIR. Sem isto o
+     navegador abre a janela de impressão com as imagens pela metade,
+     e o PDF sai com molduras vazias — e quem salvou não tem como
+     saber, porque a janela de impressão já cobriu a tela. */
+  var imgs = Array.prototype.slice.call(document.images);
+  var faltam = imgs.filter(function (i) { return !i.complete; }).length;
+  function pronto() { if (--faltam <= 0) setTimeout(function(){ window.print(); }, 150); }
+  if (!faltam) setTimeout(function(){ window.print(); }, 150);
+  else imgs.forEach(function (i) {
+    if (i.complete) return;
+    i.addEventListener('load', pronto); i.addEventListener('error', pronto);
+  });
+<\/script>
+</body></html>`;
+
+  const w = window.open("", "_blank");
+  if (!w) throw new Error("o navegador bloqueou a aba nova — libere o pop-up deste site");
+  w.document.write(html);
+  w.document.close();
+}
+
+/* ── O logotipo do cabeçalho ──────────────────────────────
+   O modelo traz a marca da Sabesp no canto. O site NÃO a desenha e
+   não a embute no código: ela é marca registrada deles, e um
+   documento oficial com a marca redesenhada por mim seria pior que um
+   sem marca nenhuma. Quem envia o arquivo é o Bryan, que já o usa nos
+   documentos da empresa.
+
+   O caminho leva a hora na frente para o navegador não servir a
+   imagem velha do cache depois de uma troca, e o `upsert` evita
+   deixar lixo quando se troca duas vezes no mesmo segundo. */
+export async function salvarLogoRelatorio(tok, blob) {
+  const ext = (blob.type || "").includes("png") ? "png"
+            : (blob.type || "").includes("svg") ? "svg" : "jpg";
+  const caminho = `config/logo-relatorio-${Date.now()}.${ext}`;
+  const env = await fetch(`${SUPABASE_URL}/storage/v1/object/convias-fotos/${encodeURI(caminho)}`, {
+    method: "POST",
+    headers: { ...authHeaders(tok), "Content-Type": blob.type || "image/png", "x-upsert": "true" },
+    body: blob,
+  });
+  if (!env.ok) throw new Error(await textoDoErro(env, "Não consegui subir o logotipo"));
+
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/convias_config?on_conflict=chave`, {
+    method: "POST",
+    headers: { ...authHeaders(tok), "Content-Type": "application/json",
+               Prefer: "resolution=merge-duplicates" },
+    body: JSON.stringify([{ chave: "logo_caminho", valor: caminho, mexido_em: new Date().toISOString() }]),
+  });
+  if (!res.ok) throw new Error(await textoDoErro(res,
+    "O logotipo subiu mas não consegui guardar onde ele ficou"));
+  return caminho;
+}

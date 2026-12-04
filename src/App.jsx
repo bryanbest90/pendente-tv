@@ -8,7 +8,9 @@ import { SUPABASE_URL, SUPABASE_KEY, HEADERS, authHeaders } from "./supabase.js"
 import { fetchConviasCasos, fetchConviasCaso, ordenarEtapas, criarEtapa, apagarEtapa, salvarOrdem, moverOS,
          fetchConviasFotos, assinarConvias, subirFotoConvias, apagarFotoConvias,
          pedirFotosConvias, fetchPedidosConvias, casarFotosComEtapas,
-         fetchConviasRobo, porqueVolta, varrerConviasAgora } from "./convias.js";
+         fetchConviasRobo, porqueVolta, varrerConviasAgora,
+         fetchRelatorio, salvarRelatorio, salvarRelatorioFotos, salvarNotaModelo,
+         partirEndereco, imprimirRelatorio, salvarLogoRelatorio } from "./convias.js";
 
 // A sessao do login precisa chegar la no fundo, no modal de OS, e
 // so para saber se aparece o lapis de cadastrar coordenada. Passar
@@ -6427,6 +6429,8 @@ function ConviasCaso({sess,casoChave,caso,outrosCasos,onVoltar}){
   const [lupa,setLupa]=useState(null);
   const [subindo,setSubindo]=useState(null);     // etapa_chave recebendo foto
   const [robo,setRobo]=useState(undefined);      // undefined=lendo, null=sem as tabelas
+  const [relatorio,setRelatorio]=useState(null); // null=sem as tabelas do relatório
+  const [montando,setMontando]=useState(false);
   const arrastada=useRef(null);
 
   const recarregar=useCallback(async()=>{
@@ -6457,6 +6461,15 @@ function ConviasCaso({sess,casoChave,caso,outrosCasos,onVoltar}){
       setRobo(await fetchConviasRobo(sess.access_token));
     }catch(e){ setErro(String(e.message||e)); }
   },[sess?.access_token]);
+
+  /* O relatório é lido uma vez, com o caso. `null` quer dizer que o
+     sql/convias_relatorio.sql ainda não foi rodado — e aí o botão nem
+     aparece, em vez de aparecer e dar erro ao clicar. */
+  useEffect(()=>{let vivo=true;
+    (async()=>{ const r=await fetchRelatorio(sess?.access_token,casoChave);
+                if(vivo) setRelatorio(r); })();
+    return()=>{vivo=false;};
+  },[sess?.access_token,casoChave]);
 
   useEffect(()=>{ if(dados?.os?.length) recarregarFotos(dados.os.map(o=>o.numero_os)); },
     [dados,recarregarFotos]);
@@ -6651,7 +6664,22 @@ function ConviasCaso({sess,casoChave,caso,outrosCasos,onVoltar}){
           {caso?.pde?` · PDE ${caso.pde}`:""}
         </div>
       </div>
+      {/* O BOTÃO FICA NO CASO, NÃO NA OS, porque o relatório é do
+          endereço: o cabeçalho do modelo traz as duas OS do mesmo
+          buraco numa linha só. (Bryan, 04/12/2026) */}
+      {relatorio!==null&&<button onClick={()=>setMontando(m=>!m)}
+        style={{padding:"7px 13px",borderRadius:9,fontSize:12,fontWeight:700,cursor:"pointer",
+          border:`1px solid ${montando?C.accent:C.border}`,background:montando?C.accentBg:"transparent",
+          color:montando?C.accent:C.textMuted}}>
+        📄 {montando?"fechar o relatório":"montar relatório"}
+      </button>}
     </div>
+
+    {montando&&relatorio&&<RelatorioConvias
+      casoChave={casoChave} caso={caso} porOS={porOS} fotos={fotos} urls={urls}
+      inicial={relatorio} sess={sess}
+      onFechar={()=>setMontando(false)}
+      onGravou={async()=>setRelatorio(await fetchRelatorio(sess?.access_token,casoChave))}/>}
 
     {erro&&<div style={{color:C.amber,fontSize:13,marginBottom:12}}>{erro}</div>}
     {carregando&&<div style={{color:C.textDim,fontSize:13}}>Carregando…</div>}
@@ -6930,6 +6958,285 @@ function FormEtapa({onSalvar,onCancelar,salvando}){
    para a grade carregar rápido, e quem clica quer ver o recorte da
    vala de perto. A etiqueta de origem aparece aqui também, porque é
    na foto grande que alguém decide se ela serve de prova. */
+/* ── O RELATÓRIO TÉCNICO DE VISTORIA ──────────────────────
+   Tudo aqui é cópia do modelo que o Bryan mandou em 04/12/2026
+   (`DI - ESTRADA DO PORTO 98 - POLO INTERLAGOS.pdf`). Nada foi
+   inventado sobre como um relatório deveria ser: o cabeçalho tem os
+   sete campos que ele tem, as faixas são LOCAL e DEPOIS porque são
+   essas duas que aparecem lá, e a Nota se repete no rodapé de toda
+   página porque é assim que o documento chega hoje à prefeitura.
+
+   "TEM QUE FICAR CLARO PARA QUEM FOR CONFIGURAR O RELATÓRIO" (Bryan).
+   Daí os três passos numerados, cada um com uma linha dizendo o que
+   acontece ali, e a lista da direita ser literalmente a ordem das
+   páginas do PDF — quem monta vê o sumário do documento enquanto
+   escolhe, em vez de descobrir no fim. */
+function RelatorioConvias({casoChave,caso,porOS,fotos,urls,inicial,sess,onFechar,onGravou}){
+  const d=inicial?.dados||{};
+  const partido=partirEndereco(caso?.endereco);
+  const [cab,setCab]=useState({
+    endereco: d.endereco ?? partido.rua,
+    numero:   d.numero   ?? partido.numero,
+    processo: d.processo ?? "",
+    asfalto:  d.asfalto  ?? "",
+    metragem: d.metragem ?? "",
+    data_relatorio: d.data_relatorio ?? new Date().toISOString().slice(0,10),
+  });
+  const [nota,setNota]=useState(d.nota ?? (inicial?.modelos?.[0]?.texto||""));
+  /* A ESCOLHA COMEÇA DO QUE FOI GRAVADO, e não vazia: o documento vai
+     para a prefeitura e volta, e quem reabre precisa ver o que foi
+     enviado, não uma grade em branco. Fotos que sumiram do banco
+     desde então caem fora sozinhas no `filter`. */
+  /* SEM FILTRAR CONTRA `fotos`, e isso é conserto de um defeito meu:
+     as fotos chegam do banco depois do relatório, então abrir o
+     painel cedo e apertar "guardar" gravaria uma escolha VAZIA por
+     cima da que estava salva. Foto apagada já não aparece aqui — o
+     ON DELETE CASCADE tira a linha —, então não havia o que filtrar.
+     O que falta carregar aparece sem miniatura e volta ao normal
+     sozinho. */
+  const [escolhidas,setEscolhidas]=useState(()=>
+    (inicial?.fotos||[]).map(f=>({foto_id:f.foto_id,rotulo:f.rotulo})));
+  const [salvando,setSalvando]=useState(false);
+  const [erro,setErro]=useState("");
+  const [recado,setRecado]=useState("");
+
+  const porId=useMemo(()=>new Map(fotos.map(f=>[f.id,f])),[fotos]);
+  const osTexto=porOS.map(o=>o.numero_os).join(" e ");   // o modelo escreve assim
+  const marcada=id=>escolhidas.some(e=>e.foto_id===id);
+
+  function alternar(f){
+    setEscolhidas(a=>a.some(e=>e.foto_id===f.id)
+      ? a.filter(e=>e.foto_id!==f.id)
+      /* A PRIMEIRA ESCOLHIDA NASCE "LOCAL" e as outras "DEPOIS", que é
+         a ordem do modelo: a primeira foto é o estado em que a equipe
+         encontrou, o resto é o serviço feito. É palpite com base, não
+         regra — por isso cada uma tem o botão para trocar. */
+      : [...a,{foto_id:f.id,rotulo:a.length?"DEPOIS":"LOCAL"}]);
+  }
+  const mover=(i,d)=>setEscolhidas(a=>{
+    const j=i+d; if(j<0||j>=a.length) return a;
+    const n=[...a]; [n[i],n[j]]=[n[j],n[i]]; return n;
+  });
+  const trocarRotulo=i=>setEscolhidas(a=>a.map((e,k)=>
+    k===i?{...e,rotulo:e.rotulo==="LOCAL"?"DEPOIS":"LOCAL"}:e));
+
+  async function gravar(){
+    setSalvando(true);setErro("");setRecado("");
+    try{
+      /* Campo apagado vira NULO, não "" — a coluna `data_relatorio` é
+         DATE e o PostgREST recusa string vazia, o que derrubaria o
+         salvamento inteiro por causa de um campo que a pessoa só
+         limpou. */
+      const limpo=Object.fromEntries(Object.entries({...cab,nota})
+        .map(([k,v])=>[k,typeof v==="string"&&!v.trim()?null:v]));
+      await salvarRelatorio(sess?.access_token,casoChave,limpo,
+        sess?.user?.id,sess?.perfil?.nome||sess?.user?.email);
+      await salvarRelatorioFotos(sess?.access_token,casoChave,escolhidas);
+      await onGravou?.();
+      setRecado("guardado — o cabeçalho e a escolha das fotos ficam salvos neste endereço");
+    }catch(e){ setErro("não deu para guardar: "+String(e.message||e)); }
+    setSalvando(false);
+  }
+
+  async function verPDF(){
+    setErro("");
+    const faltando=[];
+    if(!escolhidas.length) faltando.push("escolher pelo menos uma foto");
+    if(!cab.endereco) faltando.push("preencher o endereço");
+    if(faltando.length){ setErro("Antes de gerar: "+faltando.join(" e ")+"."); return; }
+    try{
+      /* ASSINA DE NOVO, E GRANDE. As miniaturas da tela chegam pelo
+         `caminho_min`; no papel elas sairiam borradas. E a assinatura
+         da tela pode já estar perto de vencer quando alguém abre o
+         relatório depois de uma hora mexendo nele. */
+      const caminhos=escolhidas.map(e=>porId.get(e.foto_id)?.caminho).filter(Boolean);
+      const logoCaminho=inicial?.config?.logo_caminho;
+      const m=await assinarConvias(sess.access_token,
+        logoCaminho?[...caminhos,logoCaminho]:caminhos, 3600);
+      imprimirRelatorio({
+        cab, nota, osTexto, bairro:caso?.bairro,
+        logo: logoCaminho?m[logoCaminho]:null,
+        blocos: escolhidas.map(e=>({rotulo:e.rotulo, url:m[porId.get(e.foto_id)?.caminho]}))
+                          .filter(b=>b.url),
+      });
+    }catch(e){ setErro("não deu para abrir o PDF: "+String(e.message||e)); }
+  }
+
+  const campo=(rotulo,chave,dica)=><label style={{display:"block"}}>
+    <span style={{fontSize:10,color:C.textDim,textTransform:"uppercase",letterSpacing:.6}}>{rotulo}</span>
+    <input value={cab[chave]||""} onChange={e=>setCab(c=>({...c,[chave]:e.target.value}))}
+      placeholder={dica||""} type={chave==="data_relatorio"?"date":"text"}
+      style={{width:"100%",marginTop:3,padding:"6px 8px",borderRadius:7,fontSize:12,
+        background:C.cardAlt,color:C.text,border:`1px solid ${C.border}`}}/>
+  </label>;
+
+  const passo=(n,titulo,explica)=><div style={{marginBottom:9}}>
+    <div style={{fontSize:12,fontWeight:700,color:C.text}}>
+      <span style={{color:C.accent}}>{n} ·</span> {titulo}</div>
+    <div style={{fontSize:10.5,color:C.textDim,marginTop:2,lineHeight:1.45}}>{explica}</div>
+  </div>;
+
+  return <div style={{marginBottom:18,background:C.card,border:`1px solid ${C.accent}44`,
+      borderRadius:12,padding:"15px 16px"}}>
+    <div style={{display:"flex",alignItems:"center",gap:10,marginBottom:14,flexWrap:"wrap"}}>
+      <div style={{fontSize:13,fontWeight:700}}>📄 Relatório técnico de vistoria</div>
+      <div style={{fontSize:10.5,color:C.textDim,flex:1,minWidth:200}}>
+        Sai no mesmo formato do que vocês mandam hoje para a prefeitura. O que muda de um
+        relatório para outro é o cabeçalho, as fotos e a Nota.
+      </div>
+      <button onClick={onFechar} style={{fontSize:11,padding:"4px 10px",borderRadius:7,
+        cursor:"pointer",background:"transparent",color:C.textMuted,
+        border:`1px solid ${C.border}`}}>fechar</button>
+    </div>
+
+    {/* ── 1 ── */}
+    {passo(1,"Cabeçalho",
+      "Endereço, nº e as OS vêm do caso e dá para corrigir — o endereço nasce da digitação do "+
+      "GEOCALL. Processo, metragem e asfalto não existem no nosso banco: digite uma vez e "+
+      "eles ficam guardados neste endereço para o próximo relatório.")}
+    <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(150px,1fr))",
+      gap:9,marginBottom:8}}>
+      {campo("Endereço","endereco")}
+      {campo("Nº","numero")}
+      {campo("Asfalto","asfalto","CBUQ")}
+      {campo("Processo","processo")}
+      {campo("Data","data_relatorio")}
+      {campo("Metragem","metragem","4,00 x 4,00")}
+    </div>
+    <div style={{fontSize:10.5,color:C.textMuted,marginBottom:8}}>
+      <b>O.S:</b> {osTexto||"—"} <span style={{color:C.textDim}}>
+      (entram sozinhas, todas as OS marcadas deste endereço)</span>
+    </div>
+    {/* O LOGOTIPO É ENVIADO, NÃO DESENHADO. A marca do cabeçalho é da
+        Sabesp; eu não a redesenho nem a embuto no código. Enquanto não
+        chegar, o PDF sai com a célula vazia — e isso é melhor que uma
+        imitação num documento oficial. Vale para todos os relatórios,
+        não só para este caso. */}
+    <div style={{fontSize:10.5,color:C.textDim,marginBottom:16,display:"flex",gap:8,
+      alignItems:"center",flexWrap:"wrap"}}>
+      <span>{inicial?.config?.logo_caminho
+        ? "Logotipo do cabeçalho: enviado ✓"
+        : "O cabeçalho sai sem logotipo — envie a imagem que vocês já usam nos documentos."}</span>
+      <label style={{cursor:"pointer",color:C.accent,textDecoration:"underline"}}>
+        {inicial?.config?.logo_caminho?"trocar":"enviar logotipo"}
+        <input type="file" accept="image/*" style={{display:"none"}} onChange={async e=>{
+          const f=e.target.files?.[0]; if(!f) return;
+          try{ await salvarLogoRelatorio(sess?.access_token,f); await onGravou?.();
+               setRecado("logotipo enviado — vale para todos os relatórios"); }
+          catch(err){ setErro(String(err.message||err)); }
+          e.target.value="";
+        }}/>
+      </label>
+    </div>
+
+    {/* ── 2 ── */}
+    {passo(2,"Fotos",
+      "Clique numa foto para pôr no relatório. A lista da direita é a ORDEM DAS PÁGINAS do "+
+      "PDF, uma foto por bloco. Cada uma leva uma faixa azul: LOCAL é o estado em que se "+
+      "encontrou, DEPOIS é o serviço feito — clique na faixa para trocar.")}
+    <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:14,marginBottom:16}}>
+      <div>
+        <div style={{fontSize:10.5,color:C.textDim,marginBottom:5}}>
+          Fotos deste endereço ({fotos.length}) — as marcadas estão no relatório
+        </div>
+        <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(74px,1fr))",
+          gap:5,maxHeight:300,overflowY:"auto"}}>
+          {fotos.map(f=>{
+            const u=urls[f.caminho_min]||urls[f.caminho]; const m=marcada(f.id);
+            return <button key={f.id} onClick={()=>alternar(f)} title={`${f.numero_os} · ${f.tse||""}`}
+              style={{position:"relative",padding:0,cursor:"pointer",borderRadius:7,
+                overflow:"hidden",aspectRatio:"3/4",background:C.cardAlt,
+                border:m?`2px solid ${C.accent}`:`1px solid ${C.border}`,opacity:m?1:.72}}>
+              {u&&<img src={u} alt="" style={{width:"100%",height:"100%",objectFit:"cover"}}/>}
+              {m&&<span style={{position:"absolute",top:3,left:3,background:C.accent,color:"#fff",
+                fontSize:9,fontWeight:700,borderRadius:4,padding:"1px 4px"}}>
+                {escolhidas.findIndex(e=>e.foto_id===f.id)+1}</span>}
+            </button>;
+          })}
+          {!fotos.length&&<div style={{fontSize:11,color:C.textDim,gridColumn:"1/-1"}}>
+            Nenhuma foto neste endereço ainda.</div>}
+        </div>
+      </div>
+      <div>
+        <div style={{fontSize:10.5,color:C.textDim,marginBottom:5}}>
+          No relatório, nesta ordem ({escolhidas.length})
+        </div>
+        <div style={{display:"grid",gap:5,maxHeight:300,overflowY:"auto"}}>
+          {escolhidas.map((e,i)=>{
+            const f=porId.get(e.foto_id); const u=f&&(urls[f.caminho_min]||urls[f.caminho]);
+            return <div key={e.foto_id} style={{display:"flex",gap:7,alignItems:"center",
+              background:C.cardAlt,border:`1px solid ${C.border}`,borderRadius:7,padding:4}}>
+              <span style={{fontSize:10,color:C.textDim,width:16,textAlign:"right"}}>{i+1}</span>
+              {u&&<img src={u} alt="" style={{width:34,height:44,objectFit:"cover",borderRadius:4}}/>}
+              <button onClick={()=>trocarRotulo(i)} title="clique para trocar"
+                style={{flex:1,cursor:"pointer",fontSize:10,fontWeight:700,letterSpacing:.6,
+                  padding:"4px 6px",borderRadius:5,color:"#fff",border:"none",
+                  background:e.rotulo==="LOCAL"?"#64748b":"#4a90d9"}}>{e.rotulo}</button>
+              <div style={{display:"grid",gap:2}}>
+                <button onClick={()=>mover(i,-1)} disabled={!i} style={bt0}>▲</button>
+                <button onClick={()=>mover(i,1)} disabled={i===escolhidas.length-1} style={bt0}>▼</button>
+              </div>
+              <button onClick={()=>setEscolhidas(a=>a.filter(x=>x.foto_id!==e.foto_id))}
+                style={{...bt0,color:C.red}}>✕</button>
+            </div>;
+          })}
+          {!escolhidas.length&&<div style={{fontSize:11,color:C.textDim,padding:"10px 2px"}}>
+            Nenhuma foto escolhida — clique nas da esquerda. A primeira entra como LOCAL.</div>}
+        </div>
+      </div>
+    </div>
+
+    {/* ── 3 ── */}
+    {passo(3,"Nota do rodapé",
+      "Aparece no pé de TODAS as páginas, como no modelo. Escolha um texto pronto e ajuste o "+
+      "que precisar — as linhas de metragem e revestimento o PDF escreve sozinho, a partir do "+
+      "cabeçalho, para a medida não ser digitada duas vezes.")}
+    <div style={{display:"flex",gap:8,marginBottom:6,flexWrap:"wrap"}}>
+      <select onChange={e=>{const m=inicial.modelos.find(x=>String(x.id)===e.target.value);
+                            if(m) setNota(m.texto);}} defaultValue=""
+        style={{padding:"6px 8px",borderRadius:7,fontSize:11.5,background:C.cardAlt,
+          color:C.text,border:`1px solid ${C.border}`,maxWidth:"100%"}}>
+        <option value="">usar um texto pronto…</option>
+        {(inicial.modelos||[]).map(m=><option key={m.id} value={m.id}>{m.titulo}</option>)}
+      </select>
+      <button onClick={async()=>{
+        const t=prompt("Nome deste modelo, para achar depois:");
+        if(!t) return;
+        try{ await salvarNotaModelo(sess?.access_token,t,nota,sess?.perfil?.nome);
+             await onGravou?.(); setRecado("modelo guardado"); }
+        catch(err){ setErro(String(err.message||err)); }
+      }} style={{fontSize:11,padding:"5px 10px",borderRadius:7,cursor:"pointer",
+        background:"transparent",color:C.textMuted,border:`1px solid ${C.border}`}}>
+        guardar este texto como modelo
+      </button>
+    </div>
+    <textarea value={nota} onChange={e=>setNota(e.target.value)} rows={4}
+      style={{width:"100%",padding:"8px 9px",borderRadius:7,fontSize:12,lineHeight:1.5,
+        background:C.cardAlt,color:C.text,border:`1px solid ${C.border}`,resize:"vertical"}}/>
+    <div style={{fontSize:10.5,color:C.textDim,marginTop:4,marginBottom:16}}>
+      O PDF acrescenta embaixo: <b>Metragem executada: {cab.metragem||"—"}</b> e{" "}
+      <b>Revestimento: {cab.asfalto||"—"}</b>
+    </div>
+
+    {erro&&<div style={{fontSize:11.5,color:C.red,marginBottom:9}}>{erro}</div>}
+    {recado&&<div style={{fontSize:11.5,color:C.green,marginBottom:9}}>{recado}</div>}
+    <div style={{display:"flex",gap:9,alignItems:"center",flexWrap:"wrap"}}>
+      <button onClick={verPDF} style={{padding:"8px 15px",borderRadius:9,fontSize:12.5,
+        fontWeight:700,cursor:"pointer",background:C.accent,color:"#fff",border:"none"}}>
+        ver o PDF
+      </button>
+      <button onClick={gravar} disabled={salvando} style={{padding:"8px 14px",borderRadius:9,
+        fontSize:12,cursor:salvando?"wait":"pointer",background:"transparent",color:C.textMuted,
+        border:`1px solid ${C.border}`}}>{salvando?"guardando…":"guardar como está"}</button>
+      <span style={{fontSize:10.5,color:C.textDim}}>
+        O PDF abre numa aba nova com a janela de impressão — escolha “Salvar como PDF”.
+      </span>
+    </div>
+  </div>;
+}
+const bt0={fontSize:9,lineHeight:1,padding:"2px 4px",borderRadius:4,cursor:"pointer",
+  background:"transparent",color:"#94a3b8",border:"1px solid #1e293b"};
+
 function LupaConvias({foto,urls,sess,onFechar,onApagou}){
   const [grande,setGrande]=useState(null);
   const [erro,setErro]=useState("");
