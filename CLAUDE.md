@@ -4,6 +4,10 @@ Regras de negócio que já foram decididas e não devem ser revertidas sem o
 Bryan pedir. Elas existem aqui porque são o tipo de coisa que, sem
 registro, volta a ser "corrigida" errado meses depois.
 
+> **Começando uma conversa nova? Leia também o `ONDE_PARAMOS.md`.** Este
+> arquivo guarda o que vale para sempre; o outro guarda o que está em pé
+> hoje e o que ficou em aberto, e é o que evita recontar tudo de novo.
+
 ## Famílias
 
 - **DESOBSTRUÇÃO faz parte da carteira.** Não excluir em lugar nenhum:
