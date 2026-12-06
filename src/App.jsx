@@ -11861,11 +11861,6 @@ export default function App(){
   // Gas alerts (usa rawRows sem filtro de unidade)
   const gas = useGasAlerts(rawRows);
 
-  if(loading)return<div style={{minHeight:"100vh",background:C.bg,display:"flex",alignItems:"center",justifyContent:"center",color:C.textDim,fontFamily:"'Inter',sans-serif",flexDirection:"column",gap:12}}>
-    <div style={{width:32,height:32,border:`3px solid ${C.border}`,borderTop:`3px solid ${C.accent}`,borderRadius:"50%",animation:"spin 0.8s linear infinite"}}/>
-    <span>Carregando dados do Supabase…</span><style>{`@keyframes spin{to{transform:rotate(360deg)}}`}</style>
-  </div>;
-
   /* ── A PORTA ──────────────────────────────────────────
      O site inteiro fica atrás do login. Antes a Pendente era aberta a
      quem chegasse, e o login existia só para as abas restritas.
@@ -11879,6 +11874,19 @@ export default function App(){
     fontFamily:FONTE_UI,display:"flex",alignItems:"center",justifyContent:"center",fontSize:13}}>
     Carregando…</div>;
   if(!sess) return <LoginModal onOk={entrar}/>;
+
+  /* A ORDEM AQUI E O CONSERTO. Este teste ficava ANTES da porta, e
+     `loading` so vira false dentro da busca de dados — que por
+     desenho so roda quando ha sessao. Resultado: quem chegava sem
+     sessao (expirada, ou primeira visita) via "Carregando dados do
+     Supabase..." para sempre e nunca alcancava o login. Derrubou o
+     site inteiro em 05/12/2026, um dia depois de a sessao encurtar.
+     Agora so se pergunta pelos dados depois de haver quem os peca. */
+  if(loading)return<div style={{minHeight:"100vh",background:C.bg,display:"flex",alignItems:"center",justifyContent:"center",color:C.textDim,fontFamily:"'Inter',sans-serif",flexDirection:"column",gap:12}}>
+    <div style={{width:32,height:32,border:`3px solid ${C.border}`,borderTop:`3px solid ${C.accent}`,borderRadius:"50%",animation:"spin 0.8s linear infinite"}}/>
+    <span>Carregando dados do Supabase…</span><style>{`@keyframes spin{to{transform:rotate(360deg)}}`}</style>
+  </div>;
+
 
   return <SessaoCtx.Provider value={sess}><div style={{minHeight:"100vh",background:C.bg,color:C.text,fontFamily:FONTE_UI,display:"flex"}}>
     {/* A LATERAL APARECE SEMPRE, e não só quando há dados. Ela
