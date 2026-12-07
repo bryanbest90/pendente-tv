@@ -916,7 +916,13 @@ async function fetchForaCarteira(tok,diaIni,diaFim){
     while(true){
       const res=await fetch(SUPABASE_URL+
         `/rest/v1/v_producao_fora_carteira?dia=gte.${diaIni}&dia=lte.${diaFim}`+
-        `&select=dia,atc,equipe,familia,numero_os,tss,tse`+
+        // O `dia_tem_foto` É PARTE DA CONTA, não enfeite: o filtro lá
+        // embaixo (foraFiltrada) tira por ele os dias em que o robô não
+        // tirou o retrato. Sem pedi-lo aqui, o campo chega `undefined`,
+        // `undefined !== false` é verdadeiro e a trava não remove nada —
+        // foi o que aconteceu até 07/12/2026, e só apareceu quando o
+        // histórico de 2025 entrou e o cartão marcou 100%.
+        `&select=dia,atc,equipe,familia,numero_os,tss,tse,dia_tem_foto`+
         `&order=dia.asc,numero_os.asc,tss.asc`,
         {headers:{...H,"Range":from+"-"+(from+ps-1)}});
       if(!res.ok&&res.status!==206) return null;   // view ausente ou sem permissão
@@ -8063,7 +8069,17 @@ function ProducaoView({sess,onLogout,historico,entradaSerie,activeUnit}){
     if(!fora) return null;
     const f=atcAlvo===null?fora:fora.filter(r=>Number(r.atc)===atcAlvo);
     const semFoto=[...new Set(f.filter(r=>r.dia_tem_foto===false).map(r=>r.dia))].sort();
-    return {linhas:f.filter(r=>r.dia_tem_foto!==false),semFoto};
+    const linhas=f.filter(r=>r.dia_tem_foto!==false);
+    /* `semBase`: existe execução no período e NENHUM dia dele tem foto.
+       Acontece em todo mês anterior às fotos — o histórico de execuções
+       vai até agosto/2025 e a primeira foto é bem depois. Aí o cartão
+       não pode ser desenhado nem com o número cheio (seria 100%, como
+       em 07/12/2026) nem com zero, que diria o contrário: que todas
+       passaram pela carteira. Os dois são falsos, e a resposta certa é
+       dizer que não há base. Sem linha nenhuma é outra coisa — é um
+       zero verdadeiro, e esse o cartão mostra. */
+    const comFoto=new Set(linhas.map(r=>r.dia)).size;
+    return {linhas,semFoto,semBase:f.length>0&&comFoto===0};
   },[fora,atcAlvo]);
 
   const ag=useMemo(()=>{
@@ -8303,13 +8319,22 @@ function ProducaoView({sess,onLogout,historico,entradaSerie,activeUnit}){
         <SummaryCard label="Equipes"          value={ag.equipes.length}                          color="#8b5cf6"  icon="👷"/>
         <SummaryCard label={`Tipos de ${rotuloTipo}`} value={ag.nTiposGeral}                     color={C.accent} icon="🔧"/>
         <SummaryCard label="Média por dia"    value={nDias?Math.round(ag.total/nDias):0}          color={C.amber}  icon="📅"/>
-        {foraFiltrada&&<SummaryCard label="Fora da carteira" value={foraFiltrada.linhas.length}
+        {foraFiltrada&&!foraFiltrada.semBase&&<SummaryCard label="Fora da carteira"
+          value={foraFiltrada.linhas.length}
           color="#06b6d4" icon="👻" onClick={()=>setVerFora(v=>!v)}/>}
       </div>
 
       {/* O grupo que explica por que este painel e o gráfico lá de cima
           não batem — e que até agora não aparecia em lugar nenhum. */}
-      {foraFiltrada&&<div style={{marginBottom:14,background:C.card,borderRadius:12,
+      {foraFiltrada&&foraFiltrada.semBase&&<div style={{marginBottom:14,padding:"10px 16px",
+        background:"rgba(245,158,11,0.07)",borderRadius:12,fontSize:12.5,
+        border:`1px solid ${C.border}`,color:C.amber}}>
+        ⚠ Não dá para dizer o que ficou fora da carteira neste período: não existe foto da
+        carteira em nenhum dia dele. As execuções do painel abaixo estão inteiras — é só a
+        comparação com a carteira que não tem base.
+      </div>}
+
+      {foraFiltrada&&!foraFiltrada.semBase&&<div style={{marginBottom:14,background:C.card,borderRadius:12,
         border:`1px solid ${C.border}`,overflow:"hidden"}}>
         <div onClick={()=>setVerFora(v=>!v)} style={{padding:"10px 16px",cursor:"pointer",
           display:"flex",alignItems:"center",gap:8,fontSize:12.5,color:C.textMuted}}>
@@ -8321,11 +8346,18 @@ function ProducaoView({sess,onLogout,historico,entradaSerie,activeUnit}){
         </div>
         {foraFiltrada.semFoto.length>0&&<div style={{padding:"9px 16px",fontSize:12,
           borderTop:`1px solid ${C.border}`,background:"rgba(245,158,11,0.07)",color:C.amber}}>
-          ⚠ {foraFiltrada.semFoto.length===1?"O dia":"Os dias"}{" "}
-          {foraFiltrada.semFoto.map(d=>d.slice(8,10)+"/"+d.slice(5,7)).join(", ")}{" "}
-          {foraFiltrada.semFoto.length===1?"ficou":"ficaram"} de fora desta conta: o robô não tirou a
-          foto da carteira{foraFiltrada.semFoto.length===1?" nesse dia":" nesses dias"}, e sem ela
-          toda execução pareceria estar fora da carteira. A produção do painel acima continua inteira.
+          {/* A lista é cortada em 5 porque um período que começa antes
+              das fotos traz o mês inteiro aqui, e trinta datas em fila
+              não se leem. E o texto diz o FATO (não há foto), não a
+              causa: pode ser o robô que não rodou ou período anterior
+              às fotos, e o cartão não tem como saber qual. */}
+          ⚠ {foraFiltrada.semFoto.length===1?"O dia":`${foraFiltrada.semFoto.length} dias`}{" "}
+          {foraFiltrada.semFoto.slice(0,5).map(d=>d.slice(8,10)+"/"+d.slice(5,7)).join(", ")}
+          {foraFiltrada.semFoto.length>5?` e mais ${foraFiltrada.semFoto.length-5}`:""}{" "}
+          {foraFiltrada.semFoto.length===1?"ficou":"ficaram"} de fora desta conta: não existe foto
+          da carteira{foraFiltrada.semFoto.length===1?" nesse dia":" nesses dias"} — o robô não
+          rodou, ou o período começa antes de a carteira ser fotografada. Sem a foto, toda execução
+          pareceria estar fora da carteira. A produção do painel acima continua inteira.
         </div>}
         {verFora&&<div style={{borderTop:`1px solid ${C.border}`,maxHeight:360,overflowY:"auto"}}>
           <table style={{width:"100%",borderCollapse:"collapse",fontSize:12}}>
