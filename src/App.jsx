@@ -1674,6 +1674,37 @@ const TAGS=[
 ];
 const TAG_POR_ID=Object.fromEntries(TAGS.map(t=>[t.id,t]));
 const corDaTag=id=>TAG_POR_ID[id]?.cor||"#94a3b8";
+
+/* ETIQUETAS QUE SÃO DA OS, NÃO DO SERVIÇO.
+   *(Bryan, 07/12/2026: "quando uma OS é marcada com a tag convias,
+   todas as etapas geradas dessa OS, automaticamente devem ser
+   marcadas como convias e também aparecer no painel lateral".)*
+
+   Estas três dizem o que IMPEDE a OS — a prefeitura mandou parar, há
+   infraestrutura de terceiro, há laje por cima. O impedimento é do
+   buraco, não da etapa: se o vazamento está travado pela CONVIAS, a
+   reposição que nascer dele também está. As outras não são assim —
+   AGENDADO é a data daquela etapa e PRIORIDADE é quem cobrou aquela
+   etapa, e espalhá-las pela OS seria mentira.
+
+   É a MESMA lista do TAGS_TRAVA do itinerário, e de propósito: o que
+   trava o despacho é exatamente o que vale para a OS inteira.
+
+   A etiqueta é HERDADA NA LEITURA, não copiada na escrita. Copiar
+   exigiria um gatilho no banco, passaria a precisar de uma rodada
+   nova toda vez que uma etapa aparecesse, e desmarcar viraria
+   desmarcar quatro linhas. Lendo, a etapa que nascer amanhã já
+   nasce marcada e não há nada para rodar depois. */
+const TAGS_DA_OS=["CONVIAS","GEOINFRA","LAJE"];
+// As etiquetas de OS que estão em QUALQUER nota desta OS e que esta
+// nota ainda não tem. `lista` são todas as notas da mesma OS.
+function herdadasDaOS(lista,propria){
+  const minhas=new Set(propria?.tags||[]);
+  const out=new Set();
+  for(const d of lista||[]) if(d!==propria)
+    for(const t of d.tags||[]) if(TAGS_DA_OS.includes(t)&&!minhas.has(t)) out.add(t);
+  return [...out];
+}
 const fmtDia=iso=>{try{const[a,m,d]=String(iso).slice(0,10).split("-");return `${d}/${m}`;}catch{return iso;}};
 
 // Uma etiqueta. "vencido" so existe no AGENDADO: data que ja passou
@@ -1739,12 +1770,23 @@ async function carregarNotas(numeros){
 // da OS: quando a OS migra (o vazamento e resolvido e ela vira
 // reposicao), a nota do vazamento fica para tras. Antes ela seguia
 // a OS para a TSS nova, e a lista de notas so crescia.
+// A nota continua sendo só do par exato. O que atravessa a OS são as
+// etiquetas de impedimento (TAGS_DA_OS), e elas vêm separadas em
+// `herdadas` — misturá-las com as próprias faria a etapa parecer
+// marcada por alguém, e ninguém a marcou.
 function acharNota(numeroOS,tss){
-  const lista=notaCache.get(String(numeroOS??"").trim());
+  const os=String(numeroOS??"").trim();
+  const lista=notaCache.get(os);
   if(!lista?.length) return null;
   const t=String(tss??"").trim();
   const exata=lista.find(d=>String(d.tss).trim()===t);
-  return exata?{...exata,outraTss:null}:null;
+  const herdadas=herdadasDaOS(lista,exata);
+  if(exata) return {...exata,outraTss:null,herdadas};
+  // Serviço sem nota própria, mas de uma OS impedida: existe só para
+  // carregar a etiqueta. Sem isto ele apareceria limpo na tabela, e
+  // quem olha concluiria que dá para despachar.
+  if(!herdadas.length) return null;
+  return {numero_os:os,tss:t,nota:"",tags:[],herdadas,soHerdada:true};
 }
 // Nomes já usados na etiqueta PRIORIDADE, para o formulário sugerir.
 // Sem isso o mesmo chefe vira ROBERTO, ROBERT e R. SANTOS, e a conta
@@ -1929,10 +1971,17 @@ function NotasModal({notas,rows,onClose,onEditar,filtroInicial}){
   // nunca deu.
   const porTag=useMemo(()=>{
     const m=new Map();
-    for(const {n} of lista) for(const t of n.tags||[]) m.set(t,(m.get(t)||0)+1);
+    for(const {n} of lista) for(const t of [...(n.tags||[]),...(n.herdadas||[])]) m.set(t,(m.get(t)||0)+1);
     return m;
   },[lista]);
-  const visiveis=useMemo(()=>filtro?lista.filter(({n})=>(n.tags||[]).includes(filtro)):lista,[lista,filtro]);
+  /* Sem filtro a lista é a das OBSERVAÇÕES, como sempre foi. Com uma
+     etiqueta escolhida ela é a dos SERVIÇOS com aquela etiqueta, e aí
+     entram os que só a herdaram da OS — é o que o número ao lado da
+     etiqueta promete, e lista que não bate com o número é pior que
+     não ter número. O cabeçalho já diz qual das duas está na tela. */
+  const visiveis=useMemo(()=>filtro
+    ?lista.filter(({n})=>(n.tags||[]).includes(filtro)||(n.herdadas||[]).includes(filtro))
+    :lista.filter(({n})=>!n.soHerdada),[lista,filtro]);
 
   return <div onClick={onClose} style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.7)",zIndex:1000,display:"flex",alignItems:"center",justifyContent:"center",padding:16,backdropFilter:"blur(4px)"}}>
     <div onClick={e=>e.stopPropagation()} style={{background:C.card,borderRadius:RAIO,border:`1px solid ${C.border}`,width:"100%",maxWidth:1100,maxHeight:"82vh",display:"flex",flexDirection:"column",overflow:"hidden",animation:"modalIn 0.2s ease"}}>
@@ -1984,8 +2033,11 @@ function NotasModal({notas,rows,onClose,onEditar,filtroInicial}){
               </div>
               <div style={{display:"flex",gap:9,flexWrap:"wrap",alignItems:"center"}}>
                 {(n.tags||[]).map(t=><Etiqueta key={t} id={t} dia={t==="AGENDADO"?n.agendado_para:null} quem={t==="PRIORIDADE"?n.prioridade_por:null}/>)}
+                {(n.herdadas||[]).map(t=><span key={t} title={`Etiqueta da OS ${n.numero_os} — marcada em outro serviço dela`} style={{opacity:.85}}><Etiqueta id={t}/></span>)}
                 {n.nota&&<span style={{fontSize:13,color:C.text,lineHeight:1.45,whiteSpace:"pre-wrap",wordBreak:"break-word"}}>{n.nota}</span>}
-                <span style={{fontSize:11,color:C.textDim}}>| {n.autor_nome||n.autor_email||"autor não registrado"} · {fmtDate(n.atualizado_em)}</span>
+                <span style={{fontSize:11,color:C.textDim}}>{n.soHerdada
+                  ?<>| etiqueta da OS · sem observação neste serviço</>
+                  :<>| {n.autor_nome||n.autor_email||"autor não registrado"} · {fmtDate(n.atualizado_em)}</>}</span>
               </div>
             </div>)}
       </div>
@@ -2721,6 +2773,19 @@ function ItinerarioView({rawRows,notas,sess}){
     const m=new Map();const dig=v=>String(v??"").replace(/\D/g,"");
     for(const n of notas||[]) m.set(dig(n.numero_os)+"§"+String(n.tss).trim(),n);
     return m;},[notas]);
+  /* O IMPEDIMENTO É DA OS, e por isso tem mapa próprio, por número.
+     Antes a trava era lida só da nota daquele par: marcada a CONVIAS
+     no vazamento, a reposição da MESMA OS entrava no itinerário
+     limpa, e a equipe ia para um buraco que a prefeitura mandou
+     parar. É o mesmo que a tabela e a lateral passaram a enxergar
+     em 07/12/2026. */
+  const travaDaOS=useMemo(()=>{
+    const m=new Map();const dig=v=>String(v??"").replace(/\D/g,"");
+    for(const n of notas||[]){
+      const t=(n.tags||[]).find(x=>TAGS_TRAVA.includes(x));
+      if(t&&!m.has(dig(n.numero_os))) m.set(dig(n.numero_os),t);
+    }
+    return m;},[notas]);
 
   // Cada linha do pendente vira um candidato com o que a decisão precisa.
   const candidatos=useMemo(()=>{
@@ -2730,7 +2795,7 @@ function ItinerarioView({rawRows,notas,sess}){
         const os=String(r["Número OS"]||"").trim(),tss=String(r["TSS"]||"").trim();
         const n=notaDe.get(dig(os)+"§"+tss);
         const tags=n?.tags||[];
-        const trava=tags.find(t=>TAGS_TRAVA.includes(t))||null;
+        const trava=tags.find(t=>TAGS_TRAVA.includes(t))||travaDaOS.get(dig(os))||null;
         const agendado=tags.includes("AGENDADO")?String(n.agendado_para||"").slice(0,10):null;
         const c=acharCoord(r["Endereço"],r["Número"],r["SF"]);
         return {r,os,tss,tags,trava,agendado,nota:n?.nota||null,
@@ -2740,7 +2805,7 @@ function ItinerarioView({rawRows,notas,sess}){
           min:minutosResiduais(r["Tempo Residual"]),
           coord:c?{lat:c.lat,lon:c.lon,exata:c.tipo==="exato"||c.ligacao}:null};
       });
-  },[rawRows,notaDe,tssTipoEf,coordVer]);
+  },[rawRows,notaDe,travaDaOS,tssTipoEf,coordVer]);
 
   const chave=x=>x.os+"§"+x.tss;
   const noPlano=useMemo(()=>new Set(plano.map(p=>String(p.numero_os).trim()+"§"+String(p.tss).trim())),[plano]);
@@ -3482,7 +3547,10 @@ function OSModal({rows,familia,tssName,tipo,unidadeLabel,onClose}){
   useEffect(()=>{const f=()=>setNotaVer(v=>v+1);window.addEventListener("notas-mudaram",f);
     return()=>window.removeEventListener("notas-mudaram",f);},[]);
   const notaPorLinha=useMemo(()=>sorted.map(r=>acharNota(r["Número OS"],r["TSS"])),[sorted,notaVer]);
-  const nNotas=notaPorLinha.filter(Boolean).length;
+  // Só as observações de verdade. A linha que existe apenas para
+  // carregar a etiqueta da OS não é "com observação" — contá-la aqui
+  // faria o cabeçalho prometer um texto que não existe.
+  const nNotas=notaPorLinha.filter(n=>n&&!n.soHerdada).length;
   const nMao=coordPorLinha.filter(c=>c?.tipo==="manual"||c?.tipo==="manual-rua").length;
   const nMapa=coordPorLinha.filter(c=>c?.tipo==="osm"&&!c.longa).length;
   const nLonga=coordPorLinha.filter(c=>c?.tipo==="osm"&&c.longa).length;
@@ -3641,9 +3709,16 @@ function OSModal({rows,familia,tssName,tipo,unidadeLabel,onClose}){
                     mais alto que a propria OS. */}
                 <div style={{display:"flex",gap:9,flexWrap:"wrap",alignItems:"center",paddingLeft:2}}>
                   {(nt.tags||[]).map(t=><Etiqueta key={t} id={t} dia={t==="AGENDADO"?nt.agendado_para:null} quem={t==="PRIORIDADE"?nt.prioridade_por:null} pequena/>)}
+                  {/* As herdadas vêm depois das próprias e dizem de onde
+                      vieram no título: a etiqueta é verdadeira, mas
+                      ninguém a pôs nesta etapa, e quem for desmarcar
+                      precisa saber que o lugar é a outra. */}
+                  {(nt.herdadas||[]).map(t=><span key={t} title={`Etiqueta da OS ${nt.numero_os} — marcada em outro serviço dela`} style={{opacity:.85}}><Etiqueta id={t} pequena/></span>)}
                   {nt.nota&&<span style={{fontSize:13,color:C.text,lineHeight:1.45,whiteSpace:"pre-wrap",wordBreak:"break-word"}}>{nt.nota}</span>}
                   <span style={{fontSize:11,color:C.textDim}}>
-                    | {nt.autor_nome||nt.autor_email||"autor não registrado"} · {fmtDate(nt.atualizado_em)}
+                    {nt.soHerdada
+                      ? <>| etiqueta da OS · sem observação neste serviço</>
+                      : <>| {nt.autor_nome||nt.autor_email||"autor não registrado"} · {fmtDate(nt.atualizado_em)}</>}
                     {nt.outraTss&&<span style={{color:C.amber}}> · registrada em {nt.outraTss}</span>}
                   </span>
                 </div>
@@ -11792,7 +11867,51 @@ export default function App(){
     // sai da lista e das etiquetas, ainda que a OS siga em outra TSS.
     const par=(os,tss)=>digitos(os)+"§"+String(tss??"").trim();
     const noPendente=new Set(rawRows.map(r=>par(r["Número OS"],r["TSS"])));
-    return notas.filter(n=>noPendente.has(par(n.numero_os,n.tss)));
+    const proprias=notas.filter(n=>noPendente.has(par(n.numero_os,n.tss)));
+
+    /* E as ETIQUETAS DE IMPEDIMENTO alcançam os outros serviços da
+       mesma OS (TAGS_DA_OS, lá em cima). A lateral contava só as notas,
+       então uma OS travada pela CONVIAS entrava como 1 enquanto três
+       serviços dela estavam parados pelo mesmo motivo.
+
+       O serviço que só herda entra como linha própria, marcada
+       `soHerdada`: ele conta nas etiquetas e abre no modal pelo filtro,
+       mas não conta em "com observação", porque observação ele não tem.
+       A conta da lateral e a lista do modal continuam saindo DAQUI, que
+       é o que as mantém iguais. */
+    const travas=new Map();   // digitos(OS) -> Set de etiquetas da OS
+    for(const n of notas){
+      const marcas=(n.tags||[]).filter(t=>TAGS_DA_OS.includes(t));
+      if(!marcas.length) continue;
+      const os=digitos(n.numero_os);
+      if(!travas.has(os)) travas.set(os,new Set());
+      for(const t of marcas) travas.get(os).add(t);
+    }
+    if(!travas.size) return proprias;
+
+    // As notas de verdade primeiro, NA ORDEM EM QUE JÁ VINHAM — o modal
+    // lista nesta ordem, e trocá-la por acidente mudaria a tela sem
+    // ninguém ter pedido. As herdadas sem nota entram depois.
+    const comHerdadas=proprias.map(n=>{
+      const daOS=travas.get(digitos(n.numero_os));
+      if(!daOS) return n;
+      const herdadas=[...daOS].filter(t=>!(n.tags||[]).includes(t));
+      return herdadas.length?{...n,herdadas}:n;
+    });
+    const temNota=new Set(proprias.map(n=>par(n.numero_os,n.tss)));
+    const vistos=new Set();
+    const soEtiqueta=[];
+    for(const r of rawRows){
+      const os=digitos(r["Número OS"]);
+      const daOS=travas.get(os);
+      if(!daOS) continue;
+      const tss=String(r["TSS"]||"").trim(), chave=os+"§"+tss;
+      if(temNota.has(chave)||vistos.has(chave)) continue;   // a mesma linha não conta duas vezes
+      vistos.add(chave);
+      soEtiqueta.push({numero_os:String(r["Número OS"]??"").trim(),tss,nota:"",tags:[],
+        herdadas:[...daOS],soHerdada:true});
+    }
+    return comHerdadas.concat(soEtiqueta);
   },[notas,rawRows]);
 
   // Etiquetas da lateral: so as que tem alguma OS hoje, na ordem
@@ -11800,7 +11919,10 @@ export default function App(){
   // que ordem por quantidade, que muda todo dia.
   const tagsNotas=useMemo(()=>{
     const conta=new Map();
-    for(const n of notasDoPendente) for(const t of n.tags||[]) conta.set(t,(conta.get(t)||0)+1);
+    // As herdadas contam igual às próprias: a pergunta que a lateral
+    // responde é "quantos serviços estão parados por isto", e o
+    // serviço parado pela CONVIAS está parado com ou sem nota.
+    for(const n of notasDoPendente) for(const t of [...(n.tags||[]),...(n.herdadas||[])]) conta.set(t,(conta.get(t)||0)+1);
     return TAGS.filter(t=>conta.get(t.id)).map(t=>({id:t.id,cor:t.cor,n:conta.get(t.id)}));
   },[notasDoPendente]);
 
@@ -11899,7 +12021,7 @@ export default function App(){
         justamente na hora em que mais precisa dos dois.
         Descoberto tirando print: a lateral não aparecia e eu culpei
         o recorte. (04/12/2026) */}
-    {<Sidebar activeUnit={activeUnit} setActiveUnit={switchUnit} unitCounts={unitCounts} collapsed={sideCollapsed} setCollapsed={setSideCollapsed} nNotas={notasDoPendente.length} onNotas={t=>{setFiltroNota(t);setShowNotas(true);}} tagsNotas={tagsNotas} onBuscarOS={buscarOS} onBuscarEndereco={buscarEndereco} onSair={sair}
+    {<Sidebar activeUnit={activeUnit} setActiveUnit={switchUnit} unitCounts={unitCounts} collapsed={sideCollapsed} setCollapsed={setSideCollapsed} nNotas={notasDoPendente.filter(n=>!n.soHerdada).length} onNotas={t=>{setFiltroNota(t);setShowNotas(true);}} tagsNotas={tagsNotas} onBuscarOS={buscarOS} onBuscarEndereco={buscarEndereco} onSair={sair}
       onAdmin={()=>setShowAdmin(true)}/>}
     {/* SEM `overflowY` AQUI. Quem rola é a janela: este div só tem
         `minHeight`, nunca uma altura máxima, então ele cresce com o

@@ -65,6 +65,53 @@ status: `EXCLUDED_DISPLAY` em `src/App.jsx` controla o que a tela mostra;
 `EXCLUDED_FAMILIES` em `robo-geocall/index.js` controla o que entra na
 foto diária e no histórico, que é o que alimenta o gráfico.
 
+## Etiquetas
+
+- **A NOTA é do serviço; as etiquetas de IMPEDIMENTO são da OS.** As
+  duas regras convivem e nenhuma das duas anula a outra.
+  *(Bryan, 07/12/2026: "quando uma OS é marcada com a tag convias,
+  todas as etapas geradas dessa OS, automaticamente devem ser marcadas
+  como convias e também aparecer no painel lateral".)*
+
+  CONVIAS, GEOINFRA e LAJE dizem o que impede o BURACO — a prefeitura
+  mandou parar, há infraestrutura de terceiro, há laje por cima. O
+  impedimento não é da etapa: travado o vazamento, a reposição que
+  nascer dele está travada pelo mesmo motivo. Já AGENDADO é a data
+  daquela etapa e PRIORIDADE é quem cobrou aquela etapa — espalhá-las
+  pela OS seria mentira. A lista é a `TAGS_DA_OS` no `src/App.jsx`, e
+  é de propósito a mesma do `TAGS_TRAVA` do itinerário: o que trava o
+  despacho é exatamente o que vale para a OS inteira.
+
+  **A etiqueta é HERDADA NA LEITURA, não copiada na escrita.** Copiar
+  exigiria gatilho no banco, uma rodada nova toda vez que uma etapa
+  aparecesse, e desmarcar viraria desmarcar quatro linhas. Lendo, a
+  etapa que nascer amanhã já nasce marcada e não há nada para rodar
+  depois. **Não trocar isso por um gatilho** sem um motivo que não
+  seja "ficaria mais direto".
+
+  Isto NÃO reabre a regra de 2026 de que a nota não segue a OS (ver
+  `acharNota`): o texto escrito sobre o vazamento continua morrendo
+  com o vazamento. O que atravessa é só a etiqueta, e ela aparece
+  marcada como herdada — no título e no rodapé da linha ("etiqueta da
+  OS · sem observação neste serviço") —, porque ninguém a pôs ali e
+  quem for desmarcar precisa achar a nota que a tem.
+
+  **São quatro lugares, e eles andam juntos:** a tabela do Pendente
+  (`acharNota`), a contagem da lateral e o modal de notas
+  (`notasDoPendente`), e o itinerário (`travaDaOS`). A aba CONVIAS e o
+  robô de fotos já liam por OS desde o começo — o `v_convias_os` diz
+  isso em comentário: "a nota é por par (OS, TSS), mas a tag vale para
+  a OS". Era o resto do site que estava atrás.
+
+  **"Notas" e as etiquetas passam a contar coisas diferentes, e isso
+  é certo:** Notas conta observação escrita; a etiqueta conta serviço
+  parado. Por isso o serviço que só herda não entra em "com
+  observação", mas entra no número da etiqueta e abre pelo filtro do
+  modal. Conferido num navegador com o caso montado — uma OS com
+  vazamento marcado e reposição sem nota: lateral com Notas 2 e
+  CONVIAS 2, e a reposição mostrando a etiqueta. No código antigo a
+  reposição aparecia limpa.
+
 ## Dados
 
 - **A unidade do negócio é o par (numero_os, tss)**, não a OS. Uma OS que
