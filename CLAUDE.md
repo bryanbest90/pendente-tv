@@ -1254,6 +1254,55 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   consulta custa o mesmo numa chave primária e dispensa saber qual
   delas ficou gravada. *(Bryan, 30/11/2026)*
 
+## Permissões no banco
+
+- **ARQUIVO NO REPOSITÓRIO NÃO É PROVA DA POLÍTICA QUE ESTÁ NO BANCO —
+  e a conferência tem de pedir `roles`.** É a mesma regra das views
+  (ver IDG/ISAP), aplicada a RLS, e ela custou um alarme falso em
+  07/12/2026.
+
+  Eu li o `CREATE POLICY execucao_write ... USING (true)` no
+  `sql/execucao.sql` e anunciei que qualquer conta logada podia apagar
+  a tabela de execuções. O banco não tinha essa política: o
+  `sql/acesso.sql` é mais novo, derruba a `execucao_write` e põe a
+  `execucao_importador` com `sou_importador()`. A porta estava fechada
+  havia semanas. **Alarme falso gasta a confiança de que o alarme
+  verdadeiro vai precisar depois** — e neste caso o verdadeiro existia,
+  menor: a `os_desfecho` e a `mapa_desfecho` estavam mesmo com
+  `ALL TO authenticated USING (true)`, e qualquer conta nova podia
+  apagá-las.
+
+  O SELECT que prova vem ANTES de escrever qualquer `DROP POLICY`:
+
+  ```sql
+  SELECT tablename, policyname, cmd, roles, qual
+    FROM pg_policies WHERE schemaname='public' ORDER BY 1,2;
+  ```
+
+  **O `roles` não é detalhe.** A minha primeira conferência pediu `cmd`
+  e `qual` e esqueceu dele — e aí uma política `USING (true)` apareceu
+  na tela sem dizer que valia só para `anon`, dando a impressão de que
+  o conserto não tinha pegado. Conferência que não mostra para quem a
+  regra vale não é conferência.
+
+- **VER e ESCREVER são duas trancas, e as caixinhas do Admin são só a
+  primeira.** O `perfis.pode_*` decide o que a pessoa enxerga; quem
+  decide o que ela pode gravar é a política de cada tabela. Com o
+  cadastro aberto (04/12/2026), toda conta nova é `authenticated` na
+  hora — então `FOR ALL TO authenticated USING (true)` quer dizer
+  "qualquer pessoa do mundo que criar uma conta". A frase que ficou
+  escrita naquele dia — *"a conta nasce sem permissão nenhuma e não vê
+  nada, por isso o cadastro aberto não abre porta"* — só vale para a
+  primeira tranca.
+
+- **Política de anônimo dormente continua sendo risco.** A
+  `execucao_anon_write` não tinha efeito porque o `fechar_anonimo.sql`
+  tirou o GRANT do `anon` — mas voltaria a ter no dia em que alguém
+  rodasse um dos oito arquivos que ainda dão `GRANT ... TO anon`
+  (`coordenadas`, `canteiro`, `execucao`, `desfecho`, `coord_manual`,
+  `entrada_carteira`, `entrada_serie`, `em_rua`). Política sem GRANT é
+  arma descarregada guardada junto da munição.
+
 ## PostgREST
 
 - **`Range` sem `order` único é bug, sempre.** Sem `order` o PostgREST

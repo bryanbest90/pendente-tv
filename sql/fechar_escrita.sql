@@ -3,38 +3,39 @@
 --
 -- ⚠ RODE COM O SITE ABERTO NUMA ABA DO LADO. O DESFAZER está no fim.
 --
--- O QUE ISTO RESOLVE
+-- O QUE ISTO RESOLVE — E O QUE EU ERREI AO ESCREVER ESTE ARQUIVO
 --
--- Hoje QUALQUER CONTA LOGADA pode apagar a tabela de execuções. Não é
--- exagero de linguagem: a política é
+-- ⚠ A PRIMEIRA VERSÃO DESTE CABEÇALHO ESTAVA ERRADA, e fica
+-- registrado: eu disse que qualquer conta logada podia apagar a tabela
+-- de EXECUÇÕES. Não podia. O `sql/acesso.sql` já tinha fechado aquela
+-- porta (política `execucao_importador`, com `sou_importador()`); eu li
+-- a política permissiva no `sql/execucao.sql`, que é mais antigo, e
+-- tratei o arquivo como se fosse o banco — o erro contra o qual o
+-- CLAUDE.md avisa desde 23/11.
 --
---   CREATE POLICY execucao_write ON execucao
---     FOR ALL TO authenticated USING (true) WITH CHECK (true);
+-- O QUE ESTAVA MESMO ABERTO, medido na `politicas_backup_07dez`:
 --
--- "FOR ALL" é SELECT, INSERT, UPDATE e DELETE; "USING (true)" é
--- "qualquer linha, para qualquer um". E desde 04/12/2026 o cadastro é
--- aberto: quem chega ao endereço do site cria uma conta com e-mail e
--- senha e vira `authenticated` na mesma hora.
+--   os_desfecho    ALL TO authenticated USING (true)
+--   mapa_desfecho  ALL TO authenticated USING (true)
 --
--- O comentário que escrevemos naquele dia dizia: "Sem convite, a conta
--- nasce sem permissão nenhuma e a pessoa não vê nada: é por isso que
--- deixar o cadastro aberto não abre porta." **A primeira metade é
--- verdade e a segunda não.** As caixinhas do painel Admin decidem o
--- que a pessoa VÊ; elas não decidem o que ela pode ESCREVER. Ver e
--- escrever são duas trancas diferentes, e só a primeira foi posta.
+-- Duas tabelas, não três. São as do desfecho — o que classifica o não
+-- executado em Improdutiva, Cancelada, Erro de base — e alimentam a aba
+-- Etiquetas. Desde 04/12/2026 o cadastro é aberto: quem chega ao
+-- endereço do site cria conta e vira `authenticated` na mesma hora.
+-- Então "qualquer conta" ali queria dizer qualquer pessoa.
 --
--- A `execucao` é a base do IDG, da Produção, do cartão "fora da
--- carteira" e da ferramenta de reincidência que está sendo desenhada.
--- São quatro meses de baixas que o robô levaria dias para refazer — e
--- os meses sem PDE não voltariam iguais.
+-- A LIÇÃO, que vale mais que o conserto: as caixinhas do painel Admin
+-- decidem o que a pessoa VÊ; quem decide o que ela pode ESCREVER é a
+-- política de cada tabela. São duas trancas. E a conferência tem de
+-- pedir `roles` — sem ele, uma política `USING (true)` aparece na tela
+-- sem dizer que vale só para `anon`.
 --
--- O MESMO VALE para `os_desfecho` e `mapa_desfecho`, pelo mesmo
--- motivo e com a mesma política.
---
--- QUEM ESCREVE DE VERDADE, e por isso nada quebra:
+-- QUEM ESCREVE DE VERDADE, e por isso nada quebrou:
 --   · os robôs, com a chave de SERVIÇO, que passa por cima de RLS;
---   · a importação manual do site, que já exige `pode_importar` na
---     tela — aqui a exigência passa a existir também no banco.
+--   · a importação manual do site, que já exigia `pode_importar` na
+--     tela — aqui a exigência passou a existir também no banco.
+--
+-- JÁ FOI RODADO em 07/12/2026. Rodar de novo é inofensivo.
 -- (07/12/2026)
 -- ============================================================
 
@@ -62,12 +63,20 @@ REVOKE ALL ON politicas_backup_07dez FROM anon, authenticated;
 -- `coord_manual` e o `pendente_os` (sql/acesso.sql).
 -- ------------------------------------------------------------
 
--- execucao
-DROP POLICY IF EXISTS execucao_write ON execucao;
-DROP POLICY IF EXISTS execucao_escrita ON execucao;
-CREATE POLICY execucao_escrita ON execucao
-  FOR ALL TO authenticated
-  USING (sou_importador()) WITH CHECK (sou_importador());
+-- execucao — NÃO se cria política nova aqui: a regra dela é a
+-- `execucao_importador` do `sql/acesso.sql`, que já existia e já
+-- exigia `sou_importador()`. O que sai daqui são duas sobras:
+--   · `execucao_write`, a permissiva que o `sql/execucao.sql` escreve
+--     (se alguém rodar aquele arquivo de novo, ela volta — e este
+--     DROP é o que a tira);
+--   · `execucao_anon_write`, que vale só para `anon` e hoje não tem
+--     efeito, mas volta a ter no dia em que alguém rodar um dos oito
+--     arquivos que dão GRANT a anon;
+--   · `execucao_escrita`, que a primeira versão deste arquivo criou
+--     idêntica à do acesso.sql — regra repetida é regra que diverge.
+DROP POLICY IF EXISTS execucao_write      ON execucao;
+DROP POLICY IF EXISTS execucao_anon_write ON execucao;
+DROP POLICY IF EXISTS execucao_escrita    ON execucao;
 
 -- os_desfecho
 DROP POLICY IF EXISTS os_desfecho_write ON os_desfecho;
@@ -88,10 +97,15 @@ CREATE POLICY mapa_desfecho_escrita ON mapa_desfecho
 -- 3. Conferir
 --
 -- Esta é a última consulta de propósito: é o que vai aparecer na tela.
--- As três linhas de escrita têm de mostrar `sou_importador()` em
--- `qual`, e nenhuma pode mostrar `true`.
+-- Têm de sobrar SEIS linhas: `execucao_importador`,
+-- `os_desfecho_escrita` e `mapa_desfecho_escrita` com
+-- `sou_importador()` em `qual`, mais as três de leitura (SELECT).
+-- Nenhuma linha de escrita pode mostrar `true`.
+--
+-- O `roles` está no SELECT de propósito: sem ele, uma política que
+-- vale só para `anon` aparece como `true` e parece um buraco aberto.
 -- ------------------------------------------------------------
-SELECT tablename, policyname, cmd, qual
+SELECT tablename, policyname, cmd, roles, qual
   FROM pg_policies
  WHERE schemaname = 'public'
    AND tablename IN ('execucao','os_desfecho','mapa_desfecho')
@@ -130,7 +144,6 @@ SELECT tablename, policyname, cmd, qual
 --   END LOOP;
 --   RAISE NOTICE 'politicas devolvidas';
 -- END $$;
--- DROP POLICY IF EXISTS execucao_escrita      ON execucao;
 -- DROP POLICY IF EXISTS os_desfecho_escrita   ON os_desfecho;
 -- DROP POLICY IF EXISTS mapa_desfecho_escrita ON mapa_desfecho;
 

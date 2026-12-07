@@ -118,41 +118,64 @@ importações de planilha e a exportação das Etiquetas). Agora entra por
 
 ## O que precisa de você — por gravidade
 
-### 🔴 Qualquer conta logada pode apagar a tabela de execuções
+### ✅ RESOLVIDO — e o alarme principal estava ERRADO
 
-Este é o pior item da revisão, e não é exagero de linguagem. A política
-da `execucao` é:
+**Primeiro a correção, porque ela é mais importante que o conserto.**
+
+Eu abri esta seção dizendo que qualquer conta logada podia apagar a
+tabela de execuções. **Não podia.** O `sql/acesso.sql` já tinha fechado
+essa porta: a política viva era `execucao_importador`, exigindo
+`sou_importador()`. Eu li a política permissiva no `sql/execucao.sql` —
+um arquivo mais antigo, cujo conteúdo o `acesso.sql` substitui — e
+tratei o arquivo como se fosse o banco.
+
+É o mesmo erro que o `CLAUDE.md` já registra duas vezes, e esta foi a
+terceira. Com um agravante: as outras duas custaram um número errado na
+tela; esta custou um alarme falso de "quatro meses de baixas em risco",
+dado para o Bryan num dia de trabalho. Alarme falso gasta a confiança
+que o alarme verdadeiro vai precisar depois.
+
+**O que a conferência mostrou, de verdade** (tirado da
+`politicas_backup_07dez`, que guardou o estado de antes):
+
+| tabela | antes | depois |
+|---|---|---|
+| `execucao` | **já era** `sou_importador()` | igual |
+| `os_desfecho` | `ALL` a `authenticated`, `USING (true)` | `sou_importador()` |
+| `mapa_desfecho` | `ALL` a `authenticated`, `USING (true)` | `sou_importador()` |
+
+Então o buraco existia, mas em **duas tabelas de três**, e não na mais
+cara. São as do desfecho — o que classifica o não executado em
+Improdutiva, Cancelada, Erro de base, e alimenta a aba Etiquetas.
+Qualquer conta recém-criada podia apagá-las, e o cadastro é aberto
+desde 04/12. Hoje pedem `pode_importar`.
+
+Sobraram duas políticas para limpar, e foram: a `execucao_anon_write`
+(valia só para `anon`, que não alcança a tabela desde o
+`fechar_anonimo.sql` — mas voltaria a ter efeito no dia em que alguém
+rodasse um dos oito arquivos que dão GRANT a anon) e a
+`execucao_escrita` que este arquivo criou, idêntica à que já existia.
+
+**A frase do dia 04/12 continua precisando de reparo**, e esta parte do
+diagnóstico estava certa: *"Sem convite, a conta nasce sem permissão
+nenhuma e a pessoa não vê nada: é por isso que deixar o cadastro aberto
+não abre porta."* As caixinhas do Admin decidem o que a pessoa VÊ; quem
+decide o que ela pode ESCREVER é a política de cada tabela, uma a uma.
+São duas trancas, e é preciso olhar as duas.
+
+**A conferência que eu deveria ter feito antes de escrever uma linha**,
+e que agora está no `CLAUDE.md`:
 
 ```sql
-CREATE POLICY execucao_write ON execucao
-  FOR ALL TO authenticated USING (true) WITH CHECK (true);
+SELECT tablename, policyname, cmd, roles, qual
+  FROM pg_policies WHERE schemaname='public' ORDER BY 1,2;
 ```
 
-`FOR ALL` é SELECT, INSERT, UPDATE **e DELETE**. `USING (true)` é
-qualquer linha, para qualquer um. E desde 04/12 o cadastro é aberto:
-quem chega ao endereço do site cria conta com e-mail e senha e vira
-`authenticated` na mesma hora.
-
-O comentário que escrevemos naquele dia dizia: *"Sem convite, a conta
-nasce sem permissão nenhuma e a pessoa não vê nada: é por isso que
-deixar o cadastro aberto não abre porta."* **A primeira metade é
-verdade e a segunda não.** As caixinhas do painel Admin decidem o que a
-pessoa VÊ; elas nunca decidiram o que ela pode ESCREVER. São duas
-trancas, e só uma foi posta. O erro foi meu, e é de raciocínio, não de
-digitação: eu tratei "não vê nada" como "não faz nada".
-
-`os_desfecho` e `mapa_desfecho` estão iguais.
-
-São quatro meses de baixas, a base do IDG, da Produção, do cartão "fora
-da carteira" e da reincidência que estamos desenhando. O robô levaria
-dias para refazer, e os meses sem PDE não voltariam iguais.
-
-**O conserto está pronto: `sql/fechar_escrita.sql`.** Ler continua
-aberto a quem entrou; escrever passa a pedir `pode_importar`, a mesma
-função que já protege a `coord_manual` e o `pendente_os`. Os robôs não
-sentem — usam a chave de serviço, que passa por cima de RLS. Testei num
-Postgres local: o arquivo troca as três políticas e o desfazer devolve
-as de antes, idênticas.
+Repare no `roles`: a minha primeira conferência pedia `cmd` e `qual` e
+**não pedia `roles`** — por isso ela mostrou uma política `USING (true)`
+sem dizer que valia só para o anônimo, e por um momento pareceu que a
+porta não tinha fechado. Conferência que não mostra para quem a regra
+vale não é conferência.
 
 ### 🟠 Oito arquivos de SQL reabrem o anônimo se forem rodados de novo
 
@@ -337,7 +360,9 @@ que já está dentro. Não atrapalha nada hoje; só não deveria estar lá.
 
 ## Ordem que eu sugiro
 
-1. `sql/fechar_escrita.sql` — é o único item com risco de perder dado.
+1. ~~`sql/fechar_escrita.sql`~~ — **rodado em 07/12**, com a correção
+   acima: fechou `os_desfecho` e `mapa_desfecho`; a `execucao` já
+   estava fechada.
 2. `sql/tss_familia.sql` — pequeno, e tira uma leitura torta de duas abas.
 3. A conferência de login nos dois robôs — 15 linhas, evita repetir dois
    dias cegos.
