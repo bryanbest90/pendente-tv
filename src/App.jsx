@@ -1067,7 +1067,17 @@ async function fetchReguaIsap(tok){
   const r=await fetch(SUPABASE_URL+"/rest/v1/isap_tss?select=cod_tss,tss,tss_busca,indicador,prazo,tipo_prazo",
     {headers:authHeaders(tok)});
   if(!r.ok)throw new Error("régua ISAP: "+r.status);
-  return r.json();
+  const d=await r.json();
+  /* O PostgREST corta em 1.000 DEVOLVENDO 200, e esta leitura não
+     pagina. Hoje a régua tem algumas centenas de serviços, então
+     funciona — mas no dia em que passar de mil, parte dos serviços
+     deixaria de ter prazo de contrato e passaria a ser medida pelo
+     prazo do GEOCALL, calada. Exatamente mil linhas é o sinal de que
+     foi cortado: não prova, mas é o único aviso de graça que existe.
+     (07/12/2026) */
+  if(Array.isArray(d)&&d.length===1000)
+    console.warn("régua ISAP voltou com exatos 1000 serviços — provavelmente foi cortada pelo PostgREST. Paginar esta leitura.");
+  return d;
 }
 
 /* ════════════════════════════════════════════════════════════
@@ -1104,6 +1114,11 @@ async function carregarReguaIsap(){
     const r = await fetch(SUPABASE_URL+"/rest/v1/isap_tss?select=tss,tss_busca,indicador,prazo,tipo_prazo",{headers:HEADERS});
     if(!r.ok) return null;
     const lista = await r.json();
+    // Mesmo aviso do fetchReguaIsap: exatos mil é corte do PostgREST,
+    // e corte aqui faz a carteira medir parte dos serviços pelo prazo
+    // do GEOCALL sem nada aparecer na tela.
+    if(Array.isArray(lista)&&lista.length===1000)
+      console.warn("régua ISAP voltou com exatos 1000 serviços — provavelmente cortada. Paginar esta leitura.");
     const m = new Map();
     for(const x of lista) m.set(x.tss_busca || norm(x.tss), x);
     REGUA_ISAP = m;
