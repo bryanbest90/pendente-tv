@@ -19,8 +19,16 @@
    Quem conta precisa saber a diferença.
    ══════════════════════════════════════════════════════════ */
 
+/* O `?? ""` NÃO É ZELO: sem ele, `String(undefined)` devolve a palavra
+   "undefined" — que não é vazia e não começa com "-" —, e a linha SEM
+   PRAZO NENHUM era contada como DENTRO DO PRAZO. O mesmo com `null`.
+   Era o oposto do que o parágrafo acima promete, e entrava nos três
+   números de capa do site, na cor da linha, na contagem por família e
+   na planilha. Medido em 07/12/2026, antes e depois.
+   (Quem erra assim é o acesso a uma coluna que o export não trouxe:
+   `r["Tempo Residual"]` de uma linha torta é undefined, não "".) */
 export function tempo(val){
-  const s = String(val).trim();
+  const s = String(val ?? "").trim();
   return !s ? null : s.startsWith("-") ? "fora" : "prazo";
 }
 

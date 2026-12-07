@@ -1,10 +1,19 @@
 import React, { useState, useCallback, useRef, useMemo, useEffect } from "react";
-import * as XLSX from "xlsx";
 import { MAPA_SETORES, PROJ } from "./data/mapaSetores";
 import { tempo } from "./prazo.js";
 import { XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Area, AreaChart, ComposedChart, Bar as RBar, Line as RLine } from "recharts";
 
 import { SUPABASE_URL, SUPABASE_KEY, HEADERS, authHeaders, usarSessao } from "./supabase.js";
+
+/* O `xlsx` PESA ~870 KB e é usado em quatro cliques: três importações
+   de planilha e a exportação das Etiquetas. Como `import` estático, no
+   topo do arquivo, ele ia no pacote principal — todo mundo que abre o
+   site pagava o download por uma biblioteca que a maioria nunca usa.
+   Agora entra por `import()` no momento do clique, como o exceljs já
+   fazia desde 27/11. Medido: o pacote principal caiu de 1,49 MB para
+   o que o build mostra agora. (07/12/2026) */
+let _XLSX=null;
+async function lerXLSX(){ if(!_XLSX) _XLSX=await import("xlsx"); return _XLSX; }
 import { fetchConviasCasos, fetchConviasCaso, ordenarEtapas, criarEtapa, apagarEtapa, salvarOrdem, moverOS,
          fetchConviasFotos, assinarConvias, subirFotoConvias, apagarFotoConvias,
          pedirFotosConvias, fetchPedidosConvias, casarFotosComEtapas,
@@ -333,7 +342,28 @@ const C = {
 function saveLocal(obj){try{localStorage.setItem("sabesp-filters-v1",JSON.stringify(obj));}catch{}}
 function loadLocal(){try{const d=localStorage.getItem("sabesp-filters-v1");return d?JSON.parse(d):null;}catch{return null;}}
 function cacheRows(rows,updatedAt){try{localStorage.setItem("sabesp-cache-v2",JSON.stringify({rows,updatedAt}));}catch{}}
-function loadCache(){try{const d=localStorage.getItem("sabesp-cache-v2");return d?JSON.parse(d):null;}catch{return null;}}
+/* O CACHE VOLTA SEM A MARCA DO PRAZO, e isso conserta um número velho
+   com cara de novo. O `aplicarPrazoIsap` reescreve o "Tempo Residual"
+   contra o relógio daquele instante e carimba a linha com `__regua`
+   para não recalcular duas vezes; o `cacheRows` grava as linhas JÁ
+   reescritas. Lendo de volta, o carimbo fazia a função pular tudo, e a
+   contagem regressiva que aparecia era a do momento em que o cache foi
+   escrito — horas ou dias antes, com a tela dizendo só "usando dados
+   em cache". É o mesmo defeito da coluna Entradas em 30/11: número
+   velho encostado em número novo, sem nada dizendo qual é qual.
+   Limpando a marca e devolvendo o valor do GEOCALL, a conta é refeita
+   contra o agora. (07/12/2026) */
+function loadCache(){try{
+  const d=localStorage.getItem("sabesp-cache-v2");
+  if(!d) return null;
+  const c=JSON.parse(d);
+  for(const r of c?.rows||[]){
+    if(!r||!r.__regua) continue;
+    if(r["Tempo Residual GEOCALL"]!==undefined) r["Tempo Residual"]=r["Tempo Residual GEOCALL"];
+    delete r.__regua; delete r.__indicador; delete r.__prazoIsap;
+  }
+  return c;
+}catch{return null;}}
 
 /* ── Supabase API ── */
 async function fetchRows(){
@@ -523,19 +553,45 @@ async function fetchHistorico(){
   }
   return allRows;
 }
-// Busca mapeamento global TSS→família de TODOS os dados históricos (não só D-2/D-1)
+/* DE QUE FAMÍLIA É CADA SERVIÇO.
+
+   O caminho bom é a `v_tss_familia` (sql/tss_familia.sql): o banco
+   devolve UMA linha por serviço, umas centenas, com a família mais
+   recente de cada um.
+
+   O caminho antigo fica como reserva, para quem ainda não rodou o
+   arquivo — mas com dois consertos, porque ele estava errado de três
+   maneiras ao mesmo tempo: ordenava por `dia`, que repete milhares de
+   vezes (sem ordem única o PostgREST repete e omite linhas entre as
+   páginas), e parava quando juntasse 200 chaves, o que fazia o mapa
+   depender de quais linhas chegaram primeiro. Junto, isso queria dizer
+   que a família de um serviço podia simplesmente não estar no mapa — e
+   a tela mostra o serviço sem família, sem erro nenhum aparecer.
+   Agora a ordem termina em chave única e o teto é de linhas lidas, não
+   de chaves encontradas. (07/12/2026) */
 async function fetchTssToFamiliaMap(){
-  // Busca do dia mais recente disponível para pegar todos os TSS possíveis
   const map={};
-  const allRows=[];let from=0;const ps=1000;
-  while(true){
-    const res=await fetch(SUPABASE_URL+`/rest/v1/pendente_diario_os?select=tss,familia&order=dia.desc&limit=${ps}&offset=${from}`,{headers:{...HEADERS}});
-    if(!res.ok) break;
+  try{
+    const r=await fetch(SUPABASE_URL+"/rest/v1/v_tss_familia?select=tss,familia&order=tss.asc",{headers:{...HEADERS}});
+    if(r.ok){
+      const d=await r.json();
+      if(d?.length){
+        for(const x of d) if(x.tss&&x.familia) map[norm(x.tss)]=x.familia;
+        return map;
+      }
+    }
+  }catch(e){ console.warn("v_tss_familia:",e.message||e); }
+
+  let from=0;const ps=1000;const TETO=20000;   // ~20 páginas, e para
+  while(from<TETO){
+    const res=await fetch(SUPABASE_URL+
+      `/rest/v1/pendente_diario_os?select=tss,familia,dia,numero_os&order=dia.desc,numero_os.asc,tss.asc`,
+      {headers:{...HEADERS,"Range":from+"-"+(from+ps-1)}});
+    if(!res.ok&&res.status!==206) break;
     const data=await res.json();
     if(!data?.length) break;
-    data.forEach(r=>{if(r.tss&&r.familia&&!map[norm(r.tss)]) map[norm(r.tss)]=r.familia;});
-    // Se já temos bastante diversidade de TSS, paramos (otimização)
-    if(Object.keys(map).length>200||data.length<ps) break;
+    for(const r of data) if(r.tss&&r.familia&&!map[norm(r.tss)]) map[norm(r.tss)]=r.familia;
+    if(data.length<ps) break;
     from+=ps;
   }
   return map;
@@ -807,7 +863,13 @@ async function fetchProducao(tok,diaIni,diaFim){
     }
     return out;
   };
-  const ordem="dia.asc,equipe.asc,tss.asc,tse.asc,atc.asc";
+  /* `municipio` entra na ordem porque a view agrupa por SEIS colunas
+     (dia, equipe, tss, tse, atc, municipio) e a ordenação só citava
+     cinco: duas linhas que diferem apenas no município empatam, e
+     linha empatada troca de página no meio da leitura quando o período
+     passa de mil linhas. A ordem tem de terminar na chave inteira do
+     agrupamento. (07/12/2026) */
+  const ordem="dia.asc,equipe.asc,tss.asc,tse.asc,atc.asc,municipio.asc";
   /* Três tentativas, da melhor para a pior, porque cada uma depende de
      uma versão diferente do banco:
 
@@ -1190,8 +1252,9 @@ async function fetchEmRua(dia){
 function parseExecucaoFile(file){
   return new Promise((resolve,reject)=>{
     const reader=new FileReader();
-    reader.onload=e=>{
+    reader.onload=async e=>{
       try{
+        const XLSX=await lerXLSX();
         const wb=XLSX.read(e.target.result,{type:"array",cellDates:true});
         const ws=wb.Sheets[wb.SheetNames[0]];
         const raw=XLSX.utils.sheet_to_json(ws,{header:1,defval:""});
@@ -1295,8 +1358,9 @@ async function uploadExecucao(records,ini,fim,H){
 function parseEmRuaFile(file){
   return new Promise((resolve,reject)=>{
     const reader=new FileReader();
-    reader.onload=e=>{
+    reader.onload=async e=>{
       try{
+        const XLSX=await lerXLSX();
         const wb=XLSX.read(e.target.result,{type:"array",cellDates:true});
         const ws=wb.Sheets[wb.SheetNames[0]];
         const raw=XLSX.utils.sheet_to_json(ws,{header:1,defval:""});
@@ -1375,7 +1439,8 @@ function sanitize(row){const o={};Object.keys(row).forEach(c=>{let v=row[c];if(v
 function parseFile(file){
   return new Promise((resolve,reject)=>{
     const reader=new FileReader();
-    reader.onload=e=>{
+    reader.onload=async e=>{
+      const XLSX=await lerXLSX();
       const buf=e.target.result;
       const attempts=[{type:"array",cellDates:false},{type:"array",cellDates:false,raw:true},{type:"array"},{type:"binary"}];
       for(const opts of attempts){try{
@@ -10916,7 +10981,7 @@ function EtiquetasView({notas,rawRows,sess}){
   // notícia.
   const casaram=useMemo(()=>linhas.reduce((a,l)=>a+l.fechadas,0),[linhas]);
 
-  const baixar=()=>{
+  const baixar=async()=>{
     const linhasXls=[];
     for(const l of linhas) for(const it of l.itens)
       linhasXls.push({Etiqueta:l.id,OS:it.numero_os,TSS:it.tss,
@@ -10932,6 +10997,7 @@ function EtiquetasView({notas,rawRows,sess}){
         Dia:it.dia||"",Equipe:it.equipe||"",
         "Prioridade por":it.prioridade_por||"",Observação:it.nota||""});
     if(!linhasXls.length) return;
+    const XLSX=await lerXLSX();
     const wb=XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(linhasXls),"Etiquetas");
     XLSX.writeFile(wb,`etiquetas_${de}_a_${ate}.xlsx`);
@@ -11716,7 +11782,16 @@ export default function App(){
        (Bryan, 04/12/2026) */
     setActiveTab("pendente");
     flash("Bem-vindo, "+(s.perfil?.nome||s.perfil?.email));},[]);
-  const sair=useCallback(()=>{usarSessao(null);saveSess(null);setSess(null);setActiveTab("pendente");flash("Sessão encerrada");},[]);
+  /* SAIR APAGA A CARTEIRA GUARDADA NO NAVEGADOR. O `sabesp-cache-v2`
+     é a carteira inteira — endereço, nome do titular, tudo — e ficava
+     no disco depois do logout. Com o site todo atrás de login desde
+     04/12 justamente para proteger uma máquina compartilhada, deixar
+     a cópia lá contradizia a própria mudança. (07/12/2026) */
+  const sair=useCallback(()=>{
+    usarSessao(null);saveSess(null);setSess(null);setRawRows(null);
+    try{localStorage.removeItem("sabesp-cache-v2");}catch{}
+    setActiveTab("pendente");flash("Sessão encerrada");
+  },[]);
 
   const flash=(msg)=>{setToast(msg);setTimeout(()=>setToast(""),4000);};
   const saveFilters=useCallback((excSet,sort,unit)=>{saveLocal({excluded:[...excSet],sortBy:sort,activeUnit:unit});},[]);

@@ -27,7 +27,18 @@ export default async function handler(req, res) {
   // 1. Quem está pedindo? Precisa estar logado e ter pode_importar.
   const tok = String(req.headers.authorization || "").replace(/^Bearer\s+/i, "");
   if (!tok) return res.status(401).json({ erro: "Entre com sua conta" });
-  const perfil = await fetch(SUPABASE_URL + "/rest/v1/perfis?select=email,pode_importar", {
+  /* ⚠ O FILTRO PELO ID NÃO É ENFEITE — é o mesmo defeito que em
+     04/12/2026 fez o site cumprimentar o Bryan pelo nome de outra
+     pessoa. Esta consulta pedia `perfis` SEM filtro, confiando na RLS
+     devolver uma linha só; desde que existe a política que deixa o
+     admin ler todo mundo, para um admin ela volta a lista inteira e o
+     `[0]` é quem estiver em primeiro. Aqui isso decide quem pode
+     disparar a tarefa que guarda o ROUTINE_TOKEN. O `sub` do JWT é o
+     id de quem está chamando. (07/12/2026) */
+  let eu = null;
+  try { eu = JSON.parse(Buffer.from(String(tok).split(".")[1] || "", "base64url").toString("utf8"))?.sub || null; } catch {}
+  if (!eu) return res.status(401).json({ erro: "Entre com sua conta" });
+  const perfil = await fetch(SUPABASE_URL + "/rest/v1/perfis?select=email,pode_importar&id=eq." + encodeURIComponent(eu) + "&limit=1", {
     headers: { apikey: SUPABASE_KEY, Authorization: "Bearer " + tok },
   }).then(r => (r.ok ? r.json() : null)).catch(() => null);
   if (!perfil?.[0]?.pode_importar) return res.status(403).json({ erro: "Sem permissão" });
