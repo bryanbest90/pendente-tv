@@ -49,9 +49,44 @@ enfileira das 19h às 7h, e tem o botão "varrer agora" na aba para
 testar fora disso.
 
 **SQL já rodado no Supabase**: `admin_acesso.sql`, `fechar_anonimo.sql`,
-`convias_coleta.sql`, `convias_relatorio.sql`, `analise_andamento.sql`.
+`convias_coleta.sql`, `convias_relatorio.sql`, `analise_andamento.sql`,
+`fechar_escrita.sql`.
+
+**O histórico de execuções está carregado desde agosto de 2025**
+(07/12/2026). A `execucao` saiu de ~44 mil para **~232 mil linhas**, e
+o `robo-execucoes/carregar_historico.js` é o que faz essa carga —
+upsert, nunca apaga, e recusa export de outro contrato. Fechou a
+cicatriz do robô antigo: agosto/2026 passou de 0 para 11.739 linhas
+com PDE, e o `cod_tss` ficou completo em todo mês. Sobrou **uma** linha
+em outubro/2026 que o export não trouxe; a consulta que a acha está
+pela `importado_em`.
+
+**Consequência na tela:** Produção e IDG passam a ter um ano a mais. Em
+2025 as barras aparecem e a linha da carteira não, porque não existe
+foto daqueles dias — é o certo. Os meses de 2025 e do começo de 2026
+**nunca foram conferidos contra planilha da Sabesp**: tratar o IDG
+deles como estimativa.
 
 ## O que está aberto
+
+- **Reincidência — os passos 2 a 5.** O passo 1 (carregar a aba
+  `Execução` dos 16 meses) fechou em 07/12/2026. O plano inteiro está
+  no `ANALISE_EXPORT_EXECUCOES.md`. Faltam: ensinar o
+  `robo-execucoes` a ler as QUATRO abas do export (antes de carregar
+  o resto, senão o dado novo nasce sem coordenada); carregar a aba
+  `Coordenadas` com a regra da caixa do polo; a tela da reincidência;
+  e `Recursos`/`Hidrômetros`.
+
+  **A medida que justifica tudo**, feita nos arquivos: 81.252 pontos
+  distintos, 39,1% pediram serviço duas vezes ou mais, 16,3% três ou
+  mais, e **146 pontos com dez ou mais pedidos** — uma lista que cabe
+  numa tela e que ninguém nunca olhou. Em janela de 4 meses isso
+  parecia 73% de ponto que só pediu uma vez; em 16 meses são 61%.
+
+- **O `scripts/enderecos_ligacao.csv` ainda existe no PC do Bryan?**
+  É o que decide se a biblioteca de coordenadas é regenerada ou
+  montada do zero, e trava o passo 3 e o relatório de "quais endereços
+  da carteira passaram a ser exatos".
 
 - **A segunda ideia do Bryan.** Ele disse que tinha duas coisas em
   mente; a primeira era o painel admin, que está pronto. A segunda ainda
