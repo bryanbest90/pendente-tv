@@ -405,6 +405,32 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   *(Bryan, 19/11/2026 — pediu com opção de desfazer, por não confiar
   ainda na conta)*
 
+  **E ela NÃO FUNCIONOU de 19/11 a 07/12/2026 — isto corrige o que
+  estava escrito aqui.** A view calculava o `dia_tem_foto`, o app
+  filtrava por ele, e a consulta do app **nunca pediu a coluna**:
+  `select=dia,atc,equipe,familia,numero_os,tss,tse`. O campo chegava
+  `undefined`, e `undefined !== false` é verdadeiro — o filtro não
+  removeu uma linha sequer, e o aviso nunca apareceu, nem em 17 e
+  18/11. Quem descobriu foi o Bryan, olhando a tela depois de a carga
+  do histórico entrar: outubro/2025 marcou **11.325 de 11.325**, 100%.
+
+  **Até ali nada denunciava, porque todo dia do período tinha foto** e
+  o filtro não tinha o que tirar. Trava que nunca precisou agir é
+  trava que ninguém sabe se existe: conferir o SQL não prova o que a
+  tela faz, e eu tinha acabado de dizer que estava "resolvida de
+  origem" lendo justamente o comentário do SQL.
+
+  **E pedir a coluna sozinho trocaria a mentira de lado:**
+  outubro/2025 passaria a mostrar "Fora da carteira 0", que afirma o
+  contrário — que todas passaram pela carteira. Por isso existe o
+  `semBase`: havendo execução no período e nenhum dia dele com foto, o
+  cartão não é desenhado, e no lugar vai a frase de que não há base
+  para a comparação. Lista vazia continua sendo zero de verdade, e
+  esse o cartão mostra. O aviso passou a dizer o FATO (não existe
+  foto) e não a causa, porque pode ser robô parado ou período
+  anterior às fotos, e a tela não tem como saber qual.
+  *(07/12/2026)*
+
 - **A foto da carteira é salva em TODA rodada das 17h em diante, e a
   última do dia é a que fica** (`index.js`, passo 14: `hora >= 17`,
   regravando por cima). Na prática o retrato do dia é o da rodada das
