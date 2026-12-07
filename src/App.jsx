@@ -11672,15 +11672,69 @@ export default function App(){
   // ninguém perceber — e carteira parada parece carteira certa.
   const [auditoria,setAuditoria]=useState(null);
 
-  useEffect(()=>{let vivo=true;
-    (async()=>{try{const m=await fetchEntradaMaisAntiga();if(vivo)setEntradaMin(m);}catch{}})();
-    (async()=>{try{const a=await fetchUltimaAuditoria();if(vivo)setAuditoria(a);}catch{}})();
-    return()=>{vivo=false;};
+  const [sess,setSess]=useState(null);          // sessão do Supabase Auth (só a aba Produção usa)
+
+  /* ⚠ O TOKEN TEM DE SER RENOVADO PARA LER, NÃO SÓ PARA GRAVAR —
+     e foi isso que fez a tela parar de se atualizar sozinha.
+
+     *(Bryan, 07/12/2026: "a página de pendente não está mais
+     atualizando automaticamente, o usuário está tendo que relogar".)*
+
+     Até 04/12 as leituras iam com a chave anônima, que não vence
+     nunca. Nesse dia elas passaram a ir com o token de quem entrou,
+     para dar para fechar as tabelas ao anônimo — e o token do
+     Supabase dura UMA HORA. O `tokenFresco` existia desde outubro,
+     mas só era chamado antes de GRAVAR, porque gravar era a única
+     coisa que precisava de login. Então, passada a hora, o vigia
+     perguntava ao banco de minuto em minuto e levava 401 em todas:
+     `pend` vinha nulo, a comparação nunca disparava e a página
+     **ficava parada para sempre, sem uma palavra na tela**. Quem
+     recarregava não entrava, porque o token guardado também estava
+     vencido — e aí só restava sair e entrar de novo. Numa tela de
+     parede, isso quer dizer um humano por hora.
+
+     O conserto é renovar antes de LER também. O `tokenFresco` já
+     renova só quando falta menos de um minuto, já evita duas
+     renovações ao mesmo tempo e já reescreve o cabeçalho das 34
+     consultas. O que faltava era chamá-lo aqui.
+
+     E se a renovação falhar de verdade (refresh_token revogado,
+     senha trocada), a tela DIZ e manda para o login, em vez de ficar
+     viva mostrando um retrato velho. */
+  const sessRef=useRef(null);
+  sessRef.current=sess;
+  const tokenValido=useCallback(async()=>{
+    const s=sessRef.current;
+    if(!s?.refresh_token) return !!s?.access_token;
+    try{ await tokenFresco(s); return true; }
+    catch{
+      usarSessao(null);saveSess(null);setSess(null);
+      flash("Sua sessão expirou — entre de novo.");
+      return false;
+    }
   },[]);
+
+  /* ESTES TRÊS TAMBÉM ESPERAM O TOKEN. Eles rodam na abertura da
+     página, antes de a carteira chegar, e por isso eram justamente os
+     que saíam com o token vencido e voltavam 401 — medido num
+     navegador, com a sessão expirada montada de propósito: três
+     consultas com o token velho, e nenhuma delas tentada de novo
+     depois, porque rodam uma vez só. A tarja da auditoria e a data da
+     entrada mais antiga simplesmente não apareciam. (07/12/2026) */
+  useEffect(()=>{if(!sess?.access_token)return;let vivo=true;
+    (async()=>{
+      if(!await tokenValido()||!vivo) return;
+      try{const m=await fetchEntradaMaisAntiga();if(vivo)setEntradaMin(m);}catch{}
+      try{const a=await fetchUltimaAuditoria();if(vivo)setAuditoria(a);}catch{}
+    })();
+    return()=>{vivo=false;};
+  },[sess?.access_token,tokenValido]);
   useEffect(()=>{
     if(!diaEntrada){setEntradasDia(null);return;}
     let vivo=true;
-    (async()=>{try{const e=await fetchEntradasDoDia(diaEntrada);if(vivo)setEntradasDia(e);}
+    (async()=>{
+      if(!await tokenValido()||!vivo) return;
+      try{const e=await fetchEntradasDoDia(diaEntrada);if(vivo)setEntradasDia(e);}
       catch{if(vivo)setEntradasDia(null);}})();
     return()=>{vivo=false;};
   /* `updatedAt` ENTRA AQUI, e não é enfeite. Antes a dependência era
@@ -11698,7 +11752,7 @@ export default function App(){
      Amarrando no `updatedAt`, as entradas são relidas toda vez que a
      carteira é relida, e as duas colunas passam a falar do mesmo
      instante. (30/11/2026) */
-  },[diaEntrada,updatedAt]);
+  },[diaEntrada,updatedAt,tokenValido]);
 
   /* Contagem por família e por TSS, já na unidade da lateral e com as
      mesmas TSS que a tabela mostra — senão a coluna contaria o que as
@@ -11743,7 +11797,8 @@ export default function App(){
   const [desde,setDesde]=useState("");        // "a carteira desta data para frente" (AAAA-MM-DD)
   const [entrada,setEntrada]=useState(null);  // {osSet,primeiroDia} das OS que entraram a partir de `desde`
   const [buscandoDesde,setBuscandoDesde]=useState(false);
-  const [sess,setSess]=useState(null);          // sessão do Supabase Auth (só a aba Produção usa)
+
+
   const [showLogin,setShowLogin]=useState(false);
   const [showAdmin,setShowAdmin]=useState(false);
   /* `null` = ainda conferindo a sessão guardada. Sem este estado, quem
@@ -11811,6 +11866,7 @@ export default function App(){
   const flash=(msg)=>{setToast(msg);setTimeout(()=>setToast(""),4000);};
   const saveFilters=useCallback((excSet,sort,unit)=>{saveLocal({excluded:[...excSet],sortBy:sort,activeUnit:unit});},[]);
 
+
   /* A CARGA SÓ COMEÇA DEPOIS DO LOGIN, e isso é o que permite fechar
      as tabelas para o anônimo depois. Antes ela disparava no instante
      em que a página abria — com a chave anônima, porque ainda não
@@ -11821,6 +11877,11 @@ export default function App(){
      o token chega, e de novo se a pessoa trocar de conta.
      (04/12/2026) */
   useEffect(()=>{if(!sess?.access_token)return;(async()=>{
+    /* O token guardado pode estar vencido: a aba foi recarregada
+       depois de uma hora parada. Sem renovar aqui, a carteira nunca
+       chega e a tela fica em "Carregando dados do Supabase…" — que foi
+       o que fez a equipe sair e entrar de novo. (07/12/2026) */
+    if(!await tokenValido())return;
     const local=loadLocal();
     if(local){if(local.excluded?.length>0)setExcludedTSS(new Set(local.excluded));if(local.sortBy)setSortBy(local.sortBy);if(local.activeUnit)setActiveUnit(local.activeUnit);}
     let loaded=false;
@@ -11836,7 +11897,7 @@ export default function App(){
     // passar por "nenhuma nota": o menu some e ninguem desconfia.
     try{setNotas(await fetchTodasNotas());}catch(e){console.warn("Notas indisponiveis:",e.message);}
     setLoading(false);
-  })();},[sess?.access_token]);
+  })();},[sess?.access_token,tokenValido]);
 
   const handleFile=useCallback(async(file)=>{
     if(!file)return;
@@ -11865,12 +11926,13 @@ export default function App(){
   const switchUnit=useCallback(id=>{setActiveUnit(id);saveFilters(excludedTSS,sortBy,id);},[saveFilters,excludedTSS,sortBy]);
 
   const refresh=useCallback(async()=>{
+    if(!await tokenValido())return;      // sem isto, o botão dá "Erro 401"
     try{flash("Atualizando...");const data=await fetchRows();
       if(data.rows?.length>0){setRawRows(aplicarPrazoIsap(data.rows));setUpdatedAt(data.updatedAt);cacheRows(data.rows,data.updatedAt);flash("Dados atualizados ✓ ("+data.rows.length+" OS)");}
       else flash("Servidor vazio — dados locais mantidos");
     }catch(e){flash("Erro: "+e.message+" — dados locais mantidos");}
     try{const hist=await fetchHistorico();if(hist?.length>0)setHistorico(hist);}catch{}
-  },[]);
+  },[tokenValido]);
 
   // Atualização sozinha. A cada minuto pergunta ao banco duas coisas
   // pequenas: quando o pendente foi gravado pela última vez e como
@@ -11886,6 +11948,10 @@ export default function App(){
       if(!vivo||rodando||document.hidden)return;
       rodando=true;
       try{
+        // Antes de perguntar qualquer coisa: o token ainda vale? Sem
+        // esta linha, passada a hora do login tudo aqui volta 401 e a
+        // tela congela calada. (07/12/2026)
+        if(!await tokenValido()){rodando=false;return;}
         const [m,n]=await Promise.all([
           fetch(SUPABASE_URL+"/rest/v1/pendente_meta?id=eq.1&select=updated_at",{headers:HEADERS}).then(r=>r.ok?r.json():null),
           fetch(SUPABASE_URL+"/rest/v1/os_nota?select=atualizado_em&order=atualizado_em.desc&limit=1",
@@ -11923,7 +11989,7 @@ export default function App(){
     const aoVoltar=()=>{if(!document.hidden)conferir();};
     document.addEventListener("visibilitychange",aoVoltar);
     return()=>{vivo=false;clearInterval(t);document.removeEventListener("visibilitychange",aoVoltar);};
-  },[]);
+  },[tokenValido]);
 
   // Busca no banco quem entrou a partir da data. Roda quando a data
   // muda; data vazia limpa o filtro sem ir ao servidor.
