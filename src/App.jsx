@@ -1680,22 +1680,30 @@ const corDaTag=id=>TAG_POR_ID[id]?.cor||"#94a3b8";
    todas as etapas geradas dessa OS, automaticamente devem ser
    marcadas como convias e também aparecer no painel lateral".)*
 
-   Estas três dizem o que IMPEDE a OS — a prefeitura mandou parar, há
-   infraestrutura de terceiro, há laje por cima. O impedimento é do
-   buraco, não da etapa: se o vazamento está travado pela CONVIAS, a
-   reposição que nascer dele também está. As outras não são assim —
-   AGENDADO é a data daquela etapa e PRIORIDADE é quem cobrou aquela
-   etapa, e espalhá-las pela OS seria mentira.
+   Estas duas dizem quem MANDA NO BURACO — a prefeitura assumiu, ou
+   há infraestrutura de terceiro no meio. Isso não é da etapa: se o
+   vazamento está travado pela CONVIAS, a reposição que nascer dele
+   também está. AGENDADO é a data daquela etapa e PRIORIDADE é quem
+   cobrou aquela etapa, e espalhá-las pela OS seria mentira.
 
-   É a MESMA lista do TAGS_TRAVA do itinerário, e de propósito: o que
-   trava o despacho é exatamente o que vale para a OS inteira.
+   LAJE SAIU DESTA LISTA, e é a diferença que o Bryan apontou:
+   *(07/12/2026: "você atribuiu a mesma função para geoinfra e laje,
+   geoinfra faz sentido, laje não".)* A laje é um obstáculo físico
+   daquele serviço, não um dono do buraco — ela atrapalha quem tem de
+   cavar ali e pode não atrapalhar a etapa seguinte. Ela continua no
+   TAGS_TRAVA do itinerário, travando o serviço em que foi marcada;
+   o que ela não faz é atravessar para os irmãos.
+
+   Por isso as duas listas DEIXARAM de ser iguais: TAGS_TRAVA é o que
+   impede despachar um serviço; TAGS_DA_OS é o que vale para a OS
+   inteira. LAJE está só na primeira.
 
    A etiqueta é HERDADA NA LEITURA, não copiada na escrita. Copiar
    exigiria um gatilho no banco, passaria a precisar de uma rodada
    nova toda vez que uma etapa aparecesse, e desmarcar viraria
    desmarcar quatro linhas. Lendo, a etapa que nascer amanhã já
    nasce marcada e não há nada para rodar depois. */
-const TAGS_DA_OS=["CONVIAS","GEOINFRA","LAJE"];
+const TAGS_DA_OS=["CONVIAS","GEOINFRA"];
 // As etiquetas de OS que estão em QUALQUER nota desta OS e que esta
 // nota ainda não tem. `lista` são todas as notas da mesma OS.
 function herdadasDaOS(lista,propria){
@@ -2782,7 +2790,10 @@ function ItinerarioView({rawRows,notas,sess}){
   const travaDaOS=useMemo(()=>{
     const m=new Map();const dig=v=>String(v??"").replace(/\D/g,"");
     for(const n of notas||[]){
-      const t=(n.tags||[]).find(x=>TAGS_TRAVA.includes(x));
+      // TAGS_DA_OS, não TAGS_TRAVA: a LAJE trava o serviço em que foi
+      // marcada e só ele — quem atravessa para os irmãos é o dono do
+      // buraco (CONVIAS, GEOINFRA).
+      const t=(n.tags||[]).find(x=>TAGS_DA_OS.includes(x));
       if(t&&!m.has(dig(n.numero_os))) m.set(dig(n.numero_os),t);
     }
     return m;},[notas]);

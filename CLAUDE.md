@@ -73,14 +73,25 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   todas as etapas geradas dessa OS, automaticamente devem ser marcadas
   como convias e também aparecer no painel lateral".)*
 
-  CONVIAS, GEOINFRA e LAJE dizem o que impede o BURACO — a prefeitura
-  mandou parar, há infraestrutura de terceiro, há laje por cima. O
-  impedimento não é da etapa: travado o vazamento, a reposição que
-  nascer dele está travada pelo mesmo motivo. Já AGENDADO é a data
-  daquela etapa e PRIORIDADE é quem cobrou aquela etapa — espalhá-las
-  pela OS seria mentira. A lista é a `TAGS_DA_OS` no `src/App.jsx`, e
-  é de propósito a mesma do `TAGS_TRAVA` do itinerário: o que trava o
-  despacho é exatamente o que vale para a OS inteira.
+  CONVIAS e GEOINFRA dizem quem MANDA NO BURACO — a prefeitura
+  assumiu, ou há infraestrutura de terceiro no meio. Isso não é da
+  etapa: travado o vazamento, a reposição que nascer dele está
+  travada pelo mesmo motivo. Já AGENDADO é a data daquela etapa e
+  PRIORIDADE é quem cobrou aquela etapa — espalhá-las pela OS seria
+  mentira. A lista é a `TAGS_DA_OS` no `src/App.jsx`.
+
+  **LAJE NÃO ATRAVESSA, e foi correção dele.** *(Bryan, 07/12/2026:
+  "você atribuiu a mesma função para geoinfra e laje, geoinfra faz
+  sentido, laje não".)* Eu tinha posto as três juntas por serem as
+  três do `TAGS_TRAVA`. A laje é obstáculo físico de um serviço —
+  atrapalha quem tem de cavar ali e pode não atrapalhar a etapa
+  seguinte —, não um dono do buraco. Ela continua travando o
+  despacho do serviço em que foi marcada.
+
+  **Por isso as duas listas não são mais iguais, e não devem voltar a
+  ser:** `TAGS_TRAVA` (itinerário) = o que impede despachar um
+  serviço, as três; `TAGS_DA_OS` = o que vale para a OS inteira, só
+  CONVIAS e GEOINFRA.
 
   **A etiqueta é HERDADA NA LEITURA, não copiada na escrita.** Copiar
   exigiria gatilho no banco, uma rodada nova toda vez que uma etapa
@@ -110,7 +121,8 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   modal. Conferido num navegador com o caso montado — uma OS com
   vazamento marcado e reposição sem nota: lateral com Notas 2 e
   CONVIAS 2, e a reposição mostrando a etiqueta. No código antigo a
-  reposição aparecia limpa.
+  reposição aparecia limpa. E conferido no site, pelo Bryan, na OS
+  2649347706: marcar acende as duas etapas, desmarcar apaga as duas.
 
 ## Dados
 
