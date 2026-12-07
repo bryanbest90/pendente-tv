@@ -690,6 +690,44 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   quando o arquivo vem abaixo de 80%. Só aí vale quebrar em períodos
   menores. *(corrigido em 14/10/2026)*
 
+- **Os exports mensais SE REPETEM no dia da virada.** O de junho vai
+  até 01/07 e o de julho começa em 01/07 — é serviço baixado na
+  primeira hora do dia 1º. O `lerExecucoes` sempre desempatou
+  repetição DENTRO de um arquivo; ninguém desempatava ENTRE arquivos, e
+  em 07/12/2026 a carga do histórico morreu no 2026-07 com o erro 21000
+  ("cannot affect row a second time"): o lote levava a mesma
+  `(numero_os, tss, dia)` duas vezes e o Postgres recusa o lote inteiro.
+
+  **É UMA linha em 229.774**, e é justamente ela que prova por que a
+  regra existe: a cópia de junho tem `901200` (CONTINUA, 07:09) e a de
+  julho tem `904600`, que encerra, às 09:53. "Fica a última que
+  aparecer" acerta esse caso por acaso e erra se a ordem dos arquivos
+  mudar.
+
+  Por isso o desempate saiu de dentro do laço e virou o `ganha(a, b)`
+  do `ler_execucoes.js`, com dois leitores e uma regra só. E a chave da
+  junção é a CRUA, igual à do banco: normalizar o TSS juntaria linhas
+  que o banco aceita como diferentes, e isso seria perder dado calado.
+  *(07/12/2026)*
+
+- **A carga do histórico recusa export de outro contrato, pelo
+  CONTEÚDO.** No mesmo dia, a pasta da carga foi montada por um
+  `*EXECU*` e vieram junto cinco exports da conta 121982 — mesmo
+  relatório, 37 colunas, cabeçalho idêntico. Passaram por toda a
+  leitura sem um aviso, e entrariam na `execucao` sem deixar como saber
+  depois quais linhas eram de fora.
+
+  O nome do arquivo não prova nada, porque quem renomeia apaga a
+  pista. O conteúdo prova: medido nos 20 exports que temos, **todos
+  trazem um contrato só**, o `CONSORCIO GLOBAL INTERLAGOS`. O
+  `lerExecucoes` MEDE (devolve `contratos` e `temColunaContrato`) e o
+  `carregar_historico` JULGA — o robô do dia a dia exporta com a nossa
+  conta e não tem o que julgar. Arquivo sem a coluna passa com aviso,
+  porque "não dá para julgar" não é "não é nosso". E o `--gravar` se
+  recusa a rodar enquanto houver arquivo estranho na pasta: gravar "o
+  resto" deixaria uma carga que ninguém sabe de onde veio, com o log
+  que diz quais ficando só no terminal de quem rodou. *(07/12/2026)*
+
 ## Fotos das valas (robô em construção)
 
 - **Clique por JavaScript NÃO funciona na Busca Execução do GEOCALL.**
