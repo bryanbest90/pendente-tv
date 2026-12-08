@@ -701,6 +701,80 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   relatório do GEOCALL à mão para conferir uma equipe.
   *(30/11/2026)*
 
+- **O export de execuções tem QUATRO abas, e quem decide isso é a
+  seção "Composição" da Busca Execução.** Marcadas as três caixas
+  (Coordenadas, Hidrômetros, Recursos), o arquivo vem com
+  `Execução`, `Hidrômetros`, `Recursos` e `Coordenadas`; desmarcadas,
+  vem só a grade — uma aba. O robô sempre exportou a grade, e por
+  isso as três tabelas novas só tinham dado de carga manual até
+  08/12/2026. É filtro, não opção de download: tem de ser marcado
+  ANTES da Busca (passo 4b do `puxar_execucoes.js`).
+
+  **A caixa do GeneXus não é um `<input type=checkbox>`**, e procurar
+  por um acha ZERO na página. É isto:
+
+  ```html
+  <div class="fCB fCB_false" onclick="return false;"
+       onmousedown="checkBoxClick(this,event);;return false;"></div>
+  <input value="false" class="fInside" name="_byCOORD_REPORT" type="HIDDEN">
+  <label for="_syCOORD_REPORT" class="LabItem">Coordenadas</label>
+  ```
+
+  **E aqui está, escrito no HTML deles, o porquê da regra de que
+  `el.click()` não funciona nesta tela** (descoberta por tentativa em
+  23/11/2026, nas fotos das valas): o `onclick` devolve `false` de
+  propósito, e quem alterna é o `onmousedown`. Mouse de verdade
+  funciona; clique de JavaScript nunca ia funcionar. O estado mora no
+  input ESCONDIDO, cujo `value` é `"false"`/`"true"` — e é ele que vai
+  no envio, então é ele que vale, não a classe.
+
+  **"Recursos" é duas coisas nesta tela**: seção dobrável (um
+  `<span class="Enabled">` dentro de `<td class="sectionStart">`) e
+  caixa de marcar (um `<label class="LabItem">`). O cabeçalho vem
+  ANTES no DOM, então clicar pelo texto abre a seção errada e segue
+  feliz. O que separa é `closest('.sectionStart')` — a classe está no
+  PAI, não no elemento com o texto; testar só o `className` dele deixa
+  a seção passar por rótulo.
+
+  **Gravar as três é só UPSERT, nunca apaga** — ao contrário da
+  `execucao`, que tem a `limpar_execucao_antiga`. Lá faz sentido: o
+  robô pediu o período inteiro, então o que não veio não existe mais
+  nele. Aqui não existe "o período desta tabela": coordenada é datada
+  pela detecção, hidrômetro pela leitura e recurso não tem data
+  nenhuma. Apagar por aproximação transformaria arquivo incompleto em
+  perda de dado calada.
+
+  **A conferência que não dá para enganar é a do ARQUIVO.** O passo 4b
+  marca e lê de volta, mas quem prova que o GEOCALL obedeceu é o
+  `processar()` olhando as abas do xlsx baixado. Sem isso, a marcação
+  falhando em silêncio daria arquivo de uma aba, código 0, e as três
+  tabelas parando de crescer — ninguém lê o log de uma rodada que deu
+  certo. *(08/12/2026)*
+
+- **BAIXAR não é GRAVAR, e os dois passos são separados.** Na primeira
+  rodada boa o log dizia `✓ abas no arquivo: Execução, Hidrômetros,
+  Recursos, Coordenadas` e logo abaixo `✓ Enviado (2889)` — as quatro
+  abas baixadas, uma gravada. O caminho de gravação das tabelas novas
+  só existia no `carregar_historico.js`, que é a carga manual, e as
+  tabelas teriam congelado no fim do histórico com a rodada terminando
+  em ✅. Quem viu foi o Bryan, perguntando se tinha "dado continuidade
+  na base" — a pergunta certa, que nenhum log fazia. *(08/12/2026)*
+
+- **As três abas repetem a mesma linha uma vez por TSS, e as
+  duplicatas são IDÊNTICAS.** Medido nos 20 exports: 99,9% em
+  Coordenadas (13 grupos de 648 mil com GPS levemente diferente, que
+  ficam com o primeiro) e 100% em Hidrômetros e Recursos. Por isso as
+  chaves naturais funcionam como chave primária com dedup simples no
+  código: `(numero_os, tipo, data_detecao)`, `(id_os)` e
+  `(id_os, matricula)`. As 13.037 coordenadas SEM data ficam de fora —
+  sem data não há chave, e inventar uma seria pior que perder 1,9%.
+
+- **Ler as quatro abas é UMA leitura do arquivo, não três.** Cada
+  leitor abrindo o xlsx por conta própria fazia 16 arquivos virarem 48
+  leituras: 300s contra 110s, e minutos calados em que a tela parada é
+  indistinguível de travada. O `abrirArquivo` existe para o chamador
+  abrir uma vez e passar o mesmo workbook aos três. *(08/12/2026)*
+
 - **O export do GEOCALL NÃO trunca, e o aviso da tela engana.** A tela diz
   "foram encontradas 5.117 ordens, serão exibidas somente as 3.000
   primeiras" — isso vale para a TELA. Medido em 14/10/2026: o arquivo

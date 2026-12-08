@@ -69,13 +69,28 @@ deles como estimativa.
 
 ## O que está aberto
 
-- **Reincidência — os passos 2 a 5.** O passo 1 (carregar a aba
-  `Execução` dos 16 meses) fechou em 07/12/2026. O plano inteiro está
-  no `ANALISE_EXPORT_EXECUCOES.md`. Faltam: ensinar o
-  `robo-execucoes` a ler as QUATRO abas do export (antes de carregar
-  o resto, senão o dado novo nasce sem coordenada); carregar a aba
-  `Coordenadas` com a regra da caixa do polo; a tela da reincidência;
-  e `Recursos`/`Hidrômetros`.
+- **Reincidência — os passos 4 e 5.** Os passos 1 a 3 fecharam. O
+  plano inteiro está no `ANALISE_EXPORT_EXECUCOES.md`. Faltam: a tela
+  da reincidência, e o uso de `Recursos`/`Hidrômetros`.
+
+  **O passo 2 fechou em 08/12/2026, e com ele o 3.** O
+  `robo-execucoes` passou a marcar a seção *Composição* da Busca
+  Execução (passo 4b, antes da Busca), e o export passou a vir com as
+  QUATRO abas. As três tabelas novas são `exec_coordenada`,
+  `exec_hidrometro` e `exec_recurso` (`sql/exec_abas.sql`), e tanto a
+  carga do histórico quanto a rodada diária gravam nelas.
+
+  Medido no banco em 08/12/2026, depois da carga dos 16 meses mais
+  uma rodada do robô: **648.001 coordenadas, 54.823 hidrômetros,
+  220.630 recursos**, com a coordenada chegando a 08/12 — os exports
+  mensais param em 01/12, então dado do dia 8 prova que a rodada
+  diária alimenta as tabelas, e não só a carga manual.
+
+  **A carga do histórico é `carregar_historico.js`, e roda na VPS:**
+  `bash ~/robos-nuvem/nuvem/rodar.sh` não serve para ela (é só para
+  os robôs do orquestrador); é `node carregar_historico.js
+  ~/execucoes16`, que confere sem gravar, e `--gravar` no fim para
+  valer. Os 16 xlsx mensais estão em `~/execucoes16` na VPS.
 
   **A medida que justifica tudo**, feita nos arquivos: 81.252 pontos
   distintos, 39,1% pediram serviço duas vezes ou mais, 16,3% três ou
