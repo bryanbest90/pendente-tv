@@ -86,6 +86,21 @@ deles como estimativa.
   mensais param em 01/12, então dado do dia 8 prova que a rodada
   diária alimenta as tabelas, e não só a carga manual.
 
+  **A regra da caixa do polo entrou em 08/12/2026**
+  (`sql/coordenada_polo.sql`), e com ela o passo 3 fechou. A
+  `v_exec_coordenada` acrescenta `no_polo` — marca, não apaga — e a
+  `v_exec_os_ponto` dá **uma coordenada por OS**, que é o que a tela
+  da reincidência vai consumir. Conferido no banco: **6,08% dos
+  pontos fora do polo**, contra 6,09% que eu tinha medido nos
+  arquivos antes da view existir. E a conferência é mais forte do que
+  parece: o banco tem 648.001 pontos contra os 639.636 que medi — os
+  8.365 a mais são de dezembro, que entraram pelo robô e que eu nunca
+  medi, e a taxa se manteve.
+
+  **O ponto vem de "Chegada ao Local" em 99,9% das OS**, que é o
+  marco que *é* o endereço do serviço. Só **1,08%** das OS ficam sem
+  coordenada nenhuma.
+
   **A carga do histórico é `carregar_historico.js`, e roda na VPS:**
   `bash ~/robos-nuvem/nuvem/rodar.sh` não serve para ela (é só para
   os robôs do orquestrador); é `node carregar_historico.js
