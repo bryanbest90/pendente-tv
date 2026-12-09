@@ -8780,20 +8780,87 @@ function chaveRua(s){
   return p.join(" ");
 }
 
-async function fetchRuasCadastro(sess){
-  const cab=authHeaders(await tokenFresco(sess));
-  const out=[];let from=0;const ps=1000;
-  for(;;){
-    const r=await fetch(SUPABASE_URL+"/rest/v1/v_ligacao_rua?select=rua,rua_busca,rua_geocall,rua_geocall_busca,ligacoes,menor_numero,maior_numero&order=rua.asc",
-      {headers:{...cab,"Range":from+"-"+(from+ps-1)}});
-    if(!r.ok&&r.status!==206) throw new Error("Cadastro: "+r.status+" "+(await r.text()).slice(0,140));
-    const d=await r.json();
-    if(!d?.length) break;
-    out.push(...d);
-    if(d.length<ps) break;
-    from+=ps;
+/* LEITURA DO CADASTRO QUE NÃO MORRE NA PRIMEIRA DEMORA.
+
+   Em 09/12/2026, às 10:50, a aba abriu com
+   "Cadastro: 500 ... canceling statement due to statement timeout" e
+   funcionou sozinha minutos depois. O banco corta qualquer consulta
+   de conta logada que passe de 8 segundos; com ele ocupado (era a
+   rodada do robô, e o Bryan tinha acabado de abrir todas as abas em
+   seguida), a consulta mais pesada da tela estourou. Nada estava
+   quebrado — e a tela dizia que estava, em inglês, com um JSON.
+
+   Duas coisas saem disso. Uma demora passageira ganha UMA segunda
+   chance, 2 segundos depois, antes de virar erro. E quando vira, a
+   mensagem diz o fato em português: o banco demorou, tente de novo.
+   "Robô que não sabe falhar" tem um irmão: tela que falha por um
+   soluço e fala como se fosse defeito. */
+const EH_DEMORA=txt=>/57014|statement timeout/i.test(String(txt||""));
+async function lerCadastro(url,cab){
+  for(let tentativa=1;;tentativa++){
+    const r=await fetch(url,{headers:cab});
+    if(r.ok||r.status===206) return r;
+    const txt=await r.text();
+    if(EH_DEMORA(txt)){
+      if(tentativa<2){ await new Promise(ok=>setTimeout(ok,2000)); continue; }
+      throw new Error("O banco demorou demais para responder agora. Tente de novo em um instante — não há nada quebrado.");
+    }
+    const e=new Error("Cadastro: "+r.status+" "+txt.slice(0,140));
+    e.status=r.status; e.corpo=txt;
+    throw e;
   }
-  return out;
+}
+
+/* A LISTA DE RUAS — de uma tabela pronta, não de uma conta refeita.
+
+   A `v_ligacao_rua` agrupa a tabela de ligações INTEIRA. A lista tem
+   ~5,7 mil ruas e vem em seis páginas: eram seis contagens completas
+   da tabela a cada abertura da aba, para devolver um dado que só muda
+   quando o cadastro da Sabesp é reimportado. Foi essa a consulta que
+   estourou os 8 segundos.
+
+   A `ligacao_rua` (sql/ligacao_rua_pronta.sql) é o resultado dessa
+   conta guardado. Ler seis páginas dela não conta nada.
+
+   O DESFAZER ESTÁ AQUI, não no banco: enquanto a tabela não existir —
+   ou se alguém a apagar —, a leitura cai na view antiga sozinha, como
+   sempre foi.
+
+   E a lista fica em memória por 6 horas. O efeito que a busca depende
+   do token da sessão, que é renovado de hora em hora: sem isto, a aba
+   aberta refazia a leitura inteira a cada renovação. */
+const CAMPOS_RUA="rua,rua_busca,rua_geocall,rua_geocall_busca,ligacoes,menor_numero,maior_numero";
+let ruasCadastroCache=null;   // {lista, quando}
+async function fetchRuasCadastro(sess){
+  if(ruasCadastroCache&&Date.now()-ruasCadastroCache.quando<6*3600000) return ruasCadastroCache.lista;
+  const cab=authHeaders(await tokenFresco(sess));
+  const paginar=async caminho=>{
+    const out=[];const ps=1000;
+    for(let from=0;;from+=ps){
+      const r=await lerCadastro(SUPABASE_URL+caminho,{...cab,"Range":from+"-"+(from+ps-1)});
+      const d=await r.json();
+      if(!d?.length) break;
+      out.push(...d);
+      if(d.length<ps) break;
+    }
+    return out;
+  };
+  let lista;
+  try{
+    lista=await paginar(`/rest/v1/ligacao_rua?select=${CAMPOS_RUA}&order=rua.asc,id.asc`);
+  }catch(e){
+    // Tabela que não existe: 404 do PostgREST (PGRST205) ou 42P01 do
+    // Postgres. Qualquer OUTRO erro é erro de verdade e sobe.
+    const semTabela=e.status===404||/PGRST205|42P01/.test(e.corpo||"");
+    if(!semTabela) throw e;
+    // A ordem termina em colunas que tornam a linha única: `rua` sozinha
+    // empata quando a mesma rua tem dois apelidos, e empate em consulta
+    // paginada troca linha de página (regra do PostgREST no CLAUDE.md).
+    lista=await paginar(`/rest/v1/v_ligacao_rua?select=${CAMPOS_RUA}`+
+      `&order=rua.asc,rua_busca.asc,rua_geocall.asc,rua_geocall_busca.asc`);
+  }
+  ruasCadastroCache={lista,quando:Date.now()};
+  return lista;
 }
 
 const CAMPOS_LIG="rgi,rua,imovel,complemento,setor,numero_sab,num_hidro,categoria,status,x,y";
@@ -8807,8 +8874,7 @@ async function fetchEnderecoCadastro(sess,ruaBusca,numero){
   // or= para achar tanto pelo nome do cadastro quanto pelo nosso
   const k=encodeURIComponent(ruaBusca);
   const q=`or=(rua_busca.eq.${k},rua_geocall_busca.eq.${k})&imovel=gte.${numero-30}&imovel=lte.${numero+30}`;
-  const r=await fetch(SUPABASE_URL+`/rest/v1/ligacao?${q}&select=${CAMPOS_LIG}&order=imovel.asc&limit=400`,{headers:cab});
-  if(!r.ok) throw new Error("Cadastro: "+r.status+" "+(await r.text()).slice(0,140));
+  const r=await lerCadastro(SUPABASE_URL+`/rest/v1/ligacao?${q}&select=${CAMPOS_LIG}&order=imovel.asc&limit=400`,cab);
   return r.json();
 }
 
@@ -8835,8 +8901,7 @@ async function fetchLigacaoPorRgi(sess,rgi){
   const formas=[...new Set([so,so.replace(/^0+/,""),so.padStart(10,"0")])].filter(Boolean);
   const cab=authHeaders(await tokenFresco(sess));
   const q="or=("+formas.map(f=>`rgi.eq.${f}`).join(",")+")";
-  const r=await fetch(SUPABASE_URL+`/rest/v1/ligacao?${q}&select=${CAMPOS_LIG}&limit=5`,{headers:cab});
-  if(!r.ok) throw new Error("Cadastro: "+r.status+" "+(await r.text()).slice(0,140));
+  const r=await lerCadastro(SUPABASE_URL+`/rest/v1/ligacao?${q}&select=${CAMPOS_LIG}&limit=5`,cab);
   const d=await r.json();
   return d?.[0]||null;
 }
@@ -8847,8 +8912,7 @@ async function fetchLigacaoPorRgi(sess,rgi){
 async function fetchLigacoesPerto(sess,x,y,raio=45){
   const cab=authHeaders(await tokenFresco(sess));
   const q=`x=gte.${x-raio}&x=lte.${x+raio}&y=gte.${y-raio}&y=lte.${y+raio}`;
-  const r=await fetch(SUPABASE_URL+`/rest/v1/ligacao?${q}&select=${CAMPOS_LIG}&limit=600`,{headers:cab});
-  if(!r.ok) throw new Error("Cadastro: "+r.status+" "+(await r.text()).slice(0,140));
+  const r=await lerCadastro(SUPABASE_URL+`/rest/v1/ligacao?${q}&select=${CAMPOS_LIG}&limit=600`,cab);
   return r.json();
 }
 

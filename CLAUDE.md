@@ -1480,6 +1480,40 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   consulta custa o mesmo numa chave primária e dispensa saber qual
   delas ficou gravada. *(Bryan, 30/11/2026)*
 
+- **A lista de ruas vem de uma tabela PRONTA (`ligacao_rua`), não da
+  view.** A `v_ligacao_rua` agrupa a `ligacao` inteira, e a tela a
+  pedia em seis páginas — seis contagens completas a cada abertura da
+  aba, e de novo a cada renovação do token, para um dado que só muda
+  quando o cadastro é reimportado. Em 09/12/2026, às 10:50, com o
+  banco ocupado, ela estourou os 8 segundos que o Supabase dá à conta
+  logada: `Cadastro: 500 ... statement timeout`. Minutos depois abriu
+  sozinha. *(Bryan: "isso não deveria acontecer de qualquer forma,
+  concorda?" — concordo.)*
+
+  **O que a tela ganhou junto, e vale para qualquer aba:** uma demora
+  (`57014`) ganha UMA segunda chance antes de virar erro, e quando
+  vira a mensagem diz o fato em português — "o banco demorou, tente de
+  novo, não há nada quebrado". Tela que falha por um soluço e mostra
+  um JSON em inglês faz quem olha procurar defeito onde não há.
+
+  **Rodar o `sql/ligacao_rua_pronta.sql` de novo sempre que a
+  `ligacao` mudar** — reimportação, ou o `ligacao_apelidos.sql`. Sem
+  isso a lista fica com os nomes de antes. **O desfazer está no
+  site:** sem a tabela, a leitura cai na view antiga sozinha.
+
+  **O que eu NÃO provei:** que foi a lista de ruas, e não outra das
+  consultas da aba, a que estourou. É a única pesada (as outras são
+  busca por índice), e a mensagem de erro é igual nas quatro. O
+  `sql/diag_cadastro.sql` mede — roda a consulta da aba como a conta
+  do Bryan e devolve o tempo de cada passo.
+
+  **E o que eu descartei medindo:** que as regras de leitura de hoje
+  tivessem deixado alguma aba mais pesada. A suspeita era séria — com
+  regra na tabela, o Postgres deixa de usar índice para condição que
+  passa por função nossa (`rua_miolo`), e a view do Mapa junta por
+  ela. Montada num Postgres local com as 4.865 ruas e 239 mil pontos:
+  0,34 s antes, 0,38 s depois, o mesmo plano. Não era isso.
+
 ## Histórico do ponto (reincidência)
 
 - **Reincidência é pelo PDE, e não tem nada a ver com coordenada.**

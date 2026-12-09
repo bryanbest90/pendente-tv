@@ -77,8 +77,14 @@ deles como estimativa.
 
 ## O que está aberto
 
-- **A ABA CADASTRO DÁ TIMEOUT (09/12/2026, 10:50) — em aberto, causa
-  não achada.** `Cadastro: 500 ... statement timeout`, visto logo
+- **RODAR `sql/ligacao_rua_pronta.sql`** (09/12/2026). A aba Cadastro
+  deu timeout às 10:50 e abriu sozinha minutos depois — banco ocupado,
+  não defeito. O site JÁ foi publicado lendo a lista de ruas de uma
+  tabela pronta, com volta automática à view enquanto ela não existir;
+  falta o Bryan rodar o arquivo para a tabela existir. Conferência no
+  fim: os dois pares de números têm de ser iguais.
+
+- **(resolvido no mesmo dia) a aba Cadastro dava timeout —** `Cadastro: 500 ... statement timeout`, visto logo
   depois de rodar os três arquivos de permissão. A aba lê só a
   `ligacao` e a `v_ligacao_rua`, que NENHUM dos três tocou — então ou
   é coincidência (10:50 é a rodada do robô, e a lista de ruas reconta

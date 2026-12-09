@@ -87,3 +87,8 @@ GRANT SELECT ON v_ligacao_rua TO authenticated;
 --
 -- Quantas ruas ganharam apelido:
 --   SELECT count(DISTINCT codlog) FROM ligacao WHERE rua_geocall IS NOT NULL;
+
+
+-- DEPOIS DESTE ARQUIVO, rode o `ligacao_rua_pronta.sql`: a tela lê a
+-- lista de ruas de uma tabela guardada, e ela só enxerga os apelidos
+-- novos depois de refeita. (09/12/2026)
