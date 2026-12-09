@@ -1610,10 +1610,66 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   `has_function_privilege('anon', ...)`, que enxerga o PUBLIC; olhar
   só os GRANTs do `anon` diria que está tudo fechado.
 
-  **A SEGUNDA PORTA continua aberta e é o próximo arquivo:** conta
-  logada chama as mesmas funções, e com o cadastro aberto "logada" é
-  qualquer pessoa. No teste local, uma conta sem permissão nenhuma
-  apagou a carteira pelo `limpar_pendente()`.
+  **A SEGUNDA PORTA era a conta logada que ninguém liberou**, e o
+  arquivo dela é o `sql/fechar_logado.sql`. Com o cadastro aberto,
+  "logada" é qualquer pessoa: no teste local, uma conta sem permissão
+  nenhuma apagou a carteira pelo `limpar_pendente()`.
+
+- **CONTA QUE NINGUÉM LIBEROU NÃO LÊ NEM GRAVA NADA — e a regra do
+  banco é a que a TELA já aplicava** (`sql/fechar_logado.sql`,
+  09/12/2026). A conferência (3) mostrou seis tabelas em que qualquer
+  conta gravava e vinte em que qualquer conta lia, a `execucao`
+  inteira entre elas.
+
+  | quem | pode |
+  |---|---|
+  | conta sem nenhuma caixinha | nada |
+  | qualquer conta liberada (`conta_liberada()`) | ler; gravar NOTA |
+  | Produção ou Importar (`grava_operacao()`) | itinerário, equipe, canteiro, tipo de serviço |
+  | Importar (`sou_importador()`) | ouvidoria; `limpar_pendente`, `limpar_em_rua`, `registrar_auditoria` |
+  | robôs (chave de serviço) | tudo |
+
+  **A permissão de gravar saiu de LER O SITE, não de perguntar.** O
+  Bryan tinha aprovado "itinerário, equipes, canteiro e tipos só para
+  Importar" — sugestão minha, feita antes de olhar quem grava. Essas
+  quatro são gravadas pela aba Itinerário e pela Produção, que abrem
+  com `pode_producao`: com "só Importar" o gerente abriria a tela e
+  levaria erro ao salvar. E a nota é gravada do Pendente, que abre
+  para toda conta liberada, não só para quem tem a caixinha
+  "Carteira". **Regra de banco mais apertada que a tela é botão que
+  dá erro; mais frouxa é porta aberta. Tem de ser a mesma.**
+
+  **`conta_liberada()` não escreve a lista de permissões**: olha toda
+  coluna `pode_...`, mais `admin` e `analise_admin`, pelo
+  `to_jsonb(perfis)`. É o `PERMISSOES` do site do lado do banco —
+  permissão nova já conta, sem mexer na função.
+
+  **Função em política vai SEMPRE dentro de `(SELECT ...)`.** Sem ele
+  o Postgres pergunta uma vez por LINHA. Medido com 600 mil linhas:
+  12 s com as duas regras da `execucao` perguntando linha a linha, 2 s
+  só com a nova embrulhada, 0,05 s com as duas — igual a tabela sem
+  regra. Por isso o arquivo também reembrulha as políticas que já
+  eram `sou_importador()`; só as de texto EXATAMENTE esse.
+
+  **A trava das rotinas que apagam é de duas peças**, a mesma do
+  `convias_enfileirar`: sem identidade é o robô e passa; com
+  identidade precisa do `pode_importar`; e é o `REVOKE ... FROM
+  PUBLIC, anon` que impede o anônimo — que também vem sem identidade
+  — de chegar ao corpo. O corpo de cada uma foi lido do banco vivo
+  (`pg_get_functiondef`) antes de reescrever. `limpar_diario_dia` e
+  `limpar_execucao_antiga`, que o site nunca chama, ficaram só para
+  os robôs.
+
+  **O arquivo é `BEGIN ... COMMIT`**: provado no Postgres local que
+  uma falha no meio não deixa nada aplicado. E a conferência do fim
+  olha o que a (3) não olhava — política escrita para `public` e
+  tabela sem RLS ligado. **Esses dois lugares eu ainda não vi no banco
+  de verdade.**
+
+  **Ficou aberto de propósito:** `classificar_dia`, `classificar_tudo`,
+  `atualizar_tss_familia` e `conferir_lote` continuam chamáveis por
+  qualquer conta logada. Refazem conta, não perdem dado; fechá-las
+  pede ver quem as chama por dentro.
 
 ## PostgREST
 

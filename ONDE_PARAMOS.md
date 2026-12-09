@@ -77,8 +77,17 @@ deles como estimativa.
 
 ## O que está aberto
 
-- **RODAR `sql/fechar_funcoes.sql`, e depois fechar a SEGUNDA
-  PORTA — é o item mais urgente da lista (09/12/2026).** As
+- **RODAR `sql/fechar_logado.sql` e colar o resultado do fim — é o
+  item mais urgente (09/12/2026, 11h).** O `fechar_funcoes.sql` JÁ FOI
+  RODADO e conferido de fora (as funções devolvem 401 ao anônimo). O
+  `fechar_logado.sql` foi entregue e testado num Postgres local, a
+  matriz inteira; falta rodar no banco de verdade. A conferência do
+  fim dele vai mostrar política para `public` e tabela sem RLS — dois
+  lugares que ainda não vi — e daí pode sair um terceiro arquivo.
+  Depois de rodar: abrir as abas, gravar e apagar uma nota, salvar o
+  itinerário, e ver a rodada do pendente do minuto 50.
+
+- **(histórico) o que a auditoria achou em 09/12/2026 —** As
   conferências (2) e (3) voltaram: quem não tem login chamava 29
   funções, inclusive as que apagam a carteira; e qualquer conta
   logada grava em seis tabelas (`canteiro`, `equipe`, `itinerario`,
