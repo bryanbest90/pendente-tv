@@ -480,6 +480,32 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   houve em 17 e 18/11/2026, quando o robô falhou o dia inteiro. A
   `v_dias_sem_foto` lista os buracos — eram 7 desde agosto.
 
+- **Dia sem foto tem RESGATE, e o de 08/12/2026 é uma foto das
+  15h, não do fim do dia.** O GEOCALL guarda na aba Relatório os
+  exports que o robô pediu, com data e hora no nome
+  (`40043-121982-08_12_2026_15_52_GERAL`); o último do dia é a
+  carteira mais tardia que existe. O `nuvem/foto_resgate.sh DD/MM/AAAA`
+  manda o robô do pendente buscá-lo e MOSTRAR a foto que sairia, ao
+  lado das fotos vizinhas; com a palavra `gravar` no fim, grava — pelas
+  mesmas duas funções do passo 14, com o prazo do contrato contado
+  contra a hora do ARQUIVO.
+
+  **Não é o `importar_historico.js --hora-livre`**, que grava o prazo
+  do GEOCALL: um dia tapado por ele fica com régua diferente dos
+  vizinhos desde 15/10.
+
+  **A foto resgatada sai um pouco MAIOR**, porque o que foi baixado
+  depois daquela hora ainda está aberto nela, e a conta do gráfico da
+  Produção nesse dia e no seguinte fica aproximada. É melhor que o
+  buraco, e não é igual a um dia normal.
+
+  **E o que eu deixei passar em 09/12/2026:** de manhã o banco AINDA
+  guardava a carteira das 15:54 do dia 8, e ela podia ter virado a
+  foto antes de qualquer coisa. Mandei rodar o pendente primeiro, e a
+  primeira rodada boa a substituiu. **Robô parado de um dia para o
+  outro: antes de religar, salvar o que a `pendente_os` ainda tem.**
+  *(Bryan, 09/12/2026)*
+
 - **O gráfico da Produção passou a contar PRODUÇÃO, não movimento —
   cada barra datada pelo próprio fato.** `entraram` pela data de
   criação, `executados` e `nao_executados` pela data de execução,
