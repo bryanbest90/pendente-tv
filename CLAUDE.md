@@ -1444,6 +1444,13 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   e os mesmos casos, linha a linha, em 3 ms contra 435; e a linha do
   tempo de um caso, que lê a `v_convias_os`, de 1.030 ms para 5.
 
+  **RODADO em 09/12/2026, 11:47, e a conferência de dentro passou:**
+  72 OS e 60 casos idênticos linha a linha, a linha do tempo com as
+  mesmas 123 etapas, e a lista da aba de **13.756 ms para 10 ms e
+  7 ms**. O "antes" dessa rodada foi pior que o do diagnóstico (9,8 s)
+  — o mesmo banco, vinte minutos depois —, que é o retrato do
+  "algumas vezes": o tempo dependia do que estava na memória.
+
   Ele só foi escrito DEPOIS de ler a definição viva no diagnóstico (é
   a mesma do repositório, conferida) e de saber que a
   `v_convias_linha_tempo` depende da `v_convias_os`. Três coisas que

@@ -53,7 +53,7 @@ testar fora disso.
 `fechar_escrita.sql`, `exec_abas.sql`, `coordenada_polo.sql`,
 `historico_ponto.sql` (a versão só-admin), `fechar_views_exec.sql`,
 `fechar_funcoes.sql`, `fechar_logado.sql`, `fechar_publico.sql`,
-`ligacao_rua_pronta.sql`.
+`ligacao_rua_pronta.sql`, `convias_views_leves.sql`.
 
 **Auditoria de 08/12/2026** (o que mudou na tela): a carteira é
 conferida contra o total anunciado antes de ser mostrada; a contagem
@@ -79,7 +79,7 @@ deles como estimativa.
 
 ## O que está aberto
 
-- **RODAR `sql/convias_views_leves.sql`** (09/12/2026). O diagnóstico
+- **(rodado em 09/12, 11:47: idêntico, de 13.756 ms para 10 ms) `sql/convias_views_leves.sql`.** O diagnóstico
   provou a causa do "As views não responderam" da aba CONVIAS: a lista
   levava 9,8 s com o banco frio, contra o limite de 8 s. O arquivo
   troca as duas views por versões que só leem as OS marcadas, confere
@@ -262,10 +262,11 @@ poupa a recontagem inteira na conversa seguinte.
 
 <!-- RETRATO AUTOMATICO - nao edite daqui para baixo, o script reescreve -->
 
-_Retrato de 09/12/2026 11:37, escrito por `scripts/onde_paramos.sh`._
+_Retrato de 09/12/2026 11:47, escrito por `scripts/onde_paramos.sh`._
 
 ### Últimos 12 commits
 
+- `31e1530` CONVIAS: views leves, com a conferência dentro do arquivo — _09/12_
 - `f5f9924` diag_convias: função fechada + SELECT, sem tabela temporária — _09/12_
 - `6652d75` CONVIAS diz por que a leitura falhou; reincidência aberta a toda conta liberada — _09/12_
 - `db7ea3f` Cadastro: lista de ruas de tabela pronta, e demora do banco nao vira erro — _09/12_
@@ -277,7 +278,6 @@ _Retrato de 09/12/2026 11:37, escrito por `scripts/onde_paramos.sh`._
 - `20f3f83` CLAUDE.md: o resgate da foto de um dia sem foto — _09/12_
 - `22e4ad8` Producao: hoje sem foto, antes das 19h, nao e aviso — _09/12_
 - `ed6a565` ONDE_PARAMOS: retrato depois da auditoria — _08/12_
-- `ff0ea50` Auditoria: carteira conferida, prazo que acompanha o relogio, leituras ate o fim — _08/12_
 
 ### Arquivos de SQL, do mais novo para o mais velho
 
@@ -292,24 +292,24 @@ mexido e ainda não rodado no Supabase é o que costuma faltar.
 - `sql/fechar_funcoes.sql` — 09/12/2026
 - `sql/diag_convias.sql` — 09/12/2026
 - `sql/diag_cadastro.sql` — 09/12/2026
+- `sql/convias_views_leves.sql` — 09/12/2026
+- `sql/convias_casos.sql` — 09/12/2026
 - `sql/fechar_views_exec.sql` — 08/12/2026
 - `sql/exec_abas.sql` — 08/12/2026
 - `sql/coordenada_polo.sql` — 08/12/2026
 - `sql/conferencia_auditoria.sql` — 08/12/2026
 - `sql/tss_familia.sql` — 07/12/2026
-- `sql/fechar_escrita.sql` — 07/12/2026
-- `sql/fechar_anonimo.sql` — 04/12/2026
 
 ### Mexido nos últimos 7 dias
 
 - `src/App.jsx` — 37 commits
-- `CLAUDE.md` — 22 commits
-- `ONDE_PARAMOS.md` — 13 commits
+- `CLAUDE.md` — 23 commits
+- `ONDE_PARAMOS.md` — 14 commits
 - `src/convias.js` — 12 commits
+- `sql/convias_casos.sql` — 4 commits
 - `sql/admin_acesso.sql` — 4 commits
 - `sql/producao_periodo.sql` — 3 commits
 - `sql/convias_coleta.sql` — 3 commits
-- `sql/convias_casos.sql` — 3 commits
 - `src/supabase.js` — 2 commits
 - `sql/historico_ponto.sql` — 2 commits
 - `sql/fechar_escrita.sql` — 2 commits
