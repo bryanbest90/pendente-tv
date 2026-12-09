@@ -77,8 +77,21 @@ deles como estimativa.
 
 ## O que está aberto
 
-- **RODAR `sql/fechar_logado.sql` e colar o resultado do fim — é o
-  item mais urgente (09/12/2026, 11h).** O `fechar_funcoes.sql` JÁ FOI
+- **RODAR `sql/fechar_publico.sql` — o item mais urgente (09/12/2026,
+  11h).** O `fechar_funcoes.sql` e o `fechar_logado.sql` JÁ FORAM
+  RODADOS. A conferência do segundo mostrou vinte regras `TO public`
+  com `true`: as quatro tabelas centrais do Pendente e sete do
+  controle de reposição. O terceiro arquivo fecha as duas coisas para
+  a conta logada; a conferência do fim tem de voltar UMA linha.
+
+- **DECISÃO DO BRYAN, EM ABERTO: o controle de reposição.** Ele usa
+  este mesmo banco como anônimo, e o `fechar_anonimo.sql` o derrubou
+  sem eu perceber. Perguntei se ainda é usado. Se for: não religar
+  devolvendo o GRANT ao anônimo (reabre as senhas da `usuarios`); o
+  caminho é dar a ele login de verdade. Se não for: nada a fazer, as
+  tabelas ficam guardadas e fechadas.
+
+- **(já rodado) `sql/fechar_logado.sql` —** O `fechar_funcoes.sql` JÁ FOI
   RODADO e conferido de fora (as funções devolvem 401 ao anônimo). O
   `fechar_logado.sql` foi entregue e testado num Postgres local, a
   matriz inteira; falta rodar no banco de verdade. A conferência do

@@ -1671,6 +1671,47 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   qualquer conta logada. Refazem conta, não perdem dado; fechá-las
   pede ver quem as chama por dentro.
 
+- **ESTE BANCO NÃO É SÓ DO PENDENTE: o controle de reposição mora
+  nele.** O `bryanbest90/controle-reposicao` usa o mesmo projeto do
+  Supabase, com a chave pública e SEM login do Supabase — confere
+  usuário e senha lendo a tabela `usuarios`, onde a senha está em
+  texto puro. As tabelas dele são `ordens_servico`, `usuarios`,
+  `equipes`, `itinerarios`, `fornecedores`, `reaberturas` e `logs`
+  (no plural; `equipe` e `itinerario`, no singular, são do Pendente).
+
+  **O `fechar_anonimo.sql` o derrubou, e eu não vi.** Aquele arquivo
+  fez `REVOKE ALL ON ALL TABLES IN SCHEMA public FROM anon` — "todas",
+  não "as do Pendente" — e eu o escrevi olhando só este repositório.
+  Descoberto em 09/12/2026, pela conferência do `fechar_logado.sql`,
+  que listou sete tabelas que nenhum arquivo daqui cria. **Antes de
+  qualquer `ON ALL TABLES`, `ON ALL FUNCTIONS` ou `IN SCHEMA public`:
+  listar o que existe no schema e perguntar de quem é cada coisa que
+  este repositório não criou.** A `anon_grants_backup` guarda o que o
+  anônimo tinha.
+
+  **Religar não é só devolver o GRANT**: devolvê-lo reabre as senhas
+  da `usuarios` a qualquer um com a chave que vai dentro do site. Se o
+  sistema ainda for usado, o conserto é ele ganhar login de verdade.
+  Decisão do Bryan, em aberto.
+
+- **Política `TO public` é política para a conta logada também — e a
+  conferência (3) não a via.** Ela procurava `'authenticated' =
+  ANY(roles)`; "todos" não tem esse nome. Havia vinte, com `true`: as
+  quatro tabelas centrais (`pendente_os`, `pendente_meta`,
+  `pendente_historico`, `pendente_diario_os`) e as sete do controle
+  de reposição. Qualquer conta criada no site lia a carteira e podia
+  apagá-la. Os nomes contam a origem — "Insert via service key": a
+  chave de serviço passa por cima de RLS e nunca precisou de regra; a
+  regra criada "para o robô" abriu a porta para o resto.
+
+  O `sql/fechar_publico.sql` deixa: ler = conta liberada (a
+  `pendente_meta` segue aberta a todos, é o que o site lê antes do
+  login); gravar = só Importar, em `pendente_os` e `pendente_meta`;
+  histórico e foto só os robôs. **A conferência certa cruza a regra
+  com a permissão da tabela** (`has_table_privilege`) e olha
+  `authenticated` E `public`; tem de voltar uma linha, a leitura da
+  `pendente_meta`.
+
 ## PostgREST
 
 - **Leitura SEM `Range` também é bug quando pode passar de mil.** O
