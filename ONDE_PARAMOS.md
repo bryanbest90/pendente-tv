@@ -188,28 +188,35 @@ poupa a recontagem inteira na conversa seguinte.
 
 <!-- RETRATO AUTOMATICO - nao edite daqui para baixo, o script reescreve -->
 
-_Retrato de 04/12/2026 22:45, escrito por `scripts/onde_paramos.sh`._
+_Retrato de 08/12/2026 22:50, escrito por `scripts/onde_paramos.sh`._
 
 ### Últimos 12 commits
 
-- `c47bdfa` menu lateral: folga embaixo do Admin e do Sair — _04/12_
-- `e96e02d` sql: os dois arquivos de acesso ficam prontos para rodar — _04/12_
-- `7d3679b` login: o circulo das iniciais vai para o topo do menu lateral — _04/12_
-- `4eae5ac` login cai sempre na Pendente, e a lateral ganha o circulo de quem  entrou — _04/12_
-- `e1a825c` acesso: todas as consultas passam a ir com o token de quem entrou — _04/12_
-- `20b84f3` admin deixa de ser aba e vira botao da lateral; Sair sai das abas — _04/12_
-- `25c7215` acesso: conserta a troca de identidade, fecha tres abas e encurta a  sessao — _04/12_
-- `c69e54f` login: tela caprichada, e a fonte que ela deixou de herdar — _04/12_
-- `d643bb9` login vira a primeira pagina, e entrar deixa de exigir permissao — _04/12_
-- `369daca` admin: a aba nao aparecia -- primeiro admin que nao casou, e um  segundo `if` desatualizado — _04/12_
-- `64d9ed3` admin: painel para autorizar logins e marcar o que cada um enxerga — _04/12_
-- `1babab8` convias: a cor da faixa agora e a do modelo, medida nele — _04/12_
+- `ff0ea50` Auditoria: carteira conferida, prazo que acompanha o relogio, leituras ate o fim — _08/12_
+- `f625c3d` Historico do ponto: so o numero no botao, sem o simbolo — _08/12_
+- `60818fa` Pendente: botao do historico do ponto (PDE), embaixo do + — _08/12_
+- `170f135` ONDE_PARAMOS: o passo 3 fechou, com a regra da caixa do polo — _08/12_
+- `9e714b2` sql: a caixa do polo, que decide qual coordenada vale — _08/12_
+- `88b3555` CLAUDE.md: a Composicao, e o porque do el.click() nao funcionar — _08/12_
+- `e72f0da` sql: tabelas para as 3 abas extras do export de execucoes — _08/12_
+- `def8969` CLAUDE.md: a trava do dia sem foto nao funcionava — _07/12_
+- `3af6cfd` Producao: a trava do "dia sem foto" nunca funcionou — _07/12_
+- `26d1fbb` ONDE_PARAMOS: o passo 1 da reincidencia fechou — _07/12_
+- `d841faf` CLAUDE.md: a virada do mes nos exports, e a trava do contrato — _07/12_
+- `362688c` analise dos exports mensais de execucoes: 16 meses, quatro abas — _07/12_
 
 ### Arquivos de SQL, do mais novo para o mais velho
 
 A data é a do último commit que mexeu no arquivo. Arquivo novo ou
 mexido e ainda não rodado no Supabase é o que costuma faltar.
 
+- `sql/historico_ponto.sql` — 08/12/2026
+- `sql/fechar_views_exec.sql` — 08/12/2026
+- `sql/exec_abas.sql` — 08/12/2026
+- `sql/coordenada_polo.sql` — 08/12/2026
+- `sql/conferencia_auditoria.sql` — 08/12/2026
+- `sql/tss_familia.sql` — 07/12/2026
+- `sql/fechar_escrita.sql` — 07/12/2026
 - `sql/fechar_anonimo.sql` — 04/12/2026
 - `sql/convias_relatorio.sql` — 04/12/2026
 - `sql/convias_coleta.sql` — 04/12/2026
@@ -218,26 +225,19 @@ mexido e ainda não rodado no Supabase é o que costuma faltar.
 - `sql/convias_etapa.sql` — 03/12/2026
 - `sql/convias_casos.sql` — 03/12/2026
 - `sql/producao_periodo.sql` — 02/12/2026
-- `sql/convias_acesso.sql` — 02/12/2026
-- `sql/frente_das_equipes.sql` — 01/12/2026
-- `sql/analise_retentar.sql` — 01/12/2026
-- `sql/analise_andamento.sql` — 30/11/2026
-- `sql/analise_foto_origem.sql` — 27/11/2026
-- `sql/analise_zerar.sql` — 26/11/2026
-- `sql/fechar_views_anon.sql` — 25/11/2026
 
 ### Mexido nos últimos 7 dias
 
-- `src/App.jsx` — 38 commits
+- `src/App.jsx` — 35 commits
+- `CLAUDE.md` — 12 commits
 - `src/convias.js` — 11 commits
-- `CLAUDE.md` — 10 commits
+- `ONDE_PARAMOS.md` — 5 commits
 - `sql/admin_acesso.sql` — 4 commits
 - `sql/producao_periodo.sql` — 3 commits
-- `sql/frente_das_equipes.sql` — 3 commits
 - `sql/convias_coleta.sql` — 3 commits
 - `sql/convias_casos.sql` — 3 commits
 - `src/supabase.js` — 2 commits
 - `src/relatorioProducao.js` — 2 commits
 - `sql/producao_abertos.sql` — 2 commits
-- `sql/fechar_anonimo.sql` — 2 commits
+- `sql/fechar_escrita.sql` — 2 commits
 
