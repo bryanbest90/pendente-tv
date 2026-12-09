@@ -1580,6 +1580,41 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   `sql/conferencia_auditoria.sql` tem de voltar só com a
   `pendente_meta`.
 
+- **`REVOKE ... FROM anon` NÃO FECHA FUNÇÃO. Tem de ser `FROM
+  PUBLIC`.** Toda função do Postgres nasce com EXECUTE para PUBLIC
+  ("todo mundo"), e o anônimo é todo mundo: tirar o nome dele não muda
+  nada enquanto a lista disser "todos". O `fechar_anonimo.sql` fez
+  `REVOKE ALL ON ALL FUNCTIONS ... FROM anon` e as funções continuaram
+  abertas — por mais de um mês, inclusive as que apagam
+  (`limpar_pendente`, `limpar_diario_dia`, `limpar_em_rua`,
+  `limpar_execucao_antiga`), todas SECURITY DEFINER. Com a chave que
+  vai dentro do site, uma requisição apagava a carteira.
+
+  **Quem achou foi a conferência (2) do `conferencia_auditoria.sql`,
+  em 09/12/2026** — 29 funções. E foi provado de fora SEM chamar
+  nenhuma das que apagam: `sou_importador()` respondeu 200 ao anônimo,
+  e a `historico_do_ponto`, a única que nasceu com `FROM PUBLIC`,
+  respondeu 401. O `acesso.sql` já descrevia o furo em outubro, numa
+  PARTE 2 comentada que nunca foi rodada: **conserto escrito e
+  comentado é conserto que não existe.**
+
+  O `sql/fechar_funcoes.sql` tira o PUBLIC de cada função que o tinha,
+  escrevendo antes, por extenso, `authenticated` e `service_role` — que
+  já chamavam por serem "todos", então para eles nada muda. Gatilhos e
+  extensão ficam de fora; função que já estava fechada não é reaberta.
+  Testado num Postgres local montado como o Supabase.
+
+  **Função nova nasce com as duas linhas, sempre:**
+  `REVOKE ALL ON FUNCTION f(...) FROM PUBLIC, anon;` e o `GRANT` de
+  quem pode. E a conferência (2) é a prova — ela usa
+  `has_function_privilege('anon', ...)`, que enxerga o PUBLIC; olhar
+  só os GRANTs do `anon` diria que está tudo fechado.
+
+  **A SEGUNDA PORTA continua aberta e é o próximo arquivo:** conta
+  logada chama as mesmas funções, e com o cadastro aberto "logada" é
+  qualquer pessoa. No teste local, uma conta sem permissão nenhuma
+  apagou a carteira pelo `limpar_pendente()`.
+
 ## PostgREST
 
 - **Leitura SEM `Range` também é bug quando pode passar de mil.** O

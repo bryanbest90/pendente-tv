@@ -77,7 +77,23 @@ deles como estimativa.
 
 ## O que está aberto
 
-- **RODAR `sql/fechar_views_exec.sql` — é o item mais urgente da
+- **RODAR `sql/fechar_funcoes.sql`, e depois fechar a SEGUNDA
+  PORTA — é o item mais urgente da lista (09/12/2026).** As
+  conferências (2) e (3) voltaram: quem não tem login chamava 29
+  funções, inclusive as que apagam a carteira; e qualquer conta
+  logada grava em seis tabelas (`canteiro`, `equipe`, `itinerario`,
+  `tss_tipo`, `os_nota`, `ouvidoria`) e lê quase todas as outras,
+  `execucao` inclusive. O primeiro arquivo fecha o anônimo. O segundo
+  — ainda não escrito — precisa do corpo VIVO de `limpar_pendente`,
+  `limpar_em_rua` e `registrar_auditoria` (o site as usa na importação
+  manual, com `pode_importar`), e de decidir, tabela a tabela, qual
+  permissão grava e qual lê. Detalhe no `CLAUDE.md`, em Permissões.
+
+- **JÁ RODADO em 09/12/2026: `sql/fechar_views_exec.sql`.** Conferido
+  de fora: as duas views devolvem 401. O texto abaixo fica como
+  registro.
+
+- **RODAR `sql/fechar_views_exec.sql` — era o item mais urgente da
   lista.** Em 08/12/2026, às 19h, as duas views de coordenada
   (`v_exec_coordenada`, `v_exec_os_ponto`) ainda respondiam para quem
   não tem login. O arquivo foi entregue ao Bryan; a prova de que
