@@ -480,8 +480,22 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   houve em 17 e 18/11/2026, quando o robô falhou o dia inteiro. A
   `v_dias_sem_foto` lista os buracos — eram 7 desde agosto.
 
-- **Dia sem foto tem RESGATE, e o de 08/12/2026 é uma foto das
-  15h, não do fim do dia.** O GEOCALL guarda na aba Relatório os
+- **A foto de 08/12/2026 é a carteira das 08:05 do dia 9, e foi
+  decisão do Bryan.** *(09/12/2026: "nesse caso considerar o primeiro
+  que tiramos hoje".)* Eu tinha proposto buscar o último export da
+  tarde do dia 8; a ideia dele é melhor, e não só mais simples: de
+  madrugada quase nada entra e quase nada é baixado, enquanto das
+  15:54 à meia-noite a equipe ainda está na rua. O que essa foto
+  erra: traz a mais o que chegou de madrugada e não traz o que foi
+  baixado de madrugada. O prazo é contado contra as **23:50 do dia
+  8**, a hora da última rodada de um dia normal — contado às 08:05 do
+  dia seguinte, viraria vermelho quem à meia-noite ainda estava dentro.
+  É a palavra `manha` do `nuvem/foto_resgate.sh`, e só vale para o dia
+  imediatamente seguinte, antes do meio-dia.
+
+- **Dia sem foto tem RESGATE** (`nuvem/foto_resgate.sh`), de dois
+  jeitos: a manhã seguinte (acima) ou o último export do próprio
+  dia. O GEOCALL guarda na aba Relatório os
   exports que o robô pediu, com data e hora no nome
   (`40043-121982-08_12_2026_15_52_GERAL`); o último do dia é a
   carteira mais tardia que existe. O `nuvem/foto_resgate.sh DD/MM/AAAA`
