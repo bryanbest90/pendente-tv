@@ -1,3 +1,12 @@
+-- ⚠ ESTE ARQUIVO NÃO RODA NO SQL EDITOR DO SUPABASE do jeito que está.
+-- Ele guarda as linhas numa tabela TEMPORÁRIA, e o editor não a mantém
+-- de um comando para o outro: o irmão dele, o diag_convias.sql, morreu
+-- assim em 09/12/2026 (42P01: relation does not exist). O problema que
+-- ele media foi resolvido por outro caminho (sql/ligacao_rua_pronta.sql)
+-- e ele nunca chegou a ser rodado. Fica como registro do que a aba
+-- consulta; precisando medir de novo, o molde que funciona é o do
+-- sql/diag_convias.sql — função fechada + SELECT.
+--
 -- DIAGNÓSTICO DA ABA CADASTRO — só leitura, não muda nada no banco.
 -- Roda a mesma consulta que a aba faz, como se fosse a sua conta, e
 -- devolve o plano com o tempo de cada passo. Cole o resultado inteiro.

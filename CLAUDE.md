@@ -1410,6 +1410,22 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   (só leitura): tempo de verdade, duas vezes, e a definição VIVA das
   views.
 
+  **O DIAGNÓSTICO MORREU NA PRIMEIRA TENTATIVA, e a lição vale para
+  todo arquivo de medir deste banco.** A primeira versão juntava as
+  linhas numa tabela TEMPORÁRIA dentro de `BEGIN ... ROLLBACK`.
+  Funcionou no meu Postgres e no SQL Editor do Supabase deu `42P01:
+  relation "diag_convias" does not exist`. **Eu não sei por quê** — o
+  editor não manteve a tabela de um comando para o outro, e é só isso
+  que dá para afirmar. A segunda ideia, um SELECT único com
+  `query_to_xml('EXPLAIN ...')`, o Postgres recusa ("EXPLAIN is not
+  allowed in a non-volatile function"). O molde que ficou: **uma
+  função permanente e fechada (`REVOKE ... FROM PUBLIC, anon,
+  authenticated`) + um SELECT nela.** Testado com cada comando numa
+  sessão própria, que é o pior caso. O `diag_cadastro.sql` tinha o
+  mesmo defeito e nunca tinha sido rodado; está marcado no topo.
+  **Testar no meu Postgres não é testar no editor do Supabase** —
+  nada que precise sobreviver entre dois comandos pode ser temporário.
+
   **O que me enganou no caminho:** a primeira medida local deu 0,15 s
   e eu quase escrevi "não é a view". Os dados de teste é que estavam
   errados — toda OS marcada tinha só entrada `inicial`, a junção dava

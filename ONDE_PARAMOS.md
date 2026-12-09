@@ -79,7 +79,10 @@ deles como estimativa.
 
 ## O que está aberto
 
-- **RODAR `sql/diag_convias.sql` e colar o resultado** (09/12/2026). A
+- **RODAR `sql/diag_convias.sql` e colar o resultado** (09/12/2026;
+  a primeira versão deu 42P01 no editor do Supabase por usar tabela
+  temporária — a atual cria a função fechada `diag_convias()`, que o
+  arquivo do conserto deve derrubar no fim). A
   aba CONVIAS mostrou "As views não responderam" algumas vezes. A
   frase era errada (o site dizia isso para qualquer falha) e já foi
   consertada: agora diz o motivo, tenta de novo e não apaga a lista.
@@ -265,10 +268,11 @@ poupa a recontagem inteira na conversa seguinte.
 
 <!-- RETRATO AUTOMATICO - nao edite daqui para baixo, o script reescreve -->
 
-_Retrato de 09/12/2026 11:26, escrito por `scripts/onde_paramos.sh`._
+_Retrato de 09/12/2026 11:31, escrito por `scripts/onde_paramos.sh`._
 
 ### Últimos 12 commits
 
+- `6652d75` CONVIAS diz por que a leitura falhou; reincidência aberta a toda conta liberada — _09/12_
 - `db7ea3f` Cadastro: lista de ruas de tabela pronta, e demora do banco nao vira erro — _09/12_
 - `5b93547` diag_cadastro.sql e o controle de reposicao dormindo — _09/12_
 - `4f47cf9` sql/fechar_publico.sql: as regras 'para todos' das tabelas centrais — _09/12_
@@ -280,7 +284,6 @@ _Retrato de 09/12/2026 11:26, escrito por `scripts/onde_paramos.sh`._
 - `ed6a565` ONDE_PARAMOS: retrato depois da auditoria — _08/12_
 - `ff0ea50` Auditoria: carteira conferida, prazo que acompanha o relogio, leituras ate o fim — _08/12_
 - `f625c3d` Historico do ponto: so o numero no botao, sem o simbolo — _08/12_
-- `60818fa` Pendente: botao do historico do ponto (PDE), embaixo do + — _08/12_
 
 ### Arquivos de SQL, do mais novo para o mais velho
 
@@ -289,11 +292,12 @@ mexido e ainda não rodado no Supabase é o que costuma faltar.
 
 - `sql/ligacao_rua_pronta.sql` — 09/12/2026
 - `sql/ligacao_apelidos.sql` — 09/12/2026
+- `sql/historico_ponto.sql` — 09/12/2026
 - `sql/fechar_publico.sql` — 09/12/2026
 - `sql/fechar_logado.sql` — 09/12/2026
 - `sql/fechar_funcoes.sql` — 09/12/2026
+- `sql/diag_convias.sql` — 09/12/2026
 - `sql/diag_cadastro.sql` — 09/12/2026
-- `sql/historico_ponto.sql` — 08/12/2026
 - `sql/fechar_views_exec.sql` — 08/12/2026
 - `sql/exec_abas.sql` — 08/12/2026
 - `sql/coordenada_polo.sql` — 08/12/2026
@@ -301,20 +305,19 @@ mexido e ainda não rodado no Supabase é o que costuma faltar.
 - `sql/tss_familia.sql` — 07/12/2026
 - `sql/fechar_escrita.sql` — 07/12/2026
 - `sql/fechar_anonimo.sql` — 04/12/2026
-- `sql/convias_relatorio.sql` — 04/12/2026
 
 ### Mexido nos últimos 7 dias
 
-- `src/App.jsx` — 36 commits
-- `CLAUDE.md` — 20 commits
-- `src/convias.js` — 11 commits
-- `ONDE_PARAMOS.md` — 11 commits
+- `src/App.jsx` — 37 commits
+- `CLAUDE.md` — 21 commits
+- `src/convias.js` — 12 commits
+- `ONDE_PARAMOS.md` — 12 commits
 - `sql/admin_acesso.sql` — 4 commits
 - `sql/producao_periodo.sql` — 3 commits
 - `sql/convias_coleta.sql` — 3 commits
 - `sql/convias_casos.sql` — 3 commits
 - `src/supabase.js` — 2 commits
+- `sql/historico_ponto.sql` — 2 commits
 - `sql/fechar_escrita.sql` — 2 commits
 - `sql/fechar_anonimo.sql` — 2 commits
-- `sql/exec_abas.sql` — 2 commits
 
