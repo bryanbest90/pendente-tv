@@ -1689,10 +1689,18 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   este repositório não criou.** A `anon_grants_backup` guarda o que o
   anônimo tinha.
 
-  **Religar não é só devolver o GRANT**: devolvê-lo reabre as senhas
-  da `usuarios` a qualquer um com a chave que vai dentro do site. Se o
-  sistema ainda for usado, o conserto é ele ganhar login de verdade.
-  Decisão do Bryan, em aberto.
+  **DECIDIDO: fica DORMINDO.** *(Bryan, 09/12/2026: "não estou mais
+  utilizando, mas gostaria que ele ficasse guardado 'dormindo', um dia
+  ainda posso querer usar".)* As sete tabelas ficam com o dado inteiro
+  e fechadas para todo mundo menos a chave de serviço: o anônimo
+  perdeu o acesso no `fechar_anonimo.sql`, a conta logada no
+  `fechar_publico.sql`. **Não apagar, não "limpar tabela sem uso".**
+
+  **Acordar não é só devolver o GRANT**: devolvê-lo ao anônimo reabre
+  as senhas da `usuarios` a qualquer um com a chave que vai dentro do
+  site. No dia em que ele quiser usar de novo, o caminho é o sistema
+  ganhar login de verdade, como o Pendente tem — e aí as regras
+  `anon_all` saem, em vez de o acesso voltar.
 
 - **Política `TO public` é política para a conta logada também — e a
   conferência (3) não a via.** Ela procurava `'authenticated' =

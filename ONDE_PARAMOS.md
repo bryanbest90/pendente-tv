@@ -77,14 +77,29 @@ deles como estimativa.
 
 ## O que está aberto
 
-- **RODAR `sql/fechar_publico.sql` — o item mais urgente (09/12/2026,
-  11h).** O `fechar_funcoes.sql` e o `fechar_logado.sql` JÁ FORAM
+- **A ABA CADASTRO DÁ TIMEOUT (09/12/2026, 10:50) — em aberto, causa
+  não achada.** `Cadastro: 500 ... statement timeout`, visto logo
+  depois de rodar os três arquivos de permissão. A aba lê só a
+  `ligacao` e a `v_ligacao_rua`, que NENHUM dos três tocou — então ou
+  é coincidência (10:50 é a rodada do robô, e a lista de ruas reconta
+  a tabela inteira a cada página) ou a regra viva da `ligacao`/`perfis`
+  não é a do arquivo. Entregue o `sql/diag_cadastro.sql`, que roda a
+  consulta da aba como a conta do Bryan e devolve o plano com o tempo.
+  **Não mexer antes de ver esse resultado.**
+
+- **OS TRÊS ARQUIVOS DE PERMISSÃO JÁ FORAM RODADOS (09/12/2026):**
+  `fechar_funcoes.sql`, `fechar_logado.sql` e `fechar_publico.sql`. A
+  conferência do último voltou com UMA linha, a leitura da
+  `pendente_meta` — o esperado. O controle de reposição ficou
+  DORMINDO por decisão do Bryan (ver CLAUDE.md, Permissões).
+
+- **(histórico) `sql/fechar_publico.sql` —** O `fechar_funcoes.sql` e o `fechar_logado.sql` JÁ FORAM
   RODADOS. A conferência do segundo mostrou vinte regras `TO public`
   com `true`: as quatro tabelas centrais do Pendente e sete do
   controle de reposição. O terceiro arquivo fecha as duas coisas para
   a conta logada; a conferência do fim tem de voltar UMA linha.
 
-- **DECISÃO DO BRYAN, EM ABERTO: o controle de reposição.** Ele usa
+- **(decidido em 09/12: fica dormindo) o controle de reposição.** Ele usa
   este mesmo banco como anônimo, e o `fechar_anonimo.sql` o derrubou
   sem eu perceber. Perguntei se ainda é usado. Se for: não religar
   devolvendo o GRANT ao anônimo (reabre as senhas da `usuarios`); o
