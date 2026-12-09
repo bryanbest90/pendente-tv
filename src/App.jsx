@@ -366,23 +366,58 @@ function loadCache(){try{
 }catch{return null;}}
 
 /* ── Supabase API ── */
+/* A CARTEIRA PODE SER LIDA PELA METADE, e esta função confere.
+
+   Quem grava a carteira (o robô, e a importação manual daqui) faz três
+   passos separados: apaga tudo, insere em lotes de 500, e só no fim
+   escreve o `pendente_meta` com a hora e o total. Não é uma operação
+   só. Quem ler no meio recebe 0, 500 ou 920 linhas conforme o segundo
+   — e tudo isso volta com HTTP 200.
+
+   O `total_rows` sempre veio nesta consulta e nunca foi usado. É ele
+   a testemunha: o número de linhas lidas tem de ser o que o gravador
+   disse ter gravado. Não batendo, espera e lê de novo — a troca leva
+   um ou dois segundos. Continuando a não bater depois de quatro
+   leituras, devolve `incompleta` e quem chama NÃO troca a carteira da
+   tela por ela.
+
+   O caso que isto pega de verdade não é a corrida de dois segundos, é
+   o gravador morrer entre o apagar e o último lote: aí a tabela fica
+   com 500 de 920 até a próxima rodada, e a tela mostrava esses 500
+   como a carteira, com as contagens todas "certas" para 500 linhas.
+
+   A testemunha é lida de novo em cada tentativa: lendo o meta antes da
+   troca e as linhas depois, a primeira leitura acusa diferença e a
+   segunda fecha. (08/12/2026) */
 async function fetchRows(){
-  const metaRes = await fetch(SUPABASE_URL+"/rest/v1/pendente_meta?id=eq.1&select=updated_at,total_rows",{headers:HEADERS});
-  const meta = await metaRes.json();
-  const updatedAt = meta[0]?.updated_at || null;
-  const allRows = [];
-  let from = 0, pageSize = 1000;
-  while(true){
-    const res = await fetch(SUPABASE_URL+"/rest/v1/pendente_os?select=dados&order=id.asc",{headers:{...HEADERS,"Range":from+"-"+(from+pageSize-1)}});
-    if(!res.ok && res.status !== 206) throw new Error("Erro "+res.status);
-    const data = await res.json();
-    if(!data?.length) break;
-    data.forEach(r=>allRows.push(r.dados));
-    if(data.length < pageSize) break;
-    from += pageSize;
+  let ultimo=null;
+  for(let tentativa=1;tentativa<=4;tentativa++){
+    const metaRes = await fetch(SUPABASE_URL+"/rest/v1/pendente_meta?id=eq.1&select=updated_at,total_rows",{headers:HEADERS});
+    const meta = await metaRes.json();
+    const updatedAt = meta[0]?.updated_at || null;
+    const allRows = [];
+    let from = 0, pageSize = 1000;
+    while(true){
+      const res = await fetch(SUPABASE_URL+"/rest/v1/pendente_os?select=dados&order=id.asc",{headers:{...HEADERS,"Range":from+"-"+(from+pageSize-1)}});
+      if(!res.ok && res.status !== 206) throw new Error("Erro "+res.status);
+      const data = await res.json();
+      if(!data?.length) break;
+      data.forEach(r=>allRows.push(r.dados));
+      if(data.length < pageSize) break;
+      from += pageSize;
+    }
+    // Sem total gravado (banco antigo, meta ilegível) não há o que
+    // conferir: segue como sempre foi, em vez de travar a tela.
+    const esperado=Number(meta[0]?.total_rows);
+    const semTestemunha=meta[0]?.total_rows==null||!Number.isFinite(esperado);
+    ultimo={ rows: allRows, updatedAt, esperado: semTestemunha?null:esperado,
+             incompleta: !semTestemunha && esperado!==allRows.length };
+    if(!ultimo.incompleta) return ultimo;
+    if(tentativa<4) await new Promise(r=>setTimeout(r,2500));
   }
-  return { rows: allRows, updatedAt };
+  return ultimo;
 }
+const avisoIncompleta=d=>`Carteira incompleta no servidor: ${d.rows.length} de ${d.esperado} serviços — o robô pode estar gravando.`;
 // Pagina de 1000 em 1000 como as demais buscas.
 // Sem isso o Supabase devolve so as 1000 primeiras linhas e, como a ordem
 // e dia.asc, quem fica de fora sao os dias MAIS RECENTES — o grafico
@@ -1190,6 +1225,66 @@ function aplicarPrazoIsap(rows){
   return rows;
 }
 
+/* O PRAZO ANDA COM O RELÓGIO, E A TELA TEM DE ANDAR JUNTO.
+
+   O `aplicarPrazoIsap` faz a conta contra o instante em que a carteira
+   foi carregada, e carimba a linha para não refazer. Até 08/12/2026 era
+   só isso: entre uma carga e outra — uma hora, com o robô em dia — a
+   contagem regressiva ficava congelada. Com o robô parado (17 e
+   18/11/2026, dois dias) a TV ligada continuava mostrando de verde o
+   serviço que tinha estourado horas antes, e os três números de capa
+   contavam como "no prazo" o que já estava fora. É o defeito de
+   sempre deste projeto: número velho com cara de novo.
+
+   Esta função refaz a conta das linhas da régua do contrato contra o
+   agora. Devolve um array NOVO (para o React perceber) só quando vale
+   a pena: alguma linha mudou de lado — é o que mexe nas contagens e na
+   cor — ou `forcar`, que quem chama liga de tempos em tempos para o
+   texto dos minutos não envelhecer. Sem mudança, devolve null e a
+   tela não é redesenhada à toa.
+
+   SÓ AS LINHAS "IDG". As do prazo do GEOCALL ("G") continuam com o
+   valor que o GEOCALL exportou: para descontar o tempo delas seria
+   preciso saber se a contagem do GEOCALL corre em relógio corrido, e
+   isso nunca foi medido. Chutar aqui trocaria um número velho por um
+   número inventado. Elas envelhecem até a próxima carga, e é para
+   isso que existe o aviso de idade ao lado do "Atualizado". */
+function reaplicarPrazoIsap(rows,forcar){
+  const regua = REGUA_ISAP;
+  if(!regua || !Array.isArray(rows) || !rows.length) return null;
+  const agora = new Date();
+  const novos = [];
+  let cruzou = false;
+  for(const r of rows){
+    if(r.__regua!=="IDG"){ novos.push(null); continue; }
+    const ref = regua.get(norm(r["TSS"]||""));
+    const comp = dataBR(r["Data de Competência"]);
+    if(!ref || !comp){ novos.push(null); continue; }
+    const unidadeMin = ref.tipo_prazo === "DC" ? 1440 : 60;
+    const txt = textoResidual((Number(ref.prazo)+1)*unidadeMin - Math.floor((agora - comp)/60000));
+    if(tempo(txt)!==tempo(r["Tempo Residual"])) cruzou = true;
+    novos.push(txt);
+  }
+  if(!cruzou && !forcar) return null;
+  let mudou = false;
+  rows.forEach((r,i)=>{ if(novos[i]!==null && novos[i]!==r["Tempo Residual"]){ r["Tempo Residual"]=novos[i]; mudou=true; } });
+  return mudou ? [...rows] : null;
+}
+
+/* HÁ QUANTO TEMPO A CARTEIRA FOI GRAVADA, em palavras, e se isso já
+   merece atenção. O robô grava de hora em hora; passando de três
+   horas, alguma rodada faltou. O texto diz o FATO (a idade), não a
+   causa: pode ser robô parado, senha trocada no GEOCALL ou o próprio
+   GEOCALL fora — a tela não tem como saber qual. */
+function idadeDaCarteira(updatedAt,agoraMs){
+  const t = Date.parse(updatedAt||"");
+  if(!Number.isFinite(t)) return null;
+  const min = Math.floor((agoraMs - t)/60000);
+  if(min < 0) return null;
+  const txt = min<60 ? `há ${min} min` : min<2880 ? `há ${Math.floor(min/60)}h${min%60?String(min%60).padStart(2,"0"):""}` : `há ${Math.floor(min/1440)} dias`;
+  return { min, txt, velha: min >= 180 };
+}
+
 // H = cabecalhos do login, igual as outras duas importacoes.
 /* CONFERIR ANTES DE SUBSTITUIR A CARTEIRA.
    O GEOCALL as vezes exporta o arquivo torto — em 06/10/2026, as 19:02,
@@ -1882,10 +1977,17 @@ async function carregarNotas(numeros){
    página — e o botão sumiria calado, que é o pior jeito de errar
    aqui. */
 const pontoCache=new Map();   // pde -> [{os,dia,tss,tse,fam,eq,ex,res}]
+// Quando cada PDE foi lido. A `execucao` cresce todo dia e a página
+// fica aberta por horas: sem prazo de validade, o botão continuaria
+// mostrando o histórico de quando o primeiro modal foi aberto.
+const pontoLidoEm=new Map();
+const PONTO_VALE_MS=30*60000;
 const pdeDe=r=>String(r?.["PDE"]??"").trim();
 const chavePonto=r=>String(r?.["Número OS"]??"").trim()+"|"+String(r?.["TSS"]??"").trim();
 async function carregarPontos(pdes){
-  const faltam=[...new Set(pdes.filter(Boolean))].filter(p=>!pontoCache.has(p));
+  const agora=Date.now();
+  const faltam=[...new Set(pdes.filter(Boolean))]
+    .filter(p=>!pontoCache.has(p)||agora-(pontoLidoEm.get(p)||0)>PONTO_VALE_MS);
   if(!faltam.length) return true;
   for(let i=0;i<faltam.length;i+=300){
     const lote=faltam.slice(i,i+300);
@@ -1895,7 +1997,7 @@ async function carregarPontos(pdes){
          body:JSON.stringify({p_pdes:lote})});
       if(!res.ok) throw new Error("HTTP "+res.status);
       const j=await res.json()||{};
-      for(const p of lote) pontoCache.set(p,Array.isArray(j[p])?j[p]:[]);
+      for(const p of lote){ pontoCache.set(p,Array.isArray(j[p])?j[p]:[]); pontoLidoEm.set(p,Date.now()); }
     }catch(e){
       console.warn("historico_do_ponto:",e.message||e);
       return false;
@@ -9088,10 +9190,12 @@ async function fetchFotos(tok,pedidoId){
 }
 
 async function fetchVereditos(tok,pedidoId){
-  const res=await fetch(SUPABASE_URL+`/rest/v1/analise_veredito?select=*,analise_foto!inner(pedido_id)`+
-    `&analise_foto.pedido_id=eq.${pedidoId}&order=id.asc`,{headers:authHeaders(tok)});
-  if(!res.ok) return [];
-  return res.json();
+  // Lido até o fim: o veredito é uma linha por FOTO e por PESSOA. Um
+  // pedido de 863 fotos julgado por duas pessoas tem 1.726 linhas, e
+  // sem paginar o PostgREST devolvia as primeiras mil com cara de
+  // resposta inteira — as fotos do fim apareciam como não julgadas.
+  return lerAteOFim(SUPABASE_URL+`/rest/v1/analise_veredito?select=*,analise_foto!inner(pedido_id)`+
+    `&analise_foto.pedido_id=eq.${pedidoId}&order=id.asc`,authHeaders(tok));
 }
 
 /* As URLs assinadas vêm em lote: uma chamada para cada 200 fotos, em
@@ -10870,18 +10974,34 @@ const listaIn=ns=>"("+ns.map(n=>`"${String(n).replace(/"/g,"")}"`).join(",")+")"
 async function fetchDesfechosDeOS(numeros){
   if(!numeros.length) return [];
   return emLotes(numeros,async ns=>{
-    const r=await fetch(SUPABASE_URL+`/rest/v1/os_desfecho?select=*&numero_os=in.${listaIn(ns)}`,{headers:HEADERS});
-    if(!r.ok) return null;
-    return r.json();
+    // Uma linha por OS × serviço × dia: passa de mil sem avisar.
+    return lerAteOFim(SUPABASE_URL+`/rest/v1/os_desfecho?select=*&numero_os=in.${listaIn(ns)}`+
+      `&order=numero_os.asc,tss.asc,dia.asc`);
   });
+}
+/* LÊ ATÉ O FIM, de mil em mil. O `in.(...)` com 120 OS parece pequeno,
+   mas o que volta não é uma linha por OS: é uma por OS × dia. O
+   PostgREST corta em 1.000 devolvendo 200, e o pedaço que sobra vem em
+   ordem arbitrária — a regra do CLAUDE.md, que estas duas leituras não
+   seguiam. A ordenação termina na chave da tabela, para as páginas não
+   repetirem nem pularem linha. Falha continua voltando [], como era. */
+async function lerAteOFim(url,cab=HEADERS){
+  const out=[];const ps=1000;
+  for(let from=0;;from+=ps){
+    const r=await fetch(url,{headers:{...cab,"Range":from+"-"+(from+ps-1)}});
+    if(!r.ok&&r.status!==206) return [];
+    const d=await r.json();
+    if(!d?.length) break;
+    out.push(...d);
+    if(d.length<ps) break;
+  }
+  return out;
 }
 async function fetchExecucaoDeOS(numeros){
   if(!numeros.length) return [];
-  return emLotes(numeros,async ns=>{
-    const r=await fetch(SUPABASE_URL+`/rest/v1/execucao?select=numero_os,tss,dia,equipe&numero_os=in.${listaIn(ns)}`,{headers:HEADERS});
-    if(!r.ok) return [];
-    return r.json();
-  });
+  return emLotes(numeros,ns=>lerAteOFim(SUPABASE_URL+
+    `/rest/v1/execucao?select=numero_os,tss,dia,equipe&numero_os=in.${listaIn(ns)}`+
+    `&order=numero_os.asc,tss.asc,dia.asc`));
 }
 // O DIA EM QUE A OS SAIU DA CARTEIRA.
 // O pendente_diario_os é uma foto por dia de tudo que estava no
@@ -10891,13 +11011,19 @@ async function fetchExecucaoDeOS(numeros){
 // Testado nas 22 etiquetadas que o painel não sabia explicar: as 22
 // têm data de saída. Ou seja, "não sei o que houve" nunca precisa
 // significar "não sei nem quando".
+/* ⚠ ESTA LEITURA ERA CORTADA, e o corte mudava a resposta. Ela traz
+   uma linha por OS × dia de foto, e "o dia em que saiu" é o MAIOR dia
+   que voltar. OS etiquetada é justamente a que fica muito tempo na
+   carteira: 120 OS com nove dias cada já passam de mil linhas. Com a
+   resposta cortada num pedaço arbitrário, o maior dia do pedaço é
+   anterior ao verdadeiro — e a aba afirmava que a OS tinha saído da
+   carteira num dia em que ela ainda estava lá. Achado lendo o código
+   em 08/12/2026; a conferência no banco está no ONDE_PARAMOS. */
 async function fetchSaidaDeOS(numeros){
   if(!numeros.length) return [];
-  return emLotes(numeros,async ns=>{
-    const r=await fetch(SUPABASE_URL+`/rest/v1/pendente_diario_os?select=numero_os,tss,dia&numero_os=in.${listaIn(ns)}`,{headers:HEADERS});
-    if(!r.ok) return [];
-    return r.json();
-  });
+  return emLotes(numeros,ns=>lerAteOFim(SUPABASE_URL+
+    `/rest/v1/pendente_diario_os?select=numero_os,tss,dia&numero_os=in.${listaIn(ns)}`+
+    `&order=dia.desc,numero_os.asc,tss.asc`));
 }
 // Classificação à mão, para o que saiu da carteira sem deixar
 // registro. Grava com origem='manual', e o classificar_dia tem um
@@ -12061,8 +12187,22 @@ export default function App(){
     // intactas e a tela mostraria o prazo do GEOCALL por um instante,
     // piscando de verde para vermelho quando a régua chegasse
     await carregarReguaIsap();
-    try{const data=await fetchRows();if(data.rows?.length>0){setRawRows(aplicarPrazoIsap(data.rows));setUpdatedAt(data.updatedAt);cacheRows(data.rows,data.updatedAt);loaded=true;}}catch(e){flash("Erro Supabase: "+e.message);}
-    if(!loaded){const cached=loadCache();if(cached?.rows?.length>0){setRawRows(aplicarPrazoIsap(cached.rows));setUpdatedAt(cached.updatedAt);flash("Usando dados em cache");}}
+    /* Carteira INCOMPLETA no servidor (ver fetchRows) não entra no
+       lugar da última completa, nem vai para o cache: prefere-se o
+       cache, que está velho mas inteiro. Só não havendo cache nenhum
+       é que a parcial aparece — e nos dois casos o vigia é avisado
+       para ler de novo no próximo minuto, sem esperar o robô mexer no
+       `pendente_meta`. (08/12/2026) */
+    let parcial=null;
+    try{const data=await fetchRows();
+      if(data.incompleta){parcial=data;vigia.current.forcar=true;}
+      else if(data.rows?.length>0){setRawRows(aplicarPrazoIsap(data.rows));setUpdatedAt(data.updatedAt);cacheRows(data.rows,data.updatedAt);loaded=true;}
+    }catch(e){flash("Erro Supabase: "+e.message);}
+    if(!loaded){const cached=loadCache();
+      if(cached?.rows?.length>0){setRawRows(aplicarPrazoIsap(cached.rows));setUpdatedAt(cached.updatedAt);
+        flash(parcial?avisoIncompleta(parcial)+" Mostrando a última completa.":"Usando dados em cache");}
+      else if(parcial?.rows?.length>0){setRawRows(aplicarPrazoIsap(parcial.rows));setUpdatedAt(parcial.updatedAt);
+        flash(avisoIncompleta(parcial)+" Os números desta tela estão parciais.");}}
     try{const hist=await fetchHistorico();if(hist?.length>0)setHistorico(hist);}catch(e){console.warn("Historico indisponivel:",e.message);}
     try{const es=await fetchEntradaSerie();if(es?.length>0)setEntradaSerie(es);}catch{}
     // Nota indisponivel nao derruba a tela, mas tambem nao pode
@@ -12097,10 +12237,32 @@ export default function App(){
   const doSort=useCallback(key=>{setSortBy(key);saveFilters(excludedTSS,key,activeUnit);},[saveFilters,excludedTSS,activeUnit]);
   const switchUnit=useCallback(id=>{setActiveUnit(id);saveFilters(excludedTSS,sortBy,id);},[saveFilters,excludedTSS,sortBy]);
 
+  /* O RELÓGIO DA TELA. A cada minuto: refaz o prazo das linhas do
+     contrato (ver reaplicarPrazoIsap) e atualiza a idade da carteira.
+     A cada cinco, força o texto dos minutos a acompanhar mesmo sem
+     ninguém ter mudado de lado. Com a aba escondida não faz nada; ao
+     voltar, o próximo minuto força, porque passou mais de cinco. */
+  const [agoraMs,setAgoraMs]=useState(()=>Date.now());
+  useEffect(()=>{
+    let ultimo=Date.now();
+    const t=setInterval(()=>{
+      if(document.hidden) return;
+      setAgoraMs(Date.now());
+      setRawRows(prev=>{
+        const novo=reaplicarPrazoIsap(prev,Date.now()-ultimo>=5*60000);
+        if(!novo) return prev;
+        ultimo=Date.now();
+        return novo;
+      });
+    },60000);
+    return()=>clearInterval(t);
+  },[]);
+
   const refresh=useCallback(async()=>{
     if(!await tokenValido())return;      // sem isto, o botão dá "Erro 401"
     try{flash("Atualizando...");const data=await fetchRows();
-      if(data.rows?.length>0){setRawRows(aplicarPrazoIsap(data.rows));setUpdatedAt(data.updatedAt);cacheRows(data.rows,data.updatedAt);flash("Dados atualizados ✓ ("+data.rows.length+" OS)");}
+      if(data.incompleta){vigia.current.forcar=true;flash(avisoIncompleta(data)+" Dados da tela mantidos.");}
+      else if(data.rows?.length>0){setRawRows(aplicarPrazoIsap(data.rows));setUpdatedAt(data.updatedAt);cacheRows(data.rows,data.updatedAt);flash("Dados atualizados ✓ ("+data.rows.length+" OS)");}
       else flash("Servidor vazio — dados locais mantidos");
     }catch(e){flash("Erro: "+e.message+" — dados locais mantidos");}
     try{const hist=await fetchHistorico();if(hist?.length>0)setHistorico(hist);}catch{}
@@ -12112,7 +12274,9 @@ export default function App(){
   // algo mudou — são 2 requisições minúsculas por minuto, não 1000 OS.
   // Com a aba escondida não pergunta nada; ao voltar, confere na hora.
   // O robô grava o pendente_meta só DEPOIS de subir todas as OS, então
-  // nunca se pega um pendente pela metade.
+  // ESTE caminho não pega um pendente pela metade. Quem abre a página
+  // ou clica em Atualizar no meio da troca pega — e por isso o
+  // fetchRows confere o total e este vigia tem o `forcar`.
   const vigia=useRef({pend:null,notas:null});
   useEffect(()=>{
     let vivo=true,rodando=false;
@@ -12131,9 +12295,15 @@ export default function App(){
         ]);
         const pend=m?.[0]?.updated_at||null;
         const v=vigia.current;
-        if(pend&&v.pend&&pend!==v.pend){
+        // `forcar` é ligado por quem leu uma carteira incompleta: aí
+        // relê a cada minuto até fechar, sem depender de o meta mudar
+        // (se o gravador morreu no meio, o meta não muda nunca).
+        if(v.forcar||(pend&&v.pend&&pend!==v.pend)){
           const data=await fetchRows();
-          if(vivo&&data.rows?.length>0){setRawRows(aplicarPrazoIsap(data.rows));setUpdatedAt(data.updatedAt);cacheRows(data.rows,data.updatedAt);
+          if(data.incompleta){
+            if(vivo&&!v.forcar) flash(avisoIncompleta(data)+" Dados da tela mantidos.");
+            v.forcar=true;
+          }else if(vivo&&data.rows?.length>0){v.forcar=false;setRawRows(aplicarPrazoIsap(data.rows));setUpdatedAt(data.updatedAt);cacheRows(data.rows,data.updatedAt);
             flash("Pendente atualizado ✓ ("+data.rows.length+" OS)");
             try{const hist=await fetchHistorico();if(vivo&&hist?.length>0)setHistorico(hist);}catch{}
             // A série de entradas da Produção tinha o mesmo defeito da
@@ -12465,7 +12635,11 @@ export default function App(){
           <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",padding:"10px 16px",background:C.card,borderRadius:10,border:`1px solid ${C.border}`,marginBottom:16,flexWrap:"wrap",gap:8}}>
             <div style={{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap"}}>
               <span style={{fontSize:12,padding:"2px 10px",borderRadius:8,background:C.accentBg,color:C.accent,border:"1px solid rgba(59,130,246,0.2)",fontWeight:700}}>{currentUnit.label}</span>
-              <span style={{fontSize:12,color:C.textDim}}>Atualizado: {fmtDate(updatedAt)}</span>
+              {(()=>{const id=idadeDaCarteira(updatedAt,agoraMs);
+                return <span title={id?.velha?"O robô grava a carteira de hora em hora. Passando de três horas sem gravar, alguma rodada faltou — e o que está na tela é a carteira daquela hora, não a de agora.":undefined}
+                  style={id?.velha?{fontSize:12,fontWeight:700,color:C.amber,padding:"2px 9px",borderRadius:6,border:"1px solid rgba(245,158,11,0.4)",background:C.amberBg}
+                                 :{fontSize:12,color:C.textDim}}>
+                  {id?.velha?"⚠ ":""}Atualizado: {fmtDate(updatedAt)}{id?` · ${id.txt}`:""}</span>;})()}
               {/* Carteira a partir de uma data — só o que ENTROU dessa data em diante */}
               <span style={{width:1,height:14,background:C.border}}/>
               <label style={{display:"flex",alignItems:"center",gap:6,fontSize:12,color:C.textDim}}>

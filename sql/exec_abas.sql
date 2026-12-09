@@ -11,8 +11,9 @@
 -- no export mensal do GEOCALL. 4 dos 20 arquivos históricos
 -- não têm essas abas, e isso é esperado.
 --
--- As três tabelas seguem o mesmo padrão da `execucao`: leitura
--- aberta, escrita só para importador, `importado_em` em toda
+-- As três tabelas: leitura para quem tem login (NUNCA para `anon` —
+-- política de anônimo dormente é arma descarregada guardada junto da
+-- munição, ver CLAUDE.md), escrita só para importador, `importado_em` em toda
 -- linha. A carga é por upsert (merge-duplicates), nunca apaga.
 --
 -- ⚠ RODE ESTE ARQUIVO INTEIRO NO SQL EDITOR DO SUPABASE.
@@ -61,7 +62,7 @@ ALTER TABLE exec_coordenada ENABLE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS exec_coordenada_read ON exec_coordenada;
 CREATE POLICY exec_coordenada_read ON exec_coordenada
-  FOR SELECT TO anon, authenticated USING (true);
+  FOR SELECT TO authenticated USING (true);
 
 DROP POLICY IF EXISTS exec_coordenada_write ON exec_coordenada;
 CREATE POLICY exec_coordenada_write ON exec_coordenada
@@ -99,7 +100,7 @@ ALTER TABLE exec_hidrometro ENABLE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS exec_hidrometro_read ON exec_hidrometro;
 CREATE POLICY exec_hidrometro_read ON exec_hidrometro
-  FOR SELECT TO anon, authenticated USING (true);
+  FOR SELECT TO authenticated USING (true);
 
 DROP POLICY IF EXISTS exec_hidrometro_write ON exec_hidrometro;
 CREATE POLICY exec_hidrometro_write ON exec_hidrometro
@@ -132,7 +133,7 @@ ALTER TABLE exec_recurso ENABLE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS exec_recurso_read ON exec_recurso;
 CREATE POLICY exec_recurso_read ON exec_recurso
-  FOR SELECT TO anon, authenticated USING (true);
+  FOR SELECT TO authenticated USING (true);
 
 DROP POLICY IF EXISTS exec_recurso_write ON exec_recurso;
 CREATE POLICY exec_recurso_write ON exec_recurso

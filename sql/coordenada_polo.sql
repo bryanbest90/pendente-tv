@@ -86,7 +86,14 @@ SELECT c.numero_os,
        ) AS no_polo
   FROM exec_coordenada c CROSS JOIN caixa k;
 
-GRANT SELECT ON v_exec_coordenada TO anon, authenticated;
+-- SÓ `authenticated`. A primeira versão deste arquivo dava GRANT também
+-- a `anon`, e isso reabriu para quem NÃO tem login a porta que o
+-- `fechar_anonimo.sql` tinha fechado em 04/12/2026: provado de fora em
+-- 08/12/2026, com a chave pública do site, as 648 mil coordenadas com
+-- o número da OS saíam sem conta nenhuma. View roda com os direitos de
+-- quem a criou, então o GRANT nela passa por cima da tabela fechada.
+REVOKE ALL ON v_exec_coordenada FROM anon;
+GRANT SELECT ON v_exec_coordenada TO authenticated;
 
 
 -- ------------------------------------------------------------
@@ -123,7 +130,8 @@ SELECT DISTINCT ON (numero_os)
           END,
           data_detecao;
 
-GRANT SELECT ON v_exec_os_ponto TO anon, authenticated;
+REVOKE ALL ON v_exec_os_ponto FROM anon;
+GRANT SELECT ON v_exec_os_ponto TO authenticated;
 
 
 -- ============================================================

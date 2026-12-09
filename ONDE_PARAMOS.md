@@ -50,7 +50,15 @@ testar fora disso.
 
 **SQL já rodado no Supabase**: `admin_acesso.sql`, `fechar_anonimo.sql`,
 `convias_coleta.sql`, `convias_relatorio.sql`, `analise_andamento.sql`,
-`fechar_escrita.sql`.
+`fechar_escrita.sql`, `exec_abas.sql`, `coordenada_polo.sql`,
+`historico_ponto.sql`.
+
+**Auditoria de 08/12/2026** (o que mudou na tela): a carteira é
+conferida contra o total anunciado antes de ser mostrada; a contagem
+de prazo acompanha o relógio, sem esperar o robô; o cabeçalho diz há
+quanto tempo é o dado e fica âmbar depois de 3 horas; e quatro
+leituras que podiam ser cortadas em mil linhas passaram a ler até o
+fim. Detalhe no `CLAUDE.md` (Dados, Prazo, Permissões, PostgREST).
 
 **O histórico de execuções está carregado desde agosto de 2025**
 (07/12/2026). A `execucao` saiu de ~44 mil para **~232 mil linhas**, e
@@ -69,9 +77,35 @@ deles como estimativa.
 
 ## O que está aberto
 
-- **Reincidência — os passos 4 e 5.** Os passos 1 a 3 fecharam. O
-  plano inteiro está no `ANALISE_EXPORT_EXECUCOES.md`. Faltam: a tela
-  da reincidência, e o uso de `Recursos`/`Hidrômetros`.
+- **RODAR `sql/fechar_views_exec.sql` — é o item mais urgente da
+  lista.** Em 08/12/2026, às 19h, as duas views de coordenada
+  (`v_exec_coordenada`, `v_exec_os_ponto`) ainda respondiam para quem
+  não tem login. O arquivo foi entregue ao Bryan; a prova de que
+  fechou é sondar de fora com a chave pública e receber 401, e a
+  conferência (1) do `sql/conferencia_auditoria.sql` voltar só com a
+  `pendente_meta`.
+
+- **As conferências (2) e (3) do `sql/conferencia_auditoria.sql`
+  nunca foram rodadas.** São as duas perguntas que eu não consigo
+  responder de fora: que funções o anônimo consegue chamar, e que
+  tabelas qualquer conta logada lê ou grava. Com o cadastro aberto,
+  a (3) é a que diz se uma conta nova enxerga dado.
+
+- **A troca da carteira ainda não é atômica.** O site passou a se
+  defender (confere contra o `total_rows`, não guarda pedaço), mas o
+  robô continua apagando e regravando em passos. O conserto de
+  verdade é uma função `substituir_pendente` no banco, numa transação
+  só. Proposta, não feita — mexe no robô principal e merece rodada
+  própria.
+
+- **Reincidência — o passo 4 está NO AR, falta a régua; e o passo
+  5.** O botão do histórico do ponto está nos modais da Pendente,
+  embaixo do "+", só para o Bryan (`sql/historico_ponto.sql`). Ele
+  conta todo serviço que já passou pelo mesmo PDE. **O que falta
+  decidir é o que conta como reincidência** — hoje entra rotina e
+  administrativo, uns 44% do histórico. O plano inteiro está no
+  `ANALISE_EXPORT_EXECUCOES.md`. Depois disso, o uso de
+  `Recursos`/`Hidrômetros`.
 
   **O passo 2 fechou em 08/12/2026, e com ele o 3.** O
   `robo-execucoes` passou a marcar a seção *Composição* da Busca

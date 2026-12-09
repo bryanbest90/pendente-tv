@@ -183,6 +183,31 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   carteira. A série de entradas da Produção tinha o mesmo defeito e
   entrou no mesmo conserto. *(Bryan, 30/11/2026)*
 
+- **A carteira é trocada em TRÊS PASSOS, e quem lê no meio lê
+  pedaço.** O robô apaga a `pendente_os`, insere de 500 em 500 e só
+  no fim grava o `pendente_meta`. Não é uma transação: quem abrir o
+  site nesses segundos recebe 12 serviços de 920, com cara de carteira
+  inteira — e a tela guardava isso no cache.
+
+  O site passou a conferir o que leu contra o `pendente_meta.total_rows`
+  (`fetchRows`): tenta de novo quatro vezes, 2,5s entre uma e outra, e
+  continuando incompleto fica com o que já tinha na tela, **não grava o
+  pedaço no cache** e diz "Carteira incompleta no servidor: N de M".
+  Por isso o PATCH do `pendente_meta` no `robo-geocall` passou a ser
+  conferido — ele virou a testemunha da leitura, e falhando calado o
+  site acusaria carteira incompleta contra um total velho.
+
+  **O conserto de verdade é outro, e não foi feito:** uma função no
+  banco que troque tudo numa transação só. Isto aqui é o cinto, não o
+  freio. *(08/12/2026, auditoria)*
+
+- **Carteira velha diz que é velha.** O cabeçalho mostra há quanto
+  tempo foi a última gravação e fica âmbar com ⚠ a partir de 3 horas.
+  Antes só havia a hora, e ninguém faz essa conta de cabeça: em
+  14/10 foram quase 17 horas de dado parado "sem nada avisando na
+  tela". O robô roda de hora em hora — três horas são duas rodadas
+  perdidas. *(08/12/2026)*
+
 ## IDG / ISAP
 
 - **A conta do IDG foi decifrada da planilha ISAP e conferida contra ela.**
@@ -520,6 +545,17 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   gravada.** Reescrever antes do `enviarParaSupabase` congelaria o
   residual no instante da rodada, e o app — que recalcula contra o agora —
   pararia de recalcular, porque a linha já viria marcada.
+
+- **A contagem é refeita a cada minuto, e não só quando a carteira
+  chega.** O `aplicarPrazoIsap` roda uma vez, na leitura, e carimba a
+  linha (`__regua`); a página fica aberta na TV por horas e o serviço
+  que vencia às 14:00 continuava verde até o robô trazer a carteira
+  seguinte. O `reaplicarPrazoIsap` refaz a conta contra o agora, só
+  nas linhas da régua do ISAP (as do GEOCALL já vêm com o residual
+  deles, e esse a gente não sabe recalcular), e só troca a lista
+  quando algum serviço cruza o veredito — senão a tabela inteira
+  redesenharia a cada minuto por nada. Conferido num navegador: 12 /
+  11 / 1 vira 12 / 10 / 2 sozinho, sem recarregar. *(08/12/2026)*
 
 - **O gráfico de prazo tem um degrau em 15/10/2026, e ele é correto.** O
   histórico anterior não pode ser recalculado: o `pendente_diario_os` não
@@ -1392,6 +1428,38 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   consulta custa o mesmo numa chave primária e dispensa saber qual
   delas ficou gravada. *(Bryan, 30/11/2026)*
 
+## Histórico do ponto (reincidência)
+
+- **Reincidência é pelo PDE, e não tem nada a ver com coordenada.**
+  *(Bryan, 08/12/2026: "são duas partes do projeto que são
+  diferentes... as reincidências pegaremos pelo PDE".)* Os exports de
+  quatro abas servem a duas coisas separadas: as coordenadas completam
+  a base de endereços; o histórico de execuções é o que alimenta a
+  reincidência. Eu tinha juntado as duas.
+
+- **Ela mora DENTRO dos modais da Pendente, embaixo do "+", e não
+  numa tela própria.** O protótipo de ranking foi recusado ("não sei
+  se gostei"). O que ele pediu: um botão em todo serviço aberto cujo
+  PDE já teve outro serviço. Só o número, sem símbolo ("fica mais
+  clean"). Por enquanto só o Bryan vê — e a trava está no banco: a
+  `historico_do_ponto` é `SECURITY DEFINER` com `eh_admin()` dentro, e
+  por isso no SQL Editor ela devolve sempre `{}`.
+
+- **O PDE já vem na carteira** (`pendente_os.dados->>'PDE'`): 876 dos
+  920 serviços abertos têm, e 522 têm histórico no mesmo ponto. Eu
+  achava que só existia depois da execução, por um comentário do
+  `convias_casos.sql`.
+
+- **O botão conta TUDO, e isso ainda não é a régua.** Cerca de 44%
+  dos pedidos no histórico são rotina ou administrativo (HIDRÔMETRO
+  PREVENTIVO, RELIGAÇÃO, SUPRESSÃO A PEDIDO). Quais famílias contam
+  como reincidência é decisão do Bryan, e está em aberto.
+
+- **A função devolve UM jsonb, de propósito:** uma consulta comum
+  seria cortada em mil linhas (ver PostgREST). E o cache do navegador
+  vale 30 minutos — a `execucao` cresce todo dia e a página fica
+  aberta por horas.
+
 ## Permissões no banco
 
 - **ARQUIVO NO REPOSITÓRIO NÃO É PROVA DA POLÍTICA QUE ESTÁ NO BANCO —
@@ -1441,7 +1509,37 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   `entrada_carteira`, `entrada_serie`, `em_rua`). Política sem GRANT é
   arma descarregada guardada junto da munição.
 
+- **`GRANT ... TO anon` numa VIEW reabre a tabela que o
+  `fechar_anonimo.sql` fechou — e fui eu que fiz isso, em 08/12/2026.**
+  View roda com os direitos do DONO: a `exec_coordenada` devolvia 401
+  para quem não tem login e a `v_exec_coordenada`, em cima dela,
+  devolvia as linhas. Eram 648 mil coordenadas de serviço executado,
+  legíveis com a chave que vai dentro do site. Copiei o `GRANT` de um
+  arquivo antigo sem perguntar para quem.
+
+  **A prova é de fora, e leva um minuto:** pedir a view com a chave
+  pública e ver se volta linha. Foi assim que apareceu, e as 77
+  tabelas e views do projeto foram sondadas do mesmo jeito — só essas
+  duas estavam abertas. O conserto é o `sql/fechar_views_exec.sql`;
+  os dois arquivos de origem foram corrigidos para não reabrir.
+
+  **View nova nasce `REVOKE ALL ... FROM anon` + `GRANT SELECT ... TO
+  authenticated`**, e a conferência (1) do
+  `sql/conferencia_auditoria.sql` tem de voltar só com a
+  `pendente_meta`.
+
 ## PostgREST
+
+- **Leitura SEM `Range` também é bug quando pode passar de mil.** O
+  PostgREST corta em 1.000 linhas e devolve **200**, sem aviso — a
+  resposta cortada é indistinguível da inteira. `in.(120 OS)` parece
+  pequeno, mas o que volta é uma linha por OS × serviço × dia: na aba
+  Etiquetas isso cortava a `execucao` e o "dia em que saiu da
+  carteira" podia vir de uma lista pela metade. O mesmo nos
+  vereditos da Análise (uma linha por foto e por pessoa: 863 fotos,
+  duas pessoas, 1.726 linhas). As quatro leituras passaram a usar o
+  `lerAteOFim`. **A pergunta a fazer numa consulta nova não é "quantas
+  chaves eu pedi", é "quantas linhas podem voltar".** *(08/12/2026)*
 
 - **`Range` sem `order` único é bug, sempre.** Sem `order` o PostgREST
   devolve as páginas em ordem arbitrária e a mesma consulta repete e omite
