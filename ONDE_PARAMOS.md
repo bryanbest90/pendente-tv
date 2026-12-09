@@ -79,6 +79,22 @@ deles como estimativa.
 
 ## O que está aberto
 
+- **RODAR `sql/pendente_troca.sql`, `sql/fechar_rotinas.sql` e dar
+  `git pull` na máquina dos robôs** (09/12/2026, tarde). A carteira
+  passa a ser trocada numa transação só. A ordem não importa: sem a
+  função no banco, robô e site gravam em três passos como sempre. O
+  primeiro arquivo devolve seis linhas de ENSAIO — a 2 é o tempo da
+  troca no banco de verdade, e é o número que falta ver (o limite da
+  conta dos robôs é 8 s; no teste local deu 15 ms). Depois da primeira
+  rodada, o log do robô tem de dizer "troca de uma vez só", e a
+  `pendente_troca_log` ganha uma linha com `quem = robô`. **Não rodar
+  entre os minutos :48 e :58.**
+
+- **A carteira ficou sem gravar das 11:53 até pelo menos 13:28 em
+  09/12/2026**, e eu não sei por quê — pedi o `journalctl` e não veio.
+  A gravação das 11:53 foi DEPOIS de todos os arquivos de permissão da
+  manhã, então não parece ser efeito deles, mas é dedução.
+
 - **(rodado em 09/12, 11:47: idêntico, de 13.756 ms para 10 ms) `sql/convias_views_leves.sql`.** O diagnóstico
   provou a causa do "As views não responderam" da aba CONVIAS: a lista
   levava 9,8 s com o banco frio, contra o limite de 8 s. O arquivo
@@ -164,13 +180,6 @@ deles como estimativa.
   responder de fora: que funções o anônimo consegue chamar, e que
   tabelas qualquer conta logada lê ou grava. Com o cadastro aberto,
   a (3) é a que diz se uma conta nova enxerga dado.
-
-- **A troca da carteira ainda não é atômica.** O site passou a se
-  defender (confere contra o `total_rows`, não guarda pedaço), mas o
-  robô continua apagando e regravando em passos. O conserto de
-  verdade é uma função `substituir_pendente` no banco, numa transação
-  só. Proposta, não feita — mexe no robô principal e merece rodada
-  própria.
 
 - **Reincidência — o passo 4 está NO AR, falta a régua; e o passo
   5.** O botão do histórico do ponto está nos modais da Pendente,
@@ -262,10 +271,11 @@ poupa a recontagem inteira na conversa seguinte.
 
 <!-- RETRATO AUTOMATICO - nao edite daqui para baixo, o script reescreve -->
 
-_Retrato de 09/12/2026 11:47, escrito por `scripts/onde_paramos.sh`._
+_Retrato de 09/12/2026 13:38, escrito por `scripts/onde_paramos.sh`._
 
 ### Últimos 12 commits
 
+- `e3ad01c` Notas: convias_views_leves rodado e conferido no banco de verdade — _09/12_
 - `31e1530` CONVIAS: views leves, com a conferência dentro do arquivo — _09/12_
 - `f5f9924` diag_convias: função fechada + SELECT, sem tabela temporária — _09/12_
 - `6652d75` CONVIAS diz por que a leitura falhou; reincidência aberta a toda conta liberada — _09/12_
@@ -277,7 +287,6 @@ _Retrato de 09/12/2026 11:47, escrito por `scripts/onde_paramos.sh`._
 - `c640821` CLAUDE.md: a foto de 08/12 e a carteira da manha seguinte — _09/12_
 - `20f3f83` CLAUDE.md: o resgate da foto de um dia sem foto — _09/12_
 - `22e4ad8` Producao: hoje sem foto, antes das 19h, nao e aviso — _09/12_
-- `ed6a565` ONDE_PARAMOS: retrato depois da auditoria — _08/12_
 
 ### Arquivos de SQL, do mais novo para o mais velho
 
@@ -303,8 +312,8 @@ mexido e ainda não rodado no Supabase é o que costuma faltar.
 ### Mexido nos últimos 7 dias
 
 - `src/App.jsx` — 37 commits
-- `CLAUDE.md` — 23 commits
-- `ONDE_PARAMOS.md` — 14 commits
+- `CLAUDE.md` — 24 commits
+- `ONDE_PARAMOS.md` — 15 commits
 - `src/convias.js` — 12 commits
 - `sql/convias_casos.sql` — 4 commits
 - `sql/admin_acesso.sql` — 4 commits

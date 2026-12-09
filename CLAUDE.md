@@ -201,6 +201,68 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   banco que troque tudo numa transação só. Isto aqui é o cinto, não o
   freio. *(08/12/2026, auditoria)*
 
+- **O FREIO: a carteira é trocada DE UMA VEZ SÓ, pela
+  `pendente_trocar(p_linhas, p_total)`** (`sql/pendente_troca.sql`,
+  09/12/2026 — o Bryan mandou fazer o que tinha ficado em aberto). Um
+  pedido, uma transação: apaga, grava, avisa o `pendente_meta`. Medido
+  num Postgres local, com um leitor entrando no meio: na troca nova
+  ele vê as 932 linhas antigas até a nova estar pronta; no caminho
+  antigo vê **ZERO linhas com o `pendente_meta` ainda dizendo 940**. O
+  cinto (a conferência do `fetchRows`) fica — é ele que protege
+  enquanto a função não estiver no banco.
+
+  **`DELETE ... WHERE true`, e NÃO `TRUNCATE`.** O `limpar_pendente`
+  usa TRUNCATE, e TRUNCATE não respeita quem já estava lendo: a tabela
+  aparece vazia para uma leitura que começou antes. Trocar por
+  TRUNCATE "por ser mais rápido" devolve o defeito, sem erro nenhum. O
+  preço do DELETE é o `id` não recomeçar do 1 — nada depende disso. O
+  `WHERE true` é porque o banco carrega o `safeupdate` para a conta
+  dos robôs e recusa DELETE sem WHERE.
+
+  **O tamanho do pedido não era dúvida, e eu quase desenhei uma tabela
+  de espera por causa dela:** o `conferir_lote` já recebe a carteira
+  inteira num pedido só, toda hora, desde outubro. A prova estava no
+  código que roda todo dia.
+
+  **O ROBÔ E O SITE TÊM O DESFAZER DENTRO.** Sem a função (404 /
+  `PGRST202`) os dois gravam em três passos, como sempre — a ordem de
+  rodar o SQL e atualizar o robô não importa. **Mas eles tratam a
+  RECUSA diferente, de propósito:** o robô, que roda sem ninguém
+  olhando, grava pelo caminho antigo e faz barulho (log e Telegram,
+  toda vez — plano B mudo esconde plano A quebrado, 26/11); a
+  importação manual mostra o motivo e NÃO grava, porque quem importa
+  está na frente da tela e o motivo é o que ele precisa ler.
+
+  **O ENSAIO é a conferência deste arquivo, e mora dentro dele.** Antes
+  de valer, ele troca a carteira de verdade por ela mesma, confere que
+  saiu idêntica e na mesma ordem, confere três recusas (contagem
+  errada, carteira vazia, conta logada sem Importar) e DESFAZ tudo —
+  um bloco que sempre termina em erro capturado, então só as variáveis
+  sobrevivem. Falhando uma conferência, a função nem é criada. Cinco
+  sabotagens no teste local, todas recusadas. **O que o ensaio NÃO
+  prova é justamente o TRUNCATE:** dentro de uma transação os dois
+  dão o mesmo resultado; a diferença só existe para um SEGUNDO leitor,
+  e essa foi provada à parte, com duas sessões.
+
+  **A `pendente_troca_log` ganha uma linha por carteira gravada**
+  (quando, quantos, quanto levou, quem). Em 09/12, às 13:22, a última
+  gravação era de 11:53 e eu não tinha como dizer daqui se a rodada
+  das 12:50 tinha falhado ou atrasado — o `pendente_meta` só guarda a
+  ÚLTIMA. Fechada a anônimo e a conta logada.
+
+- **TODA LEITURA DO SITE GANHA UMA SEGUNDA CHANCE QUANDO O BANCO
+  DEMORA — num lugar só.** O `fetch` do topo do `src/App.jsx` faz
+  sombra ao do navegador para o arquivo inteiro: leitura (GET) que
+  volta `57014`, `PGRST003` ou 502/503/504 é repetida UMA vez, 2 s
+  depois. É a medida da CONVIAS virando regra — 9.800 ms na primeira,
+  1.412 na segunda, porque o que a primeira leu fica na memória do
+  banco. **POST nunca é repetido** (poderia gravar duas vezes), e isso
+  está testado no navegador com a `historico_do_ponto`, que é POST.
+  **Não é o conserto da causa:** Produção, IDG e Carteira continuam
+  relendo a `execucao` inteira; isto só faz o banco frio custar 2 s em
+  vez de uma tela de erro. O `src/convias.js` tem a segunda chance
+  dele (é outro arquivo, a sombra não chega lá).
+
 - **Carteira velha diz que é velha.** O cabeçalho mostra há quanto
   tempo foi a última gravação e fica âmbar com ⚠ a partir de 3 horas.
   Antes só havia a hora, e ninguém faz essa conta de cabeça: em
@@ -1837,6 +1899,22 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   `atualizar_tss_familia` e `conferir_lote` continuam chamáveis por
   qualquer conta logada. Refazem conta, não perdem dado; fechá-las
   pede ver quem as chama por dentro.
+
+  **As três primeiras têm arquivo agora: `sql/fechar_rotinas.sql`.**
+  Nem o site nem os robôs as chamam (o site só as CITA, num texto de
+  ajuda que manda rodar no SQL Editor), então ficam para o dono e a
+  chave de serviço. O "ver quem chama por dentro" é feito NO BANCO, na
+  hora: se outra função que a conta logada alcança, e que roda como
+  quem chama, citar a rotina, aquela NÃO é fechada e a conferência diz
+  quem a segura — testado com um botão e um gatilho de mentira, que
+  continuaram funcionando.
+
+  **A `conferir_lote` FICA ABERTA, e é decisão, não sobra.** Ela só
+  responde "este arquivo parece certo ou torto"; não devolve dado e
+  não grava. Travar exigiria reescrever o corpo, que existe em DUAS
+  versões no repositório (`pendente_conferencia.sql` e
+  `os_entrada_lote_historico.sql`), e errar ali para a conferência de
+  toda carteira. O risco de mexer é maior que o de deixar.
 
 - **ESTE BANCO NÃO É SÓ DO PENDENTE: o controle de reposição mora
   nele.** O `bryanbest90/controle-reposicao` usa o mesmo projeto do

@@ -14,6 +14,46 @@ import { SUPABASE_URL, SUPABASE_KEY, HEADERS, authHeaders, usarSessao } from "./
    o que o build mostra agora. (07/12/2026) */
 let _XLSX=null;
 async function lerXLSX(){ if(!_XLSX) _XLSX=await import("xlsx"); return _XLSX; }
+
+/* ════════════════════════════════════════════════════════════
+   TODA LEITURA DO BANCO GANHA UMA SEGUNDA CHANCE QUANDO ELE DEMORA.
+
+   Este `fetch` faz sombra ao do navegador para o arquivo inteiro — é
+   de propósito, e é por isso que está no topo: as mais de noventa
+   leituras daqui para baixo passam por ele sem mudar uma linha, e a
+   que for escrita amanhã também.
+
+   POR QUÊ (medido em 09/12/2026, na aba CONVIAS): a mesma consulta
+   levou 9.800 ms na primeira vez e 1.412 ms na segunda. O banco corta
+   em 8.000 ms a conta logada, então a primeira falhava e a segunda
+   passava — o que a primeira leu ficou na memória dele. A demora é do
+   banco FRIO, não da consulta, e depois da carga do histórico (07/12)
+   toda view que lê a tabela de execuções ficou sujeita a isso:
+   Produção, IDG, Carteira. A segunda tentativa é o conserto do
+   sintoma em todas de uma vez; o conserto da causa é view por view,
+   como foi feito na CONVIAS.
+
+   SÓ LEITURA (GET), e isso é a trava: repetir um POST poderia gravar
+   duas vezes. E só quando a resposta é DEMORA — `57014` (o banco
+   cortou), `PGRST003` (fila de conexões) ou porta fora do ar
+   (502/503/504). Erro de permissão, de coluna ou de view ausente não
+   melhora repetindo, e volta como veio.
+
+   Uma vez, 2 s depois. Não é laço: banco que demora duas vezes
+   seguidas tem outro problema, e esse a tela tem de mostrar. */
+const fetchDoNavegador=globalThis.fetch.bind(globalThis);
+const fetch=async(url,opt)=>{
+  const res=await fetchDoNavegador(url,opt);
+  const metodo=String(opt?.method||"GET").toUpperCase();
+  if(res.ok||res.status===206||metodo!=="GET"||!String(url).includes("/rest/v1/")) return res;
+  let demora=res.status===502||res.status===503||res.status===504;
+  if(!demora&&res.status>=500){
+    try{ demora=/"(57014|PGRST003)"|statement timeout/i.test(await res.clone().text()); }catch{/* corpo ilegível: não é demora conhecida */}
+  }
+  if(!demora) return res;
+  await new Promise(ok=>setTimeout(ok,2000));
+  return fetchDoNavegador(url,opt);
+};
 import { fetchConviasCasos, fraseDaFalha, fetchConviasCaso, ordenarEtapas, criarEtapa, apagarEtapa, salvarOrdem, moverOS,
          fetchConviasFotos, assinarConvias, subirFotoConvias, apagarFotoConvias,
          pedirFotosConvias, fetchPedidosConvias, casarFotosComEtapas,
@@ -1315,7 +1355,31 @@ async function fetchUltimaAuditoria(){
   }catch{ return null; }
 }
 
+/* A carteira é trocada DE UMA VEZ SÓ, pela `pendente_trocar`
+   (sql/pendente_troca.sql, 09/12/2026): apaga, grava e avisa o
+   `pendente_meta` dentro de uma transação, e quem está lendo continua
+   vendo a carteira antiga inteira até a nova estar pronta. O caminho
+   de baixo — três pedidos separados — deixava a tabela vazia no meio.
+
+   Ele FICA como desfazer: sem a função no banco (404 / PGRST202) a
+   importação grava como sempre gravou. Função que existe e recusa NÃO
+   cai nele: quem importa à mão está olhando a tela, e o motivo da
+   recusa (contagem que não bate, falta da permissão) é o que ele
+   precisa ler. O robô faz diferente, de propósito — lá não há ninguém
+   olhando, e carteira atrasada é pior que carteira pelo caminho
+   antigo. */
 async function uploadRows(rows,H){
+  const tr=await fetch(SUPABASE_URL+"/rest/v1/rpc/pendente_trocar",{method:"POST",headers:H,body:JSON.stringify({p_linhas:rows,p_total:rows.length})});
+  const trTxt=await tr.text();
+  if(tr.ok){
+    if(Number(trTxt)!==rows.length) throw new Error("O banco gravou "+trTxt.slice(0,40)+" e o arquivo tem "+rows.length+" serviços.");
+    return{count:rows.length,updatedAt:new Date().toISOString()};
+  }
+  let trCod=""; try{trCod=JSON.parse(trTxt).code||"";}catch{/* corpo que não é JSON */}
+  if(!(tr.status===404||trCod==="PGRST202")){
+    let msg=trTxt; try{msg=JSON.parse(trTxt).message||trTxt;}catch{/* fica o texto */}
+    throw new Error("A carteira NÃO foi trocada (a anterior continua no lugar): "+String(msg).slice(0,200));
+  }
   const delRes = await fetch(SUPABASE_URL+"/rest/v1/rpc/limpar_pendente",{method:"POST",headers:{...H,"Prefer":"return=minimal"},body:"{}"});
   if(!delRes.ok) throw new Error("Erro ao limpar: "+await delRes.text());
   const bs=500;
@@ -8813,18 +8877,17 @@ function chaveRua(s){
    soluço e fala como se fosse defeito. */
 const EH_DEMORA=txt=>/57014|statement timeout/i.test(String(txt||""));
 async function lerCadastro(url,cab){
-  for(let tentativa=1;;tentativa++){
-    const r=await fetch(url,{headers:cab});
-    if(r.ok||r.status===206) return r;
-    const txt=await r.text();
-    if(EH_DEMORA(txt)){
-      if(tentativa<2){ await new Promise(ok=>setTimeout(ok,2000)); continue; }
-      throw new Error("O banco demorou demais para responder agora. Tente de novo em um instante — não há nada quebrado.");
-    }
-    const e=new Error("Cadastro: "+r.status+" "+txt.slice(0,140));
-    e.status=r.status; e.corpo=txt;
-    throw e;
-  }
+  // A segunda chance é do `fetch` do topo do arquivo (vale para todas
+  // as abas desde 09/12/2026); aqui fica só a frase em português para
+  // quando as DUAS tentativas demoraram.
+  const r=await fetch(url,{headers:cab});
+  if(r.ok||r.status===206) return r;
+  const txt=await r.text();
+  if(EH_DEMORA(txt))
+    throw new Error("O banco demorou demais para responder agora. Tente de novo em um instante — não há nada quebrado.");
+  const e=new Error("Cadastro: "+r.status+" "+txt.slice(0,140));
+  e.status=r.status; e.corpo=txt;
+  throw e;
 }
 
 /* A LISTA DE RUAS — de uma tabela pronta, não de uma conta refeita.
