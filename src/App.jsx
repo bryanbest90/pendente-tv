@@ -8310,7 +8310,22 @@ function ProducaoView({sess,onLogout,historico,entradaSerie,activeUnit}){
   const foraFiltrada=useMemo(()=>{
     if(!fora) return null;
     const f=atcAlvo===null?fora:fora.filter(r=>Number(r.atc)===atcAlvo);
-    const semFoto=[...new Set(f.filter(r=>r.dia_tem_foto===false).map(r=>r.dia))].sort();
+    const semFotoTodos=[...new Set(f.filter(r=>r.dia_tem_foto===false).map(r=>r.dia))].sort();
+    /* HOJE SEM FOTO NÃO É DEFEITO, É HORÁRIO. A foto do dia é tirada
+       nas rodadas das 17h em diante, então toda manhã o dia de hoje
+       está "sem foto" — e o aviso âmbar o listava junto com os buracos
+       de verdade, dizendo "o robô não rodou". Em 09/12/2026, com os
+       três robôs recém-rodados e certos, a tela acusava 08/12 (buraco
+       real: a senha caiu às 15:54) e 09/12 (nada errado) na mesma
+       frase, e o Bryan leu, com razão, como "ainda está quebrado".
+       Alarme que toca todo dia de manhã é alarme que ninguém lê à
+       tarde. Até as 19h, hoje sai da lista e vira uma linha neutra;
+       passando das 19h sem foto, volta a ser aviso — aí já são duas
+       rodadas perdidas. */
+    const agoraD=new Date();
+    const hojeISO=fmtISO(agoraD);
+    const hojeAguardando=semFotoTodos.includes(hojeISO)&&agoraD.getHours()<19;
+    const semFoto=hojeAguardando?semFotoTodos.filter(d=>d!==hojeISO):semFotoTodos;
     const linhas=f.filter(r=>r.dia_tem_foto!==false);
     /* `semBase`: existe execução no período e NENHUM dia dele tem foto.
        Acontece em todo mês anterior às fotos — o histórico de execuções
@@ -8321,7 +8336,11 @@ function ProducaoView({sess,onLogout,historico,entradaSerie,activeUnit}){
        dizer que não há base. Sem linha nenhuma é outra coisa — é um
        zero verdadeiro, e esse o cartão mostra. */
     const comFoto=new Set(linhas.map(r=>r.dia)).size;
-    return {linhas,semFoto,semBase:f.length>0&&comFoto===0};
+    /* `soHoje`: o período escolhido é só o dia de hoje, antes da foto.
+       Cairia no `semBase` e sairia com o aviso âmbar de "não existe
+       foto em nenhum dia" — o mesmo alarme falso, pelo outro caminho. */
+    const semBase=f.length>0&&comFoto===0;
+    return {linhas,semFoto,hojeAguardando,semBase,soHoje:semBase&&hojeAguardando&&semFoto.length===0};
   },[fora,atcAlvo]);
 
   const ag=useMemo(()=>{
@@ -8568,7 +8587,13 @@ function ProducaoView({sess,onLogout,historico,entradaSerie,activeUnit}){
 
       {/* O grupo que explica por que este painel e o gráfico lá de cima
           não batem — e que até agora não aparecia em lugar nenhum. */}
-      {foraFiltrada&&foraFiltrada.semBase&&<div style={{marginBottom:14,padding:"10px 16px",
+      {foraFiltrada&&foraFiltrada.soHoje&&<div style={{marginBottom:14,padding:"10px 16px",
+        background:C.card,borderRadius:12,fontSize:12.5,
+        border:`1px solid ${C.border}`,color:C.textDim}}>
+        O que ficou fora da carteira hoje só dá para dizer depois das 17h, quando a foto da
+        carteira é tirada. Não é falha — as execuções do painel abaixo estão inteiras.
+      </div>}
+      {foraFiltrada&&foraFiltrada.semBase&&!foraFiltrada.soHoje&&<div style={{marginBottom:14,padding:"10px 16px",
         background:"rgba(245,158,11,0.07)",borderRadius:12,fontSize:12.5,
         border:`1px solid ${C.border}`,color:C.amber}}>
         ⚠ Não dá para dizer o que ficou fora da carteira neste período: não existe foto da
@@ -8600,6 +8625,11 @@ function ProducaoView({sess,onLogout,historico,entradaSerie,activeUnit}){
           da carteira{foraFiltrada.semFoto.length===1?" nesse dia":" nesses dias"} — o robô não
           rodou, ou o período começa antes de a carteira ser fotografada. Sem a foto, toda execução
           pareceria estar fora da carteira. A produção do painel acima continua inteira.
+        </div>}
+        {foraFiltrada.hojeAguardando&&<div style={{padding:"9px 16px",fontSize:12,
+          borderTop:`1px solid ${C.border}`,color:C.textDim}}>
+          Hoje ainda não entra nesta conta: a foto da carteira é tirada a partir das 17h, e é
+          com ela que dá para dizer o que ficou fora. Não é falha.
         </div>}
         {verFora&&<div style={{borderTop:`1px solid ${C.border}`,maxHeight:360,overflowY:"auto"}}>
           <table style={{width:"100%",borderCollapse:"collapse",fontSize:12}}>

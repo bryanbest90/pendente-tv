@@ -456,6 +456,18 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   anterior às fotos, e a tela não tem como saber qual.
   *(07/12/2026)*
 
+- **Hoje sem foto, de manhã, não é aviso — é horário.** A foto sai
+  das 17h em diante, então todo dia de manhã "hoje" não tem foto, e o
+  aviso âmbar o listava junto com os buracos de verdade, dizendo "o
+  robô não rodou". Em 09/12/2026, com os três robôs recém-rodados e
+  certos, a tela acusou 08/12 (buraco real: a senha da conta da Sabesp
+  caiu às 15:54 e nenhuma rodada das 17h terminou) e 09/12 (nada
+  errado) na mesma frase, e o Bryan leu como "continua quebrado".
+  Até as 19h, hoje vira uma linha neutra; depois das 19h sem foto,
+  volta a ser aviso. **O defeito apareceu só dois dias depois de o
+  aviso passar a funcionar** (07/12) — trava que nunca agiu também
+  nunca foi vista errando. *(Bryan, 09/12/2026)*
+
 - **A foto da carteira é salva em TODA rodada das 17h em diante, e a
   última do dia é a que fica** (`index.js`, passo 14: `hora >= 17`,
   regravando por cima). Na prática o retrato do dia é o da rodada das
