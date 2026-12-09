@@ -80,6 +80,17 @@ deles como estimativa.
 
 ## O que está aberto
 
+- **RODAR `sql/busca_executados.sql`** (09/12/2026). As buscas da
+  lateral passaram a olhar também os executados; o site já está
+  publicado e, sem o arquivo, a seção "JÁ EXECUTADOS" diz que a busca
+  ainda não está ligada no banco. O arquivo cria dois índices (pode
+  levar um minuto; não rodar perto de 00:30) e devolve seis linhas com
+  o tempo de cada tipo de busca no banco de verdade — tem de ser
+  dezenas de ms, não segundos. **O que eu não vi:** como o endereço
+  está escrito de verdade na `execucao` (o robô monta "RUA X, 123 -
+  COMPLEMENTO"; a carga antiga pode ter outro formato, e aí a busca
+  por número erra).
+
 - **CONFIRMAR que o robô está usando a troca de uma vez só**
   (09/12/2026). Os dois arquivos foram rodados às 14:19 e passaram (o
   ensaio levou 419 ms). Falta saber se o `git pull` foi dado na
@@ -271,10 +282,11 @@ poupa a recontagem inteira na conversa seguinte.
 
 <!-- RETRATO AUTOMATICO - nao edite daqui para baixo, o script reescreve -->
 
-_Retrato de 09/12/2026 14:19, escrito por `scripts/onde_paramos.sh`._
+_Retrato de 09/12/2026 14:53, escrito por `scripts/onde_paramos.sh`._
 
 ### Últimos 12 commits
 
+- `9a51ef6` Notas: pendente_troca e fechar_rotinas rodados no banco de verdade — _09/12_
 - `2839dea` Carteira trocada numa transação só; segunda chance em toda leitura; três rotinas fechadas — _09/12_
 - `e3ad01c` Notas: convias_views_leves rodado e conferido no banco de verdade — _09/12_
 - `31e1530` CONVIAS: views leves, com a conferência dentro do arquivo — _09/12_
@@ -286,7 +298,6 @@ _Retrato de 09/12/2026 14:19, escrito por `scripts/onde_paramos.sh`._
 - `f5d7c51` sql/fechar_logado.sql: conta que ninguem liberou nao le nem grava — _09/12_
 - `71b2640` sql/fechar_funcoes.sql: tirar o PUBLIC das funcoes — _09/12_
 - `c640821` CLAUDE.md: a foto de 08/12 e a carteira da manha seguinte — _09/12_
-- `20f3f83` CLAUDE.md: o resgate da foto de um dia sem foto — _09/12_
 
 ### Arquivos de SQL, do mais novo para o mais velho
 
@@ -311,16 +322,16 @@ mexido e ainda não rodado no Supabase é o que costuma faltar.
 
 ### Mexido nos últimos 7 dias
 
-- `src/App.jsx` — 37 commits
-- `CLAUDE.md` — 25 commits
-- `ONDE_PARAMOS.md` — 16 commits
+- `src/App.jsx` — 36 commits
+- `CLAUDE.md` — 26 commits
+- `ONDE_PARAMOS.md` — 17 commits
 - `src/convias.js` — 12 commits
 - `sql/convias_casos.sql` — 4 commits
 - `sql/admin_acesso.sql` — 4 commits
 - `sql/convias_coleta.sql` — 3 commits
 - `src/supabase.js` — 2 commits
-- `sql/producao_periodo.sql` — 2 commits
 - `sql/historico_ponto.sql` — 2 commits
 - `sql/fechar_escrita.sql` — 2 commits
 - `sql/fechar_anonimo.sql` — 2 commits
+- `sql/exec_abas.sql` — 2 commits
 

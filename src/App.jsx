@@ -3816,7 +3816,130 @@ function Check({checked,onChange}){
 }
 
 /* ── OS Modal ── */
-function OSModal({rows,familia,tssName,tipo,unidadeLabel,onClose}){
+/* ── BUSCA NOS EXECUTADOS ──────────────────────────────────────
+   As duas buscas da lateral (OS e endereço) só olhavam a carteira
+   ABERTA. Agora olham também o histórico de execuções — ~232 mil
+   passagens desde a carga de 07/12/2026.
+
+   *(Bryan, 09/12/2026: "pesquisar um serviço por OS ou endereço,
+   igual as buscas que já tem no menu principal, porém esse buscará
+   também nos executados, no geocall essa função é hiper lerda".)*
+
+   A carteira aberta está na memória do navegador; o histórico não
+   cabe, então a pergunta vai ao banco (`buscar_executados`, em
+   sql/busca_executados.sql), que responde por índice de trigramas —
+   sem ele seria reler a tabela inteira, o defeito que derrubava a aba
+   CONVIAS.
+
+   É POST e MESMO ASSIM ganha a segunda tentativa quando o banco
+   demora. A regra do `fetch` do topo é não repetir POST porque POST
+   pode gravar; este só lê (a função é STABLE), e repetir uma leitura
+   não tem como gravar duas vezes. É a única exceção, e está aqui
+   escrita para não virar costume.
+
+   Três respostas ruins que NÃO são "nada encontrado", e a tela diz
+   qual foi: a função não existe no banco (arquivo não rodado), o
+   banco demorou duas vezes, ou outro erro — este com o texto do
+   banco. Lista vazia por falha seria o pior jeito de errar aqui:
+   "essa OS nunca foi executada" é uma afirmação. */
+async function buscarExecutados(c){
+  const corpo=JSON.stringify(c.os?{p_os:c.os}:{p_rua:c.rua||null,p_num:c.num||null});
+  for(let tentativa=1;;tentativa++){
+    let r,txt;
+    try{
+      r=await fetch(SUPABASE_URL+"/rest/v1/rpc/buscar_executados",
+        {method:"POST",headers:{...HEADERS,"Content-Type":"application/json"},body:corpo});
+      txt=await r.text();
+    }catch(e){
+      if(tentativa<2){ await new Promise(ok=>setTimeout(ok,2000)); continue; }
+      return {falha:"rede",msg:String(e?.message||e)};
+    }
+    if(r.ok){
+      try{ const d=JSON.parse(txt); return {linhas:d.linhas||[],total:Number(d.total)||0,modo:d.modo||"",teto:d.teto||300}; }
+      catch{ return {falha:"outro",msg:"resposta que não é JSON"}; }
+    }
+    let cod="",msg=txt; try{const j=JSON.parse(txt);cod=j.code||"";msg=j.message||txt;}catch{/* fica o texto */}
+    if(r.status===404||cod==="PGRST202") return {falha:"ausente"};
+    const demora=cod==="57014"||cod==="PGRST003"||r.status===502||r.status===503||r.status===504;
+    if(demora&&tentativa<2){ await new Promise(ok=>setTimeout(ok,2000)); continue; }
+    return {falha:demora?"demora":"outro",msg:`${r.status}${cod?" "+cod:""}: ${String(msg).slice(0,160)}`};
+  }
+}
+
+/* A seção "Já executados" dentro do modal da busca. Uma linha por
+   PASSAGEM (OS, serviço, dia), da mais recente para a mais antiga —
+   inclusive as que não encerram a OS (FIM DO DIA, CONTINUA), porque
+   quem procura uma OS quer ver tudo o que houve nela. Não filtra
+   família: é ferramenta de achar, e esconder linha aqui seria decidir
+   calado o que "não interessa".
+
+   O número da OS é clicável e refaz a busca por ela: é o passo
+   seguinte natural de quem achou um serviço pelo endereço. */
+function ExecutadosDaBusca({consulta,onBuscarOS}){
+  const [dados,setDados]=useState(null);       // null = procurando
+  const chave=JSON.stringify(consulta);
+  useEffect(()=>{
+    let vivo=true; setDados(null);
+    buscarExecutados(consulta).then(d=>{if(vivo)setDados(d);});
+    return()=>{vivo=false;};
+  },[chave]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const th={padding:"8px 12px",textAlign:"left",fontSize:9.5,fontWeight:500,color:C.textDim,textTransform:"uppercase",
+    letterSpacing:"0.18em",borderBottom:`1px solid ${C.border}`,whiteSpace:"nowrap",background:C.headerBg};
+  const td={padding:"7px 12px",borderBottom:`1px solid ${C.border}`,verticalAlign:"top"};
+  const cor="#5eead4";
+  const como=!dados||dados.falha?"":
+    dados.modo==="os-pedaco"?" · OS que contêm esses dígitos":
+    dados.modo==="endereco-comeco"?" · nenhum número exato: mostrando os que COMEÇAM com ele":"";
+  return <div style={{borderTop:`2px solid ${C.border}`}}>
+    <div style={{padding:"11px 20px 9px",display:"flex",alignItems:"baseline",gap:10,flexWrap:"wrap",background:"rgba(45,212,191,0.05)",
+      boxShadow:`inset 3px 0 0 ${cor}`}}>
+      <span style={{fontSize:13,fontWeight:700,color:cor,letterSpacing:"0.04em"}}>JÁ EXECUTADOS</span>
+      <span style={{fontSize:12,color:C.textDim}}>
+        {!dados?"procurando no histórico de execuções…"
+          :dados.falha?""
+          :dados.total===0?"nada no histórico"
+          :<>{dados.total.toLocaleString("pt-BR")} passage{dados.total>1?"ns":"m"}{como}</>}
+      </span>
+      {dados&&!dados.falha&&dados.total>dados.linhas.length&&
+        <span style={{fontSize:12,color:C.amber,fontWeight:600}}>
+          mostrando as {dados.linhas.length} mais recentes — detalhe a rua ou o número para ver as outras</span>}
+    </div>
+    {dados?.falha&&<div style={{padding:"10px 20px 14px",fontSize:12.5,color:C.amber,lineHeight:1.5}}>
+      {dados.falha==="ausente"?"A busca nos executados ainda não está ligada no banco. Rode o sql/busca_executados.sql no Supabase."
+        :dados.falha==="demora"?"O banco demorou demais para responder, nas duas tentativas. Não quer dizer que não há execução — feche e busque de novo em um instante."
+        :dados.falha==="rede"?"Não consegui falar com o banco (conexão). Não quer dizer que não há execução — busque de novo."
+        :`O banco recusou a busca (${dados.msg}). Me mande esta frase.`}</div>}
+    {dados&&!dados.falha&&dados.modo==="os-curto"&&<div style={{padding:"10px 20px 14px",fontSize:12.5,color:C.textDim}}>
+      Para procurar por um pedaço do número, digite pelo menos os 5 últimos dígitos.</div>}
+    {dados&&!dados.falha&&dados.linhas.length>0&&<table style={{width:"100%",borderCollapse:"collapse",fontSize:12.5}}>
+      <thead><tr>
+        <th style={th}>Data</th><th style={th}>Nº OS</th><th style={th}>Serviço (TSS)</th><th style={th}>O que foi feito</th>
+        <th style={th}>Equipe</th><th style={th}>Endereço</th><th style={th}>Bairro</th>
+      </tr></thead>
+      <tbody>{dados.linhas.map((l,i)=>{
+        const nao=l.ex===false;
+        const feito=nao?(l.res||l.tse||"não executado"):(l.tse||l.res||"—");
+        return <tr key={l.os+"|"+l.tss+"|"+l.dia} style={{background:i%2?C.cardAlt:"transparent"}}>
+          <td style={{...td,whiteSpace:"nowrap",fontVariantNumeric:"tabular-nums",color:C.textMuted}}>{fmtDiaFull(l.dia)}</td>
+          <td style={{...td,whiteSpace:"nowrap",fontVariantNumeric:"tabular-nums",fontWeight:600}}>
+            <span onClick={()=>onBuscarOS&&onBuscarOS(String(l.os).replace(/\D/g,""))}
+              title="Ver tudo desta OS — o que está aberto e o que já foi executado"
+              style={{color:C.accent,cursor:onBuscarOS?"pointer":"default"}}>{l.os}</span></td>
+          <td style={{...td,maxWidth:230}}>{l.tss||"—"}
+            {l.fam&&<div style={{fontSize:10.5,color:C.textDim,marginTop:1}}>{l.fam}</div>}</td>
+          <td title={l.obs||undefined} style={{...td,maxWidth:300,color:nao?C.amber:C.text}}>
+            {feito}{nao&&l.res&&l.tse&&l.tse!==l.res?<span style={{color:C.textDim}}> · {l.tse}</span>:null}
+            {l.obs&&<div style={{fontSize:11,color:C.textDim,marginTop:2,overflow:"hidden",textOverflow:"ellipsis",
+              whiteSpace:"nowrap",maxWidth:290}}>{l.obs}</div>}</td>
+          <td style={{...td,whiteSpace:"nowrap",color:C.textMuted}}>{l.eq||"—"}</td>
+          <td style={{...td,whiteSpace:"nowrap"}}>{l.end||"—"}</td>
+          <td style={{...td,color:C.textMuted}}>{l.bairro||""}</td>
+        </tr>;})}</tbody>
+    </table>}
+  </div>;
+}
+
+function OSModal({rows,familia,tssName,tipo,unidadeLabel,onClose,exec,aviso,onBuscarOS}){
   // "busca" vem do campo de pesquisa da lateral: a OS pode ter linhas
   // no prazo e fora, entao o cabecalho nao afirma nenhum dos dois.
   const label=tipo==="prazo"?"No Prazo":tipo==="fora"?"Fora do Prazo"
@@ -3953,7 +4076,7 @@ function OSModal({rows,familia,tssName,tipo,unidadeLabel,onClose}){
   return <div onClick={onClose} style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.7)",zIndex:1000,display:"flex",alignItems:"center",justifyContent:"center",padding:16,backdropFilter:"blur(4px)"}}>
     <div onClick={e=>e.stopPropagation()} style={{background:C.card,borderRadius:16,border:`1px solid ${C.border}`,width:"100%",maxWidth:1400,maxHeight:"80vh",display:"flex",flexDirection:"column",overflow:"hidden",animation:"modalIn 0.2s ease"}}>
       <div style={{padding:"16px 20px",borderBottom:`1px solid ${C.border}`,display:"flex",alignItems:"center",justifyContent:"space-between",flexShrink:0}}>
-        <div><div style={{fontSize:16,fontWeight:700,color:C.text}}>{familia}</div><div style={{fontSize:13,color:C.textDim,marginTop:2}}>{tssName?tssName+" · ":""}<span style={{color}}>{label}</span> · {rows.length} OS
+        <div><div style={{fontSize:16,fontWeight:700,color:C.text}}>{familia}</div><div style={{fontSize:13,color:C.textDim,marginTop:2}}>{tssName?tssName+" · ":""}<span style={{color}}>{label}</span> · {rows.length} {exec?(rows.length===1?"serviço aberto":"serviços abertos"):"OS"}
           {totalGas>0&&<span style={{marginLeft:8,fontSize:12,color:C.amber,fontWeight:700,padding:"2px 9px",borderRadius:6,border:"1px solid rgba(245,158,11,0.4)",background:C.amberBg}}>🔥 {totalGas} com rede de gás</span>}
           {nNotas>0&&<span title="Serviços com observação registrada por alguém da equipe"
             style={{marginLeft:8,fontSize:12,color:"#e9b949",fontWeight:700,padding:"2px 9px",borderRadius:6,border:"1px solid rgba(233,185,73,0.35)",background:"rgba(233,185,73,0.08)"}}>
@@ -3964,7 +4087,7 @@ function OSModal({rows,familia,tssName,tipo,unidadeLabel,onClose}){
           {vePonto&&pontoFalhou&&<span title="A consulta do histórico por PDE não respondeu. Os botões de histórico podem estar faltando nesta lista — feche e abra o modal para tentar de novo."
             style={{marginLeft:8,fontSize:12,color:C.amber,fontWeight:700,padding:"2px 9px",borderRadius:6,border:"1px solid rgba(245,158,11,0.4)",background:C.amberBg}}>
             ⚠ histórico do ponto não carregou</span>}
-          {mostraMapa&&<span title="Clique no endereço para abrir no Google Maps. Verde: a turma já executou nesse número. Âmbar: só a rua está mapeada, abre no meio dela. Cinza: fora da base, abre uma busca por texto."
+          {mostraMapa&&rows.length>0&&<span title="Clique no endereço para abrir no Google Maps. Verde: a turma já executou nesse número. Âmbar: só a rua está mapeada, abre no meio dela. Cinza: fora da base, abre uma busca por texto."
             style={{marginLeft:8,fontSize:12,fontWeight:700,padding:"2px 9px",borderRadius:6,border:`1px solid ${C.border}`,background:C.cardAlt,color:C.textMuted,cursor:"help"}}>
             {coordCarregando?<span style={{color:C.textDim}}>📍 consultando a biblioteca…</span>
              :<>📍 <span style={{color:C.green}}>{nExato} exatos</span> · <span style={{color:"#38bdf8"}}>{nInterp} interpolados</span> · <span style={{color:C.amber}}>{nAprox} aproximados</span>
@@ -3988,7 +4111,13 @@ function OSModal({rows,familia,tssName,tipo,unidadeLabel,onClose}){
       {erroXls&&<div style={{padding:"8px 20px",fontSize:12.5,color:C.red,background:"rgba(239,68,68,0.08)",
         borderBottom:`1px solid ${C.redBorder}`,flexShrink:0}}>{erroXls}</div>}
       <div style={{overflowY:"auto",flex:1}}>
-        <table style={{width:"100%",borderCollapse:"collapse",fontSize:13}}>
+        {/* Busca que não achou nada ABERTO ainda abre o modal: o que a
+            pessoa procura pode estar nos executados, logo abaixo. A
+            frase diz o que não foi achado NA CARTEIRA, sem afirmar
+            nada sobre o resto. */}
+        {!rows.length&&<div style={{padding:"14px 20px",fontSize:13,color:C.textDim}}>
+          {aviso||"Nenhum serviço aberto com isso no pendente."}</div>}
+        {rows.length>0&&<table style={{width:"100%",borderCollapse:"collapse",fontSize:13}}>
           <thead><tr style={{background:C.headerBg,position:"sticky",top:0,zIndex:1}}>
             <th title="Observação do serviço" style={{padding:"10px 6px 10px 12px",width:30,borderBottom:`1px solid ${C.border}`}}/>
             {cols.map(col=><th key={col.key} onClick={()=>toggleSort(col.key)} style={{padding:"10px 12px",textAlign:"left",fontSize:9.5,fontWeight:500,color:modalSort.col===col.key?C.accent:C.textDim,textTransform:"uppercase",letterSpacing:"0.18em",borderBottom:`1px solid ${C.border}`,whiteSpace:"nowrap",cursor:"pointer",userSelect:"none"}}>{col.label}{modalSort.col===col.key?(modalSort.asc?" ↑":" ↓"):""}</th>)}
@@ -4134,7 +4263,8 @@ function OSModal({rows,familia,tssName,tipo,unidadeLabel,onClose}){
               </td>
             </tr>;})()}
             </React.Fragment>;})}</tbody>
-        </table>
+        </table>}
+        {exec&&<ExecutadosDaBusca consulta={exec} onBuscarOS={onBuscarOS}/>}
       </div>
     </div>
     {cadastrando&&<CoordModal linha={cadastrando} sess={sess}
@@ -5379,6 +5509,11 @@ function Sidebar({activeUnit,setActiveUnit,unitCounts,collapsed,setCollapsed,nNo
                   background:C.accentBg,color:C.accent,cursor:"pointer"}}>↵</button>
             </div>
             {avisoEnd&&<div style={{fontSize:11,color:C.amber,marginTop:6,paddingLeft:4,lineHeight:1.35}}>{avisoEnd}</div>}
+            {/* Diz o que as duas buscas alcançam: sem isto, quem
+                sempre ouviu "não está no pendente" continuaria indo
+                procurar o executado no GEOCALL. */}
+            <div style={{fontSize:10.5,color:C.textDim,marginTop:8,paddingLeft:4,lineHeight:1.35}}>
+              As duas buscas olham o pendente e os já executados.</div>
           </>}
     </div>
     <div style={{flex:1}}/>
@@ -12622,13 +12757,20 @@ export default function App(){
     // senao qualquer "12" devolve meia carteira.
     if(!achou.length&&q.length>=5) achou=validas.filter(r=>dig(r["Número OS"]).includes(q));
     if(!achou.length&&q.length<5) return "Digite o número completo, ou pelo menos os 5 últimos dígitos";
-    if(!achou.length) return "OS não está no pendente — pode já ter sido baixada";
+    /* DAQUI PARA BAIXO A BUSCA TAMBÉM OLHA OS EXECUTADOS (`exec`).
+       "Não está no pendente" deixou de ser o fim da conversa: abria
+       um aviso na lateral e a pessoa ia procurar no GEOCALL. Agora o
+       modal abre mesmo sem nada aberto, com o histórico embaixo.
+       (Bryan, 09/12/2026) */
+    const exec={os:q};
+    if(!achou.length){ setBuscaModal({rows:[],familia:"OS "+q,exec,aviso:"Esta OS não está no pendente (carteira aberta)."}); return null; }
     const visiveis=achou.filter(r=>familiaTssVisivel(r["Família"],r["TSS"]));
-    if(!visiveis.length) return `Está no pendente, mas em ${String(achou[0]["Família"]).trim()}, que o painel não mostra`;
+    if(!visiveis.length){ setBuscaModal({rows:[],familia:"OS "+q,exec,
+      aviso:`Está no pendente, mas em ${String(achou[0]["Família"]).trim()}, que o painel não mostra.`}); return null; }
     const nOS=new Set(visiveis.map(r=>dig(r["Número OS"]))).size;
     if(nOS>10) return `${nOS} OS terminam com esses dígitos — digite mais números`;
     const fams=[...new Set(visiveis.map(r=>String(r["Família"]||"").trim()))];
-    setBuscaModal({rows:visiveis,familia:fams.length===1?fams[0]:fams.join(" · ")});
+    setBuscaModal({rows:visiveis,familia:fams.length===1?fams[0]:fams.join(" · "),exec});
     return null;
   },[rawRows]);
 
@@ -12650,13 +12792,20 @@ export default function App(){
     // Número que não bate exato ainda pode ser 120-A, 120 FUNDOS etc.
     if(!achou.length&&n) achou=(rawRows||[]).filter(r=>VALID_ATCS.includes(Number(r["ATC"]))
       &&(!q||norm(r["Endereço"]).includes(q))&&dig(r["Número"]).startsWith(n));
-    if(!achou.length) return q&&n?"Nada nesse número dessa rua"
-      :q?"Nenhuma OS nessa rua — confira o nome":"Nenhuma OS com esse número";
+    // Como na busca por OS: nada aberto não encerra a busca, os
+    // executados entram no mesmo modal. `q` já vai sem acento e sem a
+    // palavra do tipo — o banco aplica a mesma regra do lado dele.
+    const exec={rua:q,num:n};
+    const titulo=[rua.trim(),n].filter(Boolean).join(", ")||"Endereço";
+    if(!achou.length){ setBuscaModal({rows:[],tipo:"endereco",familia:titulo,exec,
+      aviso:q&&n?"Nenhum serviço aberto nesse número dessa rua."
+        :q?"Nenhum serviço aberto nessa rua.":"Nenhum serviço aberto com esse número."}); return null; }
     const visiveis=achou.filter(r=>familiaTssVisivel(r["Família"],r["TSS"]));
-    if(!visiveis.length) return "Tem OS aí, mas em família que o painel não mostra";
+    if(!visiveis.length){ setBuscaModal({rows:[],tipo:"endereco",familia:titulo,exec,
+      aviso:"Tem serviço aberto aí, mas em família que o painel não mostra."}); return null; }
     if(visiveis.length>60) return `${visiveis.length} serviços — acrescente o número ou detalhe a rua`;
     const fams=[...new Set(visiveis.map(r=>String(r["Família"]||"").trim()))];
-    setBuscaModal({rows:visiveis,tipo:"endereco",familia:fams.length===1?fams[0]:fams.join(" · ")});
+    setBuscaModal({rows:visiveis,tipo:"endereco",familia:fams.length===1?fams[0]:fams.join(" · "),exec});
     return null;
   },[rawRows]);
 
@@ -12868,7 +13017,8 @@ export default function App(){
           entradaMin={entradaMin} filtrar={filtrarEntrada} unidadeLabel={currentUnit.label}
           usuario={sess?.perfil?.nome||sess?.perfil?.email||""} onClose={()=>setPlanilhaEntradas(null)}/>}
         {activeTab==="pendente"&&showGasModal&&gas.alerts.length>0&&<GasAlertModal alerts={gas.alerts} onIgnore={gas.doIgnore} onClose={()=>setShowGasModal(false)}/>}
-        {buscaModal&&<OSModal rows={buscaModal.rows} familia={buscaModal.familia} tipo={buscaModal.tipo||"busca"} unidadeLabel={currentUnit.label} onClose={()=>setBuscaModal(null)}/>}
+        {buscaModal&&<OSModal rows={buscaModal.rows} familia={buscaModal.familia} tipo={buscaModal.tipo||"busca"} unidadeLabel={currentUnit.label} onClose={()=>setBuscaModal(null)}
+          exec={buscaModal.exec} aviso={buscaModal.aviso} onBuscarOS={buscarOS}/>}
         {showNotas&&<NotasModal notas={notasDoPendente} rows={rawRows} filtroInicial={filtroNota} onClose={()=>setShowNotas(false)}
           onEditar={x=>setNotaAberta(x)}/>}
         {showOuvRodar&&sess?.perfil?.pode_importar&&<OuvidoriaRodarModal sess={sess} onClose={()=>setShowOuvRodar(false)}/>}

@@ -1748,6 +1748,74 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   vale 30 minutos — a `execucao` cresce todo dia e a página fica
   aberta por horas.
 
+## Busca nos executados
+
+- **As duas buscas da lateral olham também o histórico de execuções.**
+  *(Bryan, 09/12/2026: "pesquisar um serviço por OS ou endereço, igual
+  as buscas que já tem no menu principal, porém esse buscará também
+  nos executados, no geocall essa função é hiper lerda".)* Os campos
+  são os mesmos; o que mudou é o que acontece depois do Enter: o modal
+  abre com o que está ABERTO em cima (como sempre) e a seção "JÁ
+  EXECUTADOS" embaixo. **"Não está no pendente" deixou de ser o fim da
+  conversa** — antes virava um aviso na lateral e a pessoa ia procurar
+  no GEOCALL; agora o modal abre mesmo sem nada aberto.
+
+  As regras da lateral não mudaram: menos de 5 dígitos sem o número
+  exato continua sendo aviso, mais de 60 serviços abertos numa rua
+  continua pedindo o número. Clicar no número de uma OS na lista
+  refaz a busca por ela.
+
+- **Cada linha é uma PASSAGEM (OS, serviço, dia), e não filtra nada.**
+  Entram as que não encerram a OS (FIM DO DIA, CONTINUA) e todas as
+  famílias, inclusive as que a carteira esconde. É ferramenta de
+  achar: esconder linha aqui seria decidir calado o que "não
+  interessa", e quem procura uma OS quer ver tudo o que houve nela.
+
+- **A busca é do banco (`buscar_executados`, `sql/busca_executados.sql`)
+  e só é rápida por causa de dois índices de TRIGRAMAS** (`pg_trgm`):
+  um no endereço sem acento, um no número da OS. Busca por pedaço de
+  texto (`LIKE '%PAULO GUILGUER%'`) sem eles relê a `execucao` inteira
+  — o defeito que derrubou a CONVIAS no mesmo dia. No teste local, com
+  232 mil linhas e o banco FRIO: 25 ms numa rua rara, ~650 ms no pior
+  caso (uma palavra que casa com 19 mil linhas).
+
+  Três coisas que seguram isso, e que parecem enfeite:
+
+  1. **A mesma `busca_norm()` no índice e na consulta.** O índice é
+     sobre `busca_norm(logradouro)`; a consulta tem de escrever
+     exatamente isso. Trocando uma sem a outra a busca continua
+     certa e volta a reler a tabela, sem erro.
+  2. **O WHERE é montado como texto, com o que a pessoa digitou
+     entrando só como parâmetro.** Não é injeção (testado com
+     `'; DROP TABLE`), e existe para o Postgres planejar sabendo qual
+     busca é — um WHERE único cheio de "se a rua veio vazia" pode
+     ganhar um plano genérico que relê tudo.
+  3. **`WITH casou AS MATERIALIZED`.** É uma cerca: primeiro acha
+     pelo índice, depois ordena. Sem ela o Postgres pode andar pela
+     tabela em ordem de data atrás das 300 primeiras — ótimo quando
+     casam milhares, leitura da tabela inteira quando casam três.
+
+- **Devolve as 300 passagens mais recentes e o TOTAL**, e a tela diz
+  quando cortou. Lista cortada sem aviso pareceria completa.
+
+- **Falha não vira "nada no histórico".** "Essa OS nunca foi
+  executada" é uma afirmação; a tela só a faz quando o banco respondeu
+  zero. Função ausente, banco que demorou duas vezes e erro
+  desconhecido têm cada um a sua frase. E é o ÚNICO POST do site que
+  ganha segunda tentativa: a função só lê.
+
+- **Quem vê: toda conta liberada** (`conta_liberada()` dentro da
+  função, como a carteira e o histórico do ponto). Foi escolha minha,
+  por ser a mesma informação que a aba Etiquetas e o histórico do
+  ponto já mostram — o Bryan não disse quem.
+
+- **O MEU BANCO DE TESTE ESTAVA EM `SQL_ASCII`, e isso quase virou um
+  defeito inventado.** A busca por "Avenida Teste da Pádua" devolveu
+  zero no teste: em SQL_ASCII o `translate` troca BYTE a byte, e "á"
+  são dois. No banco de verdade (UTF8) funciona. **Banco de teste para
+  qualquer coisa com acento se cria com `ENCODING 'UTF8'`** — o
+  `initdb` daqui nasceu sem locale e ninguém tinha precisado notar.
+
 ## Permissões no banco
 
 - **ARQUIVO NO REPOSITÓRIO NÃO É PROVA DA POLÍTICA QUE ESTÁ NO BANCO —
