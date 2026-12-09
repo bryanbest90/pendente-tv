@@ -3788,7 +3788,7 @@ function OSModal({rows,familia,tssName,tipo,unidadeLabel,onClose}){
             📝 {nNotas} com observação</span>}
           {vePonto&&nPonto>0&&<span title="Serviços cujo ponto (PDE) já teve outra OS executada. O botão fica embaixo do + de cada linha."
             style={{marginLeft:8,fontSize:12,color:"#c4b5fd",fontWeight:700,padding:"2px 9px",borderRadius:6,border:"1px solid rgba(167,139,250,0.35)",background:"rgba(167,139,250,0.08)"}}>
-            ↺ {nPonto} com histórico no ponto</span>}
+            {nPonto} com histórico no ponto</span>}
           {vePonto&&pontoFalhou&&<span title="A consulta do histórico por PDE não respondeu. Os botões de histórico podem estar faltando nesta lista — feche e abra o modal para tentar de novo."
             style={{marginLeft:8,fontSize:12,color:C.amber,fontWeight:700,padding:"2px 9px",borderRadius:6,border:"1px solid rgba(245,158,11,0.4)",background:C.amberBg}}>
             ⚠ histórico do ponto não carregou</span>}
@@ -3853,7 +3853,7 @@ function OSModal({rows,familia,tssName,tipo,unidadeLabel,onClose}){
                       marginTop:5,minWidth:20,height:18,padding:"0 3px",borderRadius:6,fontSize:10.5,fontWeight:700,lineHeight:1,
                       fontVariantNumeric:"tabular-nums",color:ab?"#1b1530":"#c4b5fd",
                       border:"1px solid rgba(167,139,250,0.5)",background:ab?"#a78bfa":"rgba(167,139,250,0.10)"}}>
-                    ↺{h.n}</span>;})()}
+                    {h.n}</span>;})()}
               </td>
               <td style={{padding:"8px 12px",borderBottom:nt?"none":`1px solid ${C.border}`,fontVariantNumeric:"tabular-nums",fontWeight:600,color:C.accent}}>{r["Número OS"]}</td>
               <td style={{padding:"8px 12px",borderBottom:nt?"none":`1px solid ${C.border}`,maxWidth:200,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{r["TSS"]}</td>
@@ -3931,7 +3931,7 @@ function OSModal({rows,familia,tssName,tipo,unidadeLabel,onClose}){
                 </div>
               </td>
             </tr>}
-            {/* O histórico do ponto, aberto pelo botão ↺. Uma linha por
+            {/* O histórico do ponto, aberto pelo botão do número. Uma linha por
                 passagem da `execucao`, agrupada por OS, da mais recente
                 para a mais antiga. Mostra TUDO que passou pelo ponto,
                 sem filtrar família: o que conta como reincidência de
