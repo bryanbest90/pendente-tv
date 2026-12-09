@@ -53,7 +53,8 @@ testar fora disso.
 `fechar_escrita.sql`, `exec_abas.sql`, `coordenada_polo.sql`,
 `historico_ponto.sql` (a versão só-admin), `fechar_views_exec.sql`,
 `fechar_funcoes.sql`, `fechar_logado.sql`, `fechar_publico.sql`,
-`ligacao_rua_pronta.sql`, `convias_views_leves.sql`.
+`ligacao_rua_pronta.sql`, `convias_views_leves.sql`,
+`pendente_troca.sql`, `fechar_rotinas.sql`.
 
 **Auditoria de 08/12/2026** (o que mudou na tela): a carteira é
 conferida contra o total anunciado antes de ser mostrada; a contagem
@@ -79,16 +80,15 @@ deles como estimativa.
 
 ## O que está aberto
 
-- **RODAR `sql/pendente_troca.sql`, `sql/fechar_rotinas.sql` e dar
-  `git pull` na máquina dos robôs** (09/12/2026, tarde). A carteira
-  passa a ser trocada numa transação só. A ordem não importa: sem a
-  função no banco, robô e site gravam em três passos como sempre. O
-  primeiro arquivo devolve seis linhas de ENSAIO — a 2 é o tempo da
-  troca no banco de verdade, e é o número que falta ver (o limite da
-  conta dos robôs é 8 s; no teste local deu 15 ms). Depois da primeira
-  rodada, o log do robô tem de dizer "troca de uma vez só", e a
-  `pendente_troca_log` ganha uma linha com `quem = robô`. **Não rodar
-  entre os minutos :48 e :58.**
+- **CONFIRMAR que o robô está usando a troca de uma vez só**
+  (09/12/2026). Os dois arquivos foram rodados às 14:19 e passaram (o
+  ensaio levou 419 ms). Falta saber se o `git pull` foi dado na
+  máquina dos robôs: enquanto não for, o robô grava em três passos
+  como sempre, sem erro. A prova é no SQL Editor —
+  `SELECT quando, total, ms, quem FROM pendente_troca_log WHERE quem
+  <> 'ENSAIO' ORDER BY n DESC LIMIT 5;` — tem de aparecer uma linha
+  por rodada, com `quem = robô`. Vazio depois de uma rodada = o robô
+  ainda está no código antigo.
 
 - **A carteira ficou sem gravar das 11:53 até pelo menos 13:28 em
   09/12/2026**, e eu não sei por quê — pedi o `journalctl` e não veio.
@@ -271,10 +271,11 @@ poupa a recontagem inteira na conversa seguinte.
 
 <!-- RETRATO AUTOMATICO - nao edite daqui para baixo, o script reescreve -->
 
-_Retrato de 09/12/2026 13:38, escrito por `scripts/onde_paramos.sh`._
+_Retrato de 09/12/2026 14:19, escrito por `scripts/onde_paramos.sh`._
 
 ### Últimos 12 commits
 
+- `2839dea` Carteira trocada numa transação só; segunda chance em toda leitura; três rotinas fechadas — _09/12_
 - `e3ad01c` Notas: convias_views_leves rodado e conferido no banco de verdade — _09/12_
 - `31e1530` CONVIAS: views leves, com a conferência dentro do arquivo — _09/12_
 - `f5f9924` diag_convias: função fechada + SELECT, sem tabela temporária — _09/12_
@@ -286,16 +287,17 @@ _Retrato de 09/12/2026 13:38, escrito por `scripts/onde_paramos.sh`._
 - `71b2640` sql/fechar_funcoes.sql: tirar o PUBLIC das funcoes — _09/12_
 - `c640821` CLAUDE.md: a foto de 08/12 e a carteira da manha seguinte — _09/12_
 - `20f3f83` CLAUDE.md: o resgate da foto de um dia sem foto — _09/12_
-- `22e4ad8` Producao: hoje sem foto, antes das 19h, nao e aviso — _09/12_
 
 ### Arquivos de SQL, do mais novo para o mais velho
 
 A data é a do último commit que mexeu no arquivo. Arquivo novo ou
 mexido e ainda não rodado no Supabase é o que costuma faltar.
 
+- `sql/pendente_troca.sql` — 09/12/2026
 - `sql/ligacao_rua_pronta.sql` — 09/12/2026
 - `sql/ligacao_apelidos.sql` — 09/12/2026
 - `sql/historico_ponto.sql` — 09/12/2026
+- `sql/fechar_rotinas.sql` — 09/12/2026
 - `sql/fechar_publico.sql` — 09/12/2026
 - `sql/fechar_logado.sql` — 09/12/2026
 - `sql/fechar_funcoes.sql` — 09/12/2026
@@ -306,20 +308,18 @@ mexido e ainda não rodado no Supabase é o que costuma faltar.
 - `sql/fechar_views_exec.sql` — 08/12/2026
 - `sql/exec_abas.sql` — 08/12/2026
 - `sql/coordenada_polo.sql` — 08/12/2026
-- `sql/conferencia_auditoria.sql` — 08/12/2026
-- `sql/tss_familia.sql` — 07/12/2026
 
 ### Mexido nos últimos 7 dias
 
 - `src/App.jsx` — 37 commits
-- `CLAUDE.md` — 24 commits
-- `ONDE_PARAMOS.md` — 15 commits
+- `CLAUDE.md` — 25 commits
+- `ONDE_PARAMOS.md` — 16 commits
 - `src/convias.js` — 12 commits
 - `sql/convias_casos.sql` — 4 commits
 - `sql/admin_acesso.sql` — 4 commits
-- `sql/producao_periodo.sql` — 3 commits
 - `sql/convias_coleta.sql` — 3 commits
 - `src/supabase.js` — 2 commits
+- `sql/producao_periodo.sql` — 2 commits
 - `sql/historico_ponto.sql` — 2 commits
 - `sql/fechar_escrita.sql` — 2 commits
 - `sql/fechar_anonimo.sql` — 2 commits

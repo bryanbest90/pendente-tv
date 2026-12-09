@@ -244,6 +244,13 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   dão o mesmo resultado; a diferença só existe para um SEGUNDO leitor,
   e essa foi provada à parte, com duas sessões.
 
+  **RODADO em 09/12/2026, 14:19, e o ensaio passou no banco de
+  verdade:** 923 serviços trocados por eles mesmos, idênticos e na
+  ordem, **419 ms** (limite de 8.000), as três recusas, zero entrada
+  nova pelo gatilho, e desfeito por inteiro. No meu Postgres foram
+  15 ms — 28 vezes menos, a mesma proporção de sempre entre a minha
+  máquina e o banco dele.
+
   **A `pendente_troca_log` ganha uma linha por carteira gravada**
   (quando, quantos, quanto levou, quem). Em 09/12, às 13:22, a última
   gravação era de 11:53 e eu não tinha como dizer daqui se a rodada
@@ -1900,7 +1907,9 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   qualquer conta logada. Refazem conta, não perdem dado; fechá-las
   pede ver quem as chama por dentro.
 
-  **As três primeiras têm arquivo agora: `sql/fechar_rotinas.sql`.**
+  **As três primeiras têm arquivo agora: `sql/fechar_rotinas.sql`**
+  (rodado em 09/12/2026, 14:19: as três FECHADAS, nenhuma presa por
+  outra função, anônimo sem acesso a nenhuma das quatro).
   Nem o site nem os robôs as chamam (o site só as CITA, num texto de
   ajuda que manda rodar no SQL Editor), então ficam para o dono e a
   chave de serviço. O "ver quem chama por dentro" é feito NO BANCO, na
