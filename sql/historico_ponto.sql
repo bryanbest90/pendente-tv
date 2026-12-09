@@ -24,14 +24,30 @@
 --     linha para cortar.
 --   · a trava fica dentro dela.
 --
--- QUEM VÊ: só o admin, por enquanto (`eh_admin()`, do admin_acesso.sql).
--- O Bryan disse "por enquanto só eu vou ver", e hoje o admin é ele.
--- Quando for abrir para mais gente, o certo é uma caixinha própria no
--- painel Admin (`perfis.pode_...`), e a troca aqui é uma linha.
+-- QUEM VÊ: toda conta LIBERADA — a mesma `conta_liberada()` que decide
+-- quem lê a carteira (sql/fechar_logado.sql). *(Bryan, 09/12/2026:
+-- "pode liberar o que fizemos para reincidência para todo mundo que
+-- tem login".)* Nasceu só para o admin em 08/12 ("por enquanto só eu
+-- vou ver") e foi aberta no dia seguinte.
 --
--- O que a trava protege é o BOTÃO, não um segredo: a `execucao` já é
--- legível por quem tem login. Fica escrito para ninguém ler isto como
--- mais proteção do que é.
+-- "Todo mundo que tem login" é toda conta que alguém liberou no painel
+-- Admin. A conta criada no site que ninguém liberou não recebe a
+-- carteira do banco (sql/fechar_publico.sql), logo não tem serviço em
+-- que o botão apareça — e aqui recebe {} do mesmo jeito, para o banco
+-- não dizer mais do que a tela diz.
+--
+-- NÃO GANHOU CAIXINHA PRÓPRIA no Admin, de propósito: ele pediu para
+-- todos, e caixinha que está marcada em todo mundo é só mais uma coisa
+-- para esquecer de marcar na conta nova. Se um dia for restringir, aí
+-- sim é uma coluna `pode_...` — a `conta_liberada()` já a enxergaria
+-- sozinha, e a troca aqui é uma linha.
+--
+-- O QUE PASSA A APARECER PARA TODOS: data, OS, serviço, o que foi
+-- executado (ou o motivo de não ter sido) e a EQUIPE de cada passagem
+-- naquele ponto. É o mesmo dado que a aba Etiquetas já mostra a quem
+-- tem login, só que organizado pelo ponto.
+--
+-- ⚠ Roda DEPOIS do `fechar_logado.sql`, que cria a `conta_liberada()`.
 --
 -- Rodar de novo é inofensivo.
 -- ============================================================
@@ -40,9 +56,9 @@
 -- modal aberto varreria a tabela inteira.
 CREATE INDEX IF NOT EXISTS idx_execucao_pde ON execucao(pde) WHERE pde IS NOT NULL;
 
-DROP FUNCTION IF EXISTS historico_do_ponto(text[]);
-
-CREATE FUNCTION historico_do_ponto(p_pdes text[]) RETURNS jsonb
+-- `CREATE OR REPLACE`, sem DROP antes: trocar a regra não deixa nem
+-- um instante sem a função, e quem está com o site aberto não vê erro.
+CREATE OR REPLACE FUNCTION historico_do_ponto(p_pdes text[]) RETURNS jsonb
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
   -- { "<pde>": [ {os, dia, tss, tse, fam, eq, ex, res}, ... ], ... }
   -- mais recente primeiro. A tela é que tira a própria OS da conta:
@@ -61,7 +77,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
                'res', e.resultado
              ) ORDER BY e.dia DESC, e.numero_os, e.tss) AS linhas
         FROM execucao e
-       WHERE eh_admin()
+       WHERE (SELECT conta_liberada())
          AND e.pde = ANY(p_pdes)
        GROUP BY e.pde
     ) t;
@@ -77,8 +93,8 @@ GRANT EXECUTE ON FUNCTION historico_do_ponto(text[]) TO authenticated;
 -- CONFERÊNCIA
 --
 -- ⚠ No SQL Editor esta função devolve {} SEMPRE, e isso é a trava
--- funcionando: ali não existe usuário logado, então `eh_admin()` é
--- falso. O teste de verdade é abrir um modal da Pendente com a sua
+-- funcionando: ali não existe usuário logado, então `conta_liberada()`
+-- é falso. O teste de verdade é abrir um modal da Pendente com a sua
 -- conta. O que dá para conferir aqui é que ela existe e para quem:
 --
 -- SELECT p.proname, r.rolname, has_function_privilege(r.rolname, p.oid, 'EXECUTE') AS pode

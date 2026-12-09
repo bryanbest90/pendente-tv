@@ -51,7 +51,9 @@ testar fora disso.
 **SQL já rodado no Supabase**: `admin_acesso.sql`, `fechar_anonimo.sql`,
 `convias_coleta.sql`, `convias_relatorio.sql`, `analise_andamento.sql`,
 `fechar_escrita.sql`, `exec_abas.sql`, `coordenada_polo.sql`,
-`historico_ponto.sql`.
+`historico_ponto.sql` (a versão só-admin), `fechar_views_exec.sql`,
+`fechar_funcoes.sql`, `fechar_logado.sql`, `fechar_publico.sql`,
+`ligacao_rua_pronta.sql`.
 
 **Auditoria de 08/12/2026** (o que mudou na tela): a carteira é
 conferida contra o total anunciado antes de ser mostrada; a contagem
@@ -77,7 +79,23 @@ deles como estimativa.
 
 ## O que está aberto
 
-- **RODAR `sql/ligacao_rua_pronta.sql`** (09/12/2026). A aba Cadastro
+- **RODAR `sql/diag_convias.sql` e colar o resultado** (09/12/2026). A
+  aba CONVIAS mostrou "As views não responderam" algumas vezes. A
+  frase era errada (o site dizia isso para qualquer falha) e já foi
+  consertada: agora diz o motivo, tenta de novo e não apaga a lista.
+  A causa provável é demora — a lista relê as ~232 mil execuções para
+  responder sobre 64 OS —, mas NÃO está medida no banco de verdade. O
+  conserto das views está pronto e testado
+  (`docs/convias_views_leves_RASCUNHO.sql` — rascunho, não rodar; o desenho está no
+  CLAUDE.md, seção CONVIAS — a aba que "não respondia") e só sai
+  depois desse resultado.
+
+- **RODAR `sql/historico_ponto.sql`** (09/12/2026). O botão de
+  reincidência foi aberto para toda conta liberada. O site já foi
+  publicado; enquanto o arquivo não rodar, só o admin vê o botão — as
+  outras contas não veem nada e não dá erro.
+
+- **(rodado em 09/12, números iguais) `sql/ligacao_rua_pronta.sql`.** A aba Cadastro
   deu timeout às 10:50 e abriu sozinha minutos depois — banco ocupado,
   não defeito. O site JÁ foi publicado lendo a lista de ruas de uma
   tabela pronta, com volta automática à view enquanto ela não existir;
@@ -247,28 +265,34 @@ poupa a recontagem inteira na conversa seguinte.
 
 <!-- RETRATO AUTOMATICO - nao edite daqui para baixo, o script reescreve -->
 
-_Retrato de 08/12/2026 22:50, escrito por `scripts/onde_paramos.sh`._
+_Retrato de 09/12/2026 11:26, escrito por `scripts/onde_paramos.sh`._
 
 ### Últimos 12 commits
 
+- `db7ea3f` Cadastro: lista de ruas de tabela pronta, e demora do banco nao vira erro — _09/12_
+- `5b93547` diag_cadastro.sql e o controle de reposicao dormindo — _09/12_
+- `4f47cf9` sql/fechar_publico.sql: as regras 'para todos' das tabelas centrais — _09/12_
+- `f5d7c51` sql/fechar_logado.sql: conta que ninguem liberou nao le nem grava — _09/12_
+- `71b2640` sql/fechar_funcoes.sql: tirar o PUBLIC das funcoes — _09/12_
+- `c640821` CLAUDE.md: a foto de 08/12 e a carteira da manha seguinte — _09/12_
+- `20f3f83` CLAUDE.md: o resgate da foto de um dia sem foto — _09/12_
+- `22e4ad8` Producao: hoje sem foto, antes das 19h, nao e aviso — _09/12_
+- `ed6a565` ONDE_PARAMOS: retrato depois da auditoria — _08/12_
 - `ff0ea50` Auditoria: carteira conferida, prazo que acompanha o relogio, leituras ate o fim — _08/12_
 - `f625c3d` Historico do ponto: so o numero no botao, sem o simbolo — _08/12_
 - `60818fa` Pendente: botao do historico do ponto (PDE), embaixo do + — _08/12_
-- `170f135` ONDE_PARAMOS: o passo 3 fechou, com a regra da caixa do polo — _08/12_
-- `9e714b2` sql: a caixa do polo, que decide qual coordenada vale — _08/12_
-- `88b3555` CLAUDE.md: a Composicao, e o porque do el.click() nao funcionar — _08/12_
-- `e72f0da` sql: tabelas para as 3 abas extras do export de execucoes — _08/12_
-- `def8969` CLAUDE.md: a trava do dia sem foto nao funcionava — _07/12_
-- `3af6cfd` Producao: a trava do "dia sem foto" nunca funcionou — _07/12_
-- `26d1fbb` ONDE_PARAMOS: o passo 1 da reincidencia fechou — _07/12_
-- `d841faf` CLAUDE.md: a virada do mes nos exports, e a trava do contrato — _07/12_
-- `362688c` analise dos exports mensais de execucoes: 16 meses, quatro abas — _07/12_
 
 ### Arquivos de SQL, do mais novo para o mais velho
 
 A data é a do último commit que mexeu no arquivo. Arquivo novo ou
 mexido e ainda não rodado no Supabase é o que costuma faltar.
 
+- `sql/ligacao_rua_pronta.sql` — 09/12/2026
+- `sql/ligacao_apelidos.sql` — 09/12/2026
+- `sql/fechar_publico.sql` — 09/12/2026
+- `sql/fechar_logado.sql` — 09/12/2026
+- `sql/fechar_funcoes.sql` — 09/12/2026
+- `sql/diag_cadastro.sql` — 09/12/2026
 - `sql/historico_ponto.sql` — 08/12/2026
 - `sql/fechar_views_exec.sql` — 08/12/2026
 - `sql/exec_abas.sql` — 08/12/2026
@@ -278,25 +302,19 @@ mexido e ainda não rodado no Supabase é o que costuma faltar.
 - `sql/fechar_escrita.sql` — 07/12/2026
 - `sql/fechar_anonimo.sql` — 04/12/2026
 - `sql/convias_relatorio.sql` — 04/12/2026
-- `sql/convias_coleta.sql` — 04/12/2026
-- `sql/admin_acesso.sql` — 04/12/2026
-- `sql/convias_foto.sql` — 03/12/2026
-- `sql/convias_etapa.sql` — 03/12/2026
-- `sql/convias_casos.sql` — 03/12/2026
-- `sql/producao_periodo.sql` — 02/12/2026
 
 ### Mexido nos últimos 7 dias
 
-- `src/App.jsx` — 35 commits
-- `CLAUDE.md` — 12 commits
+- `src/App.jsx` — 36 commits
+- `CLAUDE.md` — 20 commits
 - `src/convias.js` — 11 commits
-- `ONDE_PARAMOS.md` — 5 commits
+- `ONDE_PARAMOS.md` — 11 commits
 - `sql/admin_acesso.sql` — 4 commits
 - `sql/producao_periodo.sql` — 3 commits
 - `sql/convias_coleta.sql` — 3 commits
 - `sql/convias_casos.sql` — 3 commits
 - `src/supabase.js` — 2 commits
-- `src/relatorioProducao.js` — 2 commits
-- `sql/producao_abertos.sql` — 2 commits
 - `sql/fechar_escrita.sql` — 2 commits
+- `sql/fechar_anonimo.sql` — 2 commits
+- `sql/exec_abas.sql` — 2 commits
 

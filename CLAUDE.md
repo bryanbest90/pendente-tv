@@ -1378,6 +1378,78 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   authenticated. A tela cruza a `convias_coleta` com a lista de casos
   que já tem — custa nada e não abre porta.
 
+## CONVIAS — a aba que "não respondia"
+
+- **A TELA DIZIA "RODE O SQL" PARA QUALQUER FALHA, e isso era mentira
+  desde o segundo dia.** *(Bryan, 09/12/2026, com a print: "algumas
+  vezes está acontecendo isso nessa aba".)* O `paginar` do
+  `src/convias.js` devolvia `null` para toda resposta ruim, e a aba
+  traduzia todo `null` como "As views não responderam. Rode o
+  sql/convias_casos.sql" — com as views no lugar havia uma semana. E
+  ainda apagava a lista que estava na tela e escrevia "0 caso(s)".
+  **Mensagem que acusa a causa errada é pior que mensagem nenhuma:**
+  manda rodar um arquivo que não tem nada a ver.
+
+  Agora a leitura devolve o MOTIVO (`motivoDaFalha`): demora, sessão
+  vencida, conexão, view ausente, ou outro — este com o código e a
+  frase do banco na tela, para a próxima vez não ser adivinhação.
+  Demora e conexão ganham uma segunda tentativa antes de virar aviso;
+  a lista da última leitura boa fica; e "rode o sql" só aparece para
+  404 / `PGRST205` / `42P01`, que é quando a view não existe mesmo.
+  A faixa do robô segue a mesma regra. Conferido num navegador, cinco
+  cenários.
+
+- **A CAUSA NÃO ESTÁ PROVADA, e o que eu medi aponta mas não fecha.**
+  A suspeita é demora: a `v_convias_caso` lê a `execucao` INTEIRA duas
+  vezes (uma para o PDE, outra pela `v_execucao_final`) e a
+  `os_entrada` três, para responder sobre 64 OS — e a `execucao` foi
+  de ~44 mil para ~232 mil linhas em 07/12. Montado num Postgres local
+  com esse volume: **0,7 s**, com três ordenações indo para o disco.
+  Num banco pequeno e ocupado isso pode passar dos 8 s da conta
+  logada; no meu não passa. **Quem mede é o `sql/diag_convias.sql`**
+  (só leitura): tempo de verdade, duas vezes, e a definição VIVA das
+  views.
+
+  **O que me enganou no caminho:** a primeira medida local deu 0,15 s
+  e eu quase escrevi "não é a view". Os dados de teste é que estavam
+  errados — toda OS marcada tinha só entrada `inicial`, a junção dava
+  zero linhas e o Postgres nem executava a parte pesada (`never
+  executed` no plano). **Medida rápida demais também se confere:**
+  olhar no plano se o pedaço suspeito rodou.
+
+- **O CONSERTO JÁ ESTÁ ESCRITO E NÃO FOI ENTREGUE, de propósito.** As
+  duas views reescritas para tocar só as OS marcadas (`LEFT JOIN
+  LATERAL` por `numero_os`, que é o começo das duas chaves) dão as
+  mesmas 64 OS e os mesmos 31 casos, linha a linha, em **7 ms** contra
+  700. Ele espera o resultado do diagnóstico por duas regras deste
+  arquivo: arquivo no repositório não é prova da view viva, e conserto
+  antes da medida é chute. Três coisas que ele tem de manter:
+
+  1. **`CREATE OR REPLACE VIEW ... WITH (security_invoker = on)`, e não
+     `DROP`.** A regra do DROP (IDG/ISAP) não serve aqui: a
+     `v_convias_linha_tempo` lê a `v_convias_os`, e derrubar uma leva a
+     outra. As colunas ficam idênticas, então o REPLACE passa. **O
+     `WITH` é obrigatório:** `CREATE OR REPLACE` sem ele APAGA as
+     opções da view, e ela passaria a rodar como dona, por cima das
+     regras das tabelas.
+  2. **`OFFSET 0` no LATERAL da `v_execucao_final`.** Sem ele o
+     Postgres desfaz o LATERAL, volta à junção comum e relê a tabela
+     inteira — o plano fica igual ao de antes, sem erro nenhum.
+  3. **A conferência é por DADO, dentro da transação:** guardar o que
+     as views devolvem antes, trocar, comparar com `EXCEPT` nos dois
+     sentidos, e desfazer tudo se sobrar uma linha. No SQL Editor as
+     views devolvem ZERO linhas (não há usuário, `tem_convias()` é
+     falso) — então a conferência precisa vestir a conta de quem tem a
+     caixinha (`set_config('request.jwt.claims', ...)`), e recusar-se
+     a valer se o "antes" vier vazio.
+
+- **A CARGA DO HISTÓRICO PESOU EM TODA VIEW QUE LÊ A `execucao`, não
+  só nesta.** Produção, IDG e Carteira passam pela `v_execucao_final`,
+  que reordena a tabela inteira a cada consulta. Nenhuma reclamou
+  ainda; o diagnóstico mede também esse custo-base (linha `BASE`),
+  para a próxima aba lenta não ser surpresa. **Eu deveria ter feito
+  essa conta em 07/12, antes de multiplicar a tabela por cinco.**
+
 ## Mapa de ocorrências
 
 - **A contagem por setor sai do campo SF, NUNCA dos pinos.** O SF vem
@@ -1527,9 +1599,22 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   numa tela própria.** O protótipo de ranking foi recusado ("não sei
   se gostei"). O que ele pediu: um botão em todo serviço aberto cujo
   PDE já teve outro serviço. Só o número, sem símbolo ("fica mais
-  clean"). Por enquanto só o Bryan vê — e a trava está no banco: a
-  `historico_do_ponto` é `SECURITY DEFINER` com `eh_admin()` dentro, e
-  por isso no SQL Editor ela devolve sempre `{}`.
+  clean").
+
+- **ABERTA PARA TODA CONTA LIBERADA em 09/12/2026.** *(Bryan: "pode
+  liberar o que fizemos para reincidência para todo mundo que tem
+  login".)* Nasceu só para ele em 08/12 ("por enquanto só eu vou
+  ver"). A trava continua no banco e é a mesma da carteira: a
+  `historico_do_ponto` é `SECURITY DEFINER` com `conta_liberada()`
+  dentro — por isso no SQL Editor ela devolve sempre `{}`, e a conta
+  que ninguém liberou também. Na tela é o `vePonto`, que olha as
+  mesmas caixinhas (`PERMISSOES`).
+
+  **Não ganhou caixinha própria no Admin, de propósito:** ele pediu
+  para todos, e caixinha marcada em todo mundo é só mais uma coisa
+  para esquecer na conta nova. O que passa a aparecer para todos
+  inclui a EQUIPE de cada passagem — o mesmo dado que a aba Etiquetas
+  já mostra, organizado pelo ponto.
 
 - **O PDE já vem na carteira** (`pendente_os.dados->>'PDE'`): 876 dos
   920 serviços abertos têm, e 522 têm histórico no mesmo ponto. Eu

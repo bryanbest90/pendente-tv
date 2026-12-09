@@ -14,7 +14,7 @@ import { SUPABASE_URL, SUPABASE_KEY, HEADERS, authHeaders, usarSessao } from "./
    o que o build mostra agora. (07/12/2026) */
 let _XLSX=null;
 async function lerXLSX(){ if(!_XLSX) _XLSX=await import("xlsx"); return _XLSX; }
-import { fetchConviasCasos, fetchConviasCaso, ordenarEtapas, criarEtapa, apagarEtapa, salvarOrdem, moverOS,
+import { fetchConviasCasos, fraseDaFalha, fetchConviasCaso, ordenarEtapas, criarEtapa, apagarEtapa, salvarOrdem, moverOS,
          fetchConviasFotos, assinarConvias, subirFotoConvias, apagarFotoConvias,
          pedirFotosConvias, fetchPedidosConvias, casarFotosComEtapas,
          fetchConviasRobo, porqueVolta, varrerConviasAgora,
@@ -3820,15 +3820,21 @@ function OSModal({rows,familia,tssName,tipo,unidadeLabel,onClose}){
   // faria o cabeçalho prometer um texto que não existe.
   const nNotas=notaPorLinha.filter(n=>n&&!n.soHerdada).length;
   /* HISTÓRICO DO PONTO — o botão embaixo do "+".
-     Só para o admin, por enquanto ("por enquanto só eu vou ver",
-     Bryan, 08/12/2026). A trava de verdade está na função do banco
-     (`eh_admin()`); este `if` só evita uma consulta que voltaria vazia.
+     Para toda conta liberada. Nasceu só para o admin em 08/12/2026
+     ("por enquanto só eu vou ver") e foi aberto no dia seguinte:
+     "pode liberar o que fizemos para reincidência para todo mundo que
+     tem login" (Bryan, 09/12/2026).
+
+     A regra é a do banco (`conta_liberada()`, dentro da
+     `historico_do_ponto`); o `vePonto` daqui só evita uma consulta que
+     voltaria vazia. É a mesma lista `PERMISSOES` que decide quem está
+     "liberado para alguma coisa" no resto do site — escrita uma vez.
 
      `pontoFalhou` existe para a falha aparecer: sem ele, a consulta
      que não respondeu deixaria o modal igual ao de um dia em que
      nenhum ponto tem histórico, e não há como distinguir os dois
      olhando. */
-  const vePonto=!!sess?.perfil?.admin;
+  const vePonto=!!sess?.perfil&&PERMISSOES.some(x=>sess.perfil[x.k]);
   const [pontoVer,setPontoVer]=useState(0);
   const [pontoFalhou,setPontoFalhou]=useState(false);
   const [pontoAberto,setPontoAberto]=useState(null);   // chave "OS|TSS" da linha expandida
@@ -7163,7 +7169,7 @@ function PeriodoModal({sess,iniPadrao,fimPadrao,unidade,onFechar}){
    ══════════════════════════════════════════════════════════ */
 function ConviasView({sess}){
   const [casos,setCasos]=useState(null);
-  const [erro,setErro]=useState("");
+  const [falha,setFalha]=useState(null);     // o MOTIVO da última leitura ruim; a frase sai no desenho
   const [carregando,setCarregando]=useState(true);
   const [busca,setBusca]=useState("");
   const [aberto,setAberto]=useState(null);   // caso_chave aberto, ou null = lista
@@ -7171,14 +7177,22 @@ function ConviasView({sess}){
   const [robo,setRobo]=useState(undefined);  // undefined=lendo, null=sem as tabelas
 
   const recarregar=useCallback(async()=>{
-    setCarregando(true);setErro("");
+    setCarregando(true);
     const [r,rb]=await Promise.all([
       fetchConviasCasos(sess?.access_token),
-      fetchConviasRobo(sess?.access_token),
+      fetchConviasRobo(sess?.access_token).catch(()=>null),
     ]);
-    if(!r){setCasos(null);setErro("As views não responderam. Rode o sql/convias_casos.sql no Supabase.");}
-    else setCasos(r);
-    setRobo(rb);
+    /* FALHOU: a lista que já estava na tela FICA, e a frase diz o
+       motivo de verdade. Antes toda falha apagava a lista e mandava
+       rodar o sql/convias_casos.sql — inclusive quando o banco só
+       tinha demorado, com as views no lugar havia uma semana.
+       (Bryan, 09/12/2026: "algumas vezes está acontecendo isso") */
+    if(r.falha) setFalha(r.falha);
+    else{ setCasos(r.linhas); setFalha(null); }
+    /* A faixa do robô segue a mesma regra: leitura ruim agora não
+       apaga a boa de antes. Sem isso um soluço trocava a faixa por
+       "a coleta automática não está ligada — rode o SQL". */
+    setRobo(prev=>rb??prev??null);
     setCarregando(false);
   },[sess?.access_token]);
 
@@ -7247,7 +7261,7 @@ function ConviasView({sess}){
         style={{flex:"1 1 280px",minWidth:0,background:C.cardAlt,border:`1px solid ${C.border}`,
           color:C.text,borderRadius:9,padding:"8px 12px",fontSize:13}}/>
       <div style={{fontSize:12,color:C.textDim,whiteSpace:"nowrap"}}>
-        {carregando?"carregando…":`${lista.length} caso(s)`}
+        {carregando?"carregando…":casos?`${lista.length} caso(s)`:"lista não carregada"}
         {!carregando&&emAberto>0&&<span style={{color:C.amber}}> · {emAberto} em aberto</span>}
       </div>
       <button onClick={recarregar} style={{padding:"7px 13px",borderRadius:9,fontSize:12,
@@ -7273,8 +7287,10 @@ function ConviasView({sess}){
         Supabase. Até lá as fotos só chegam pelo botão de cada OS.
       </div>}
 
-    {erro&&<div style={{color:C.amber,fontSize:13,padding:"14px 0"}}>{erro}</div>}
-    {!erro&&!carregando&&!lista.length&&
+    {falha&&!carregando&&<div style={{color:C.amber,fontSize:12.5,padding:"10px 12px",marginBottom:10,
+      borderRadius:9,background:"rgba(245,158,11,0.08)",border:"1px solid rgba(245,158,11,0.3)",lineHeight:1.5}}>
+      ⚠ {fraseDaFalha(falha,!!casos?.length)}</div>}
+    {!falha&&!carregando&&!lista.length&&
       <div style={{color:C.textDim,fontSize:13,padding:"14px 0"}}>
         {busca?"Nenhum caso com esse filtro.":"Nenhuma OS marcada com a etiqueta CONVIAS ainda."}
       </div>}

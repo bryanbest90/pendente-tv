@@ -18,21 +18,78 @@ import { SUPABASE_URL, authHeaders } from "./supabase.js";
    única junto com Range, o PostgREST devolve as páginas em ordem
    arbitrária e a mesma consulta repete e omite linhas — regra do
    projeto desde 14/10/2026. */
-async function paginar(tok, rota, ordem, { select = "*", filtro = "" } = {}) {
+/* POR QUE UMA LEITURA FALHOU — porque "não respondeu" não é uma causa.
+
+   Até 09/12/2026 o `paginar` devolvia `null` para QUALQUER resposta
+   ruim, e a aba traduzia todo `null` como "as views não existem, rode
+   o sql/convias_casos.sql". Era verdade no dia em que a aba nasceu e
+   virou mentira depois: o Bryan viu esse aviso "algumas vezes", com as
+   views no lugar havia uma semana, e a tela mandava rodar de novo um
+   arquivo que não tinha nada a ver. Mensagem que acusa a causa errada
+   é pior que mensagem nenhuma — manda procurar no lugar errado, e
+   ainda apagava a lista que já estava na tela.
+
+   Os quatro motivos são separados porque pedem coisas diferentes de
+   quem olha: esperar (demora), nada (sessão, que se renova sozinha),
+   rodar um arquivo (ausente) ou me mostrar o código (outro). */
+function motivoDaFalha(status, corpo) {
+  let j = null;
+  try { j = JSON.parse(corpo); } catch { /* corpo que não é JSON: fica o texto */ }
+  const codigo = String(j?.code || "");
+  const texto = String(j?.message || corpo || "").slice(0, 160);
+  let tipo = "outro";
+  if (status === 404 || codigo === "PGRST205" || codigo === "42P01") tipo = "ausente";
+  else if (codigo === "57014" || codigo === "PGRST003" || /statement timeout/i.test(texto)
+           || status === 502 || status === 503 || status === 504) tipo = "demora";
+  else if (status === 401 || codigo === "PGRST301" || codigo === "PGRST303") tipo = "sessao";
+  return { tipo, status, codigo, texto };
+}
+
+/* Páginas de mil, com ordenação que termina em chave única. Sem ordem
+   única junto com Range, o PostgREST devolve as páginas em ordem
+   arbitrária e a mesma consulta repete e omite linhas — regra do
+   projeto desde 14/10/2026.
+
+   Devolve `{ linhas }` ou `{ falha }`, nunca os dois. DEMORA GANHA UMA
+   SEGUNDA CHANCE antes de virar falha (a mesma regra do Cadastro,
+   09/12/2026): o banco ocupado por um robô gravando é coisa de
+   segundos, e a segunda tentativa costuma achar a tabela já na
+   memória. As outras falhas não melhoram repetindo. */
+async function paginarDizendo(tok, rota, ordem, { select = "*", filtro = "" } = {}) {
   const H = authHeaders(tok);
   const out = [];
   const ps = 1000;
   for (let from = 0; ; from += ps) {
-    const res = await fetch(
-      `${SUPABASE_URL}/rest/v1/${rota}?select=${select}&order=${ordem}${filtro}`,
-      { headers: { ...H, Range: `${from}-${from + ps - 1}` } });
-    if (!res.ok && res.status !== 206) return null;   // view ausente ou sem permissão
-    const d = await res.json();
+    let d = null;
+    for (let tentativa = 1; ; tentativa++) {
+      let falha;
+      try {
+        const res = await fetch(
+          `${SUPABASE_URL}/rest/v1/${rota}?select=${select}&order=${ordem}${filtro}`,
+          { headers: { ...H, Range: `${from}-${from + ps - 1}` } });
+        if (res.ok || res.status === 206) { d = await res.json(); break; }
+        falha = motivoDaFalha(res.status, await res.text());
+      } catch (e) {
+        falha = { tipo: "rede", status: 0, codigo: "", texto: String(e?.message || e).slice(0, 160) };
+      }
+      if ((falha.tipo === "demora" || falha.tipo === "rede") && tentativa < 2) {
+        await new Promise(ok => setTimeout(ok, 2500));
+        continue;
+      }
+      return { falha };
+    }
     if (!d?.length) break;
     out.push(...d);
     if (d.length < ps) break;
   }
-  return out;
+  return { linhas: out };
+}
+
+/* O resto do arquivo continua no contrato antigo — `null` quando não
+   deu —, agora com a segunda chance por baixo. */
+async function paginar(tok, rota, ordem, opc) {
+  const r = await paginarDizendo(tok, rota, ordem, opc);
+  return r.linhas ?? null;
 }
 
 /* DOIS FILTROS, DUAS REGRAS OPOSTAS — e usar a mesma nos dois foi o
@@ -52,10 +109,31 @@ const igual  = v => encodeURIComponent(String(v));                              
 
 /* ── A lista da aba ──────────────────────────────────────── */
 export async function fetchConviasCasos(tok) {
-  return paginar(tok, "v_convias_caso", "caso_chave.asc", {
+  return paginarDizendo(tok, "v_convias_caso", "caso_chave.asc", {
     select: "caso_chave,endereco,bairro,atc,os_count,pde,primeira_entrada," +
             "marcada_em,ultima_baixa,em_aberto,agrupamento_falhou",
   });
+}
+
+/* A frase que a tela mostra para cada motivo. Mora aqui, junto de quem
+   classifica, para a aba não ter de saber código de erro nenhum. */
+export function fraseDaFalha(falha, temLista) {
+  const fica = temLista ? " A lista abaixo é a da última leitura boa." : "";
+  switch (falha?.tipo) {
+    case "ausente":
+      return "As views do CONVIAS não existem no banco. Rode o sql/convias_casos.sql no Supabase.";
+    case "demora":
+      return "O banco demorou demais para responder agora, nas duas tentativas. " +
+             "Não há nada para rodar: clique em ↻ daqui a um instante." + fica;
+    case "sessao":
+      return "A sessão venceu enquanto a aba estava aberta. Ela se renova sozinha — " +
+             "se não voltar em um minuto, recarregue a página." + fica;
+    case "rede":
+      return "Não consegui falar com o banco (conexão). Clique em ↻ para tentar de novo." + fica;
+    default:
+      return `O banco recusou a leitura (${falha?.status || "?"}${falha?.codigo ? " " + falha.codigo : ""}: ` +
+             `${falha?.texto || "sem mensagem"}). Me mande esta frase.` + fica;
+  }
 }
 
 /* ── Um caso: as OS dele e a linha do tempo de cada uma ──── */
