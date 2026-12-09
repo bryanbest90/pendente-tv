@@ -1860,6 +1860,75 @@ async function carregarNotas(numeros){
     }
   }
 }
+/* ── HISTÓRICO DO PONTO (PDE) ──────────────────────────────────
+   O que já foi executado no mesmo PDE de um serviço aberto. Alimenta
+   o botão que fica embaixo do "+" nos modais da Pendente.
+
+   *(Bryan, 08/12/2026: "abaixo do símbolo + [...] ter um botão, e ele
+   aparece em todos os serviços que temos em aberto, que já teve algum
+   serviço no mesmo PDE".)*
+
+   É PELO PDE, não pelo endereço nem pela coordenada — as coordenadas
+   do export servem à base de endereços, que é outra parte do projeto.
+   A carteira já traz o PDE em cada linha (`r["PDE"]`), então não há
+   casamento nenhum para fazer: é o mesmo número dos dois lados.
+
+   A função do banco devolve UM JSON, e não linhas: o PostgREST corta
+   em 1.000, e lista cortada viraria "este ponto não tem histórico".
+
+   `pontoCache` guarda também o PDE que veio VAZIO (lista []), para
+   não perguntar de novo. Já a FALHA não entra no cache: senão um erro
+   de rede ficaria gravado como "sem histórico" até recarregar a
+   página — e o botão sumiria calado, que é o pior jeito de errar
+   aqui. */
+const pontoCache=new Map();   // pde -> [{os,dia,tss,tse,fam,eq,ex,res}]
+const pdeDe=r=>String(r?.["PDE"]??"").trim();
+const chavePonto=r=>String(r?.["Número OS"]??"").trim()+"|"+String(r?.["TSS"]??"").trim();
+async function carregarPontos(pdes){
+  const faltam=[...new Set(pdes.filter(Boolean))].filter(p=>!pontoCache.has(p));
+  if(!faltam.length) return true;
+  for(let i=0;i<faltam.length;i+=300){
+    const lote=faltam.slice(i,i+300);
+    try{
+      const res=await fetch(SUPABASE_URL+"/rest/v1/rpc/historico_do_ponto",
+        {method:"POST",headers:{...HEADERS,"Content-Type":"application/json"},
+         body:JSON.stringify({p_pdes:lote})});
+      if(!res.ok) throw new Error("HTTP "+res.status);
+      const j=await res.json()||{};
+      for(const p of lote) pontoCache.set(p,Array.isArray(j[p])?j[p]:[]);
+    }catch(e){
+      console.warn("historico_do_ponto:",e.message||e);
+      return false;
+    }
+  }
+  return true;
+}
+/* As OUTRAS OS do mesmo ponto, agrupadas, da mais recente para a mais
+   antiga. A própria OS da linha sai da conta: um serviço que já teve
+   uma passagem (FIM DO DIA, CONTINUA) tem linha na `execucao`, e
+   contá-la faria o botão dizer "este ponto já teve 1 serviço" falando
+   do próprio serviço que está aberto. */
+function historicoDoPonto(r){
+  const pde=pdeDe(r); if(!pde) return null;
+  const linhas=pontoCache.get(pde); if(!linhas||!linhas.length) return null;
+  const propria=String(r["Número OS"]||"").trim();
+  const porOS=new Map();
+  for(const l of linhas){
+    if(String(l.os)===propria) continue;
+    if(!porOS.has(l.os)) porOS.set(l.os,[]);
+    porOS.get(l.os).push(l);
+  }
+  if(!porOS.size) return null;
+  // A função já manda da mais recente para a mais antiga, então a
+  // ordem das OS sai certa só de agrupar. O "desde" é o menor dia de
+  // TODAS as linhas: a OS mais antiga na lista não é necessariamente
+  // a que tem a passagem mais antiga.
+  const os=[...porOS.entries()].map(([numero,ls])=>({numero,linhas:ls,ultimo:ls[0].dia}));
+  let desde=null;
+  for(const o of os) for(const l of o.linhas) if(!desde||l.dia<desde) desde=l.dia;
+  return {pde,os,n:os.length,desde,ate:os[0].ultimo};
+}
+
 // Devolve a nota DESTA OS+TSS, e so dela. A nota e do servico, nao
 // da OS: quando a OS migra (o vazamento e resolvido e ela vira
 // reposicao), a nota do vazamento fica para tras. Antes ela seguia
@@ -3648,6 +3717,28 @@ function OSModal({rows,familia,tssName,tipo,unidadeLabel,onClose}){
   // carregar a etiqueta da OS não é "com observação" — contá-la aqui
   // faria o cabeçalho prometer um texto que não existe.
   const nNotas=notaPorLinha.filter(n=>n&&!n.soHerdada).length;
+  /* HISTÓRICO DO PONTO — o botão embaixo do "+".
+     Só para o admin, por enquanto ("por enquanto só eu vou ver",
+     Bryan, 08/12/2026). A trava de verdade está na função do banco
+     (`eh_admin()`); este `if` só evita uma consulta que voltaria vazia.
+
+     `pontoFalhou` existe para a falha aparecer: sem ele, a consulta
+     que não respondeu deixaria o modal igual ao de um dia em que
+     nenhum ponto tem histórico, e não há como distinguir os dois
+     olhando. */
+  const vePonto=!!sess?.perfil?.admin;
+  const [pontoVer,setPontoVer]=useState(0);
+  const [pontoFalhou,setPontoFalhou]=useState(false);
+  const [pontoAberto,setPontoAberto]=useState(null);   // chave "OS|TSS" da linha expandida
+  useEffect(()=>{
+    if(!vePonto) return;
+    let vivo=true;
+    carregarPontos(sorted.map(pdeDe))
+      .then(ok=>{if(vivo){setPontoFalhou(!ok);setPontoVer(v=>v+1);}});
+    return()=>{vivo=false;};
+  },[sorted,vePonto]);
+  const pontoPorLinha=useMemo(()=>vePonto?sorted.map(historicoDoPonto):[],[sorted,vePonto,pontoVer]);
+  const nPonto=pontoPorLinha.filter(Boolean).length;
   const nMao=coordPorLinha.filter(c=>c?.tipo==="manual"||c?.tipo==="manual-rua").length;
   const nMapa=coordPorLinha.filter(c=>c?.tipo==="osm"&&!c.longa).length;
   const nLonga=coordPorLinha.filter(c=>c?.tipo==="osm"&&c.longa).length;
@@ -3695,6 +3786,12 @@ function OSModal({rows,familia,tssName,tipo,unidadeLabel,onClose}){
           {nNotas>0&&<span title="Serviços com observação registrada por alguém da equipe"
             style={{marginLeft:8,fontSize:12,color:"#e9b949",fontWeight:700,padding:"2px 9px",borderRadius:6,border:"1px solid rgba(233,185,73,0.35)",background:"rgba(233,185,73,0.08)"}}>
             📝 {nNotas} com observação</span>}
+          {vePonto&&nPonto>0&&<span title="Serviços cujo ponto (PDE) já teve outra OS executada. O botão fica embaixo do + de cada linha."
+            style={{marginLeft:8,fontSize:12,color:"#c4b5fd",fontWeight:700,padding:"2px 9px",borderRadius:6,border:"1px solid rgba(167,139,250,0.35)",background:"rgba(167,139,250,0.08)"}}>
+            ↺ {nPonto} com histórico no ponto</span>}
+          {vePonto&&pontoFalhou&&<span title="A consulta do histórico por PDE não respondeu. Os botões de histórico podem estar faltando nesta lista — feche e abra o modal para tentar de novo."
+            style={{marginLeft:8,fontSize:12,color:C.amber,fontWeight:700,padding:"2px 9px",borderRadius:6,border:"1px solid rgba(245,158,11,0.4)",background:C.amberBg}}>
+            ⚠ histórico do ponto não carregou</span>}
           {mostraMapa&&<span title="Clique no endereço para abrir no Google Maps. Verde: a turma já executou nesse número. Âmbar: só a rua está mapeada, abre no meio dela. Cinza: fora da base, abre uma busca por texto."
             style={{marginLeft:8,fontSize:12,fontWeight:700,padding:"2px 9px",borderRadius:6,border:`1px solid ${C.border}`,background:C.cardAlt,color:C.textMuted,cursor:"help"}}>
             {coordCarregando?<span style={{color:C.textDim}}>📍 consultando a biblioteca…</span>
@@ -3744,6 +3841,19 @@ function OSModal({rows,familia,tssName,tipo,unidadeLabel,onClose}){
                         color:C.accent,border:`1px solid ${C.border}`,background:C.cardAlt,transition:"all 0.12s"}}
                       onMouseEnter={e=>{e.currentTarget.style.background=C.accentBg;e.currentTarget.style.borderColor="rgba(59,130,246,0.45)";}}
                       onMouseLeave={e=>{e.currentTarget.style.background=C.cardAlt;e.currentTarget.style.borderColor=C.border;}}>+</span>}
+                {/* HISTÓRICO DO PONTO. Só aparece na linha cujo PDE já
+                    teve OUTRA OS executada; o número é quantas. O
+                    desenho é provisório de propósito — "pode ser
+                    qualquer um por enquanto, depois definimos o
+                    design" (Bryan, 08/12/2026). */}
+                {pontoPorLinha[i]&&(()=>{const h=pontoPorLinha[i];const ch=chavePonto(r);const ab=pontoAberto===ch;
+                  return <span onClick={e=>{e.stopPropagation();setPontoAberto(ab?null:ch);}}
+                    title={`Este ponto (PDE ${h.pde}) já teve ${h.n} outra${h.n>1?"s":""} OS — de ${fmtDiaFull(h.desde)} a ${fmtDiaFull(h.ate)}. Clique para ver.`}
+                    style={{cursor:"pointer",userSelect:"none",display:"flex",alignItems:"center",justifyContent:"center",
+                      marginTop:5,minWidth:20,height:18,padding:"0 3px",borderRadius:6,fontSize:10.5,fontWeight:700,lineHeight:1,
+                      fontVariantNumeric:"tabular-nums",color:ab?"#1b1530":"#c4b5fd",
+                      border:"1px solid rgba(167,139,250,0.5)",background:ab?"#a78bfa":"rgba(167,139,250,0.10)"}}>
+                    ↺{h.n}</span>;})()}
               </td>
               <td style={{padding:"8px 12px",borderBottom:nt?"none":`1px solid ${C.border}`,fontVariantNumeric:"tabular-nums",fontWeight:600,color:C.accent}}>{r["Número OS"]}</td>
               <td style={{padding:"8px 12px",borderBottom:nt?"none":`1px solid ${C.border}`,maxWidth:200,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{r["TSS"]}</td>
@@ -3821,6 +3931,36 @@ function OSModal({rows,familia,tssName,tipo,unidadeLabel,onClose}){
                 </div>
               </td>
             </tr>}
+            {/* O histórico do ponto, aberto pelo botão ↺. Uma linha por
+                passagem da `execucao`, agrupada por OS, da mais recente
+                para a mais antiga. Mostra TUDO que passou pelo ponto,
+                sem filtrar família: o que conta como reincidência de
+                verdade ainda não foi decidido, e esconder linha aqui
+                seria decidir calado. O que não foi executado aparece
+                apagado, com o motivo. */}
+            {pontoAberto===chavePonto(r)&&pontoPorLinha[i]&&(()=>{const h=pontoPorLinha[i];
+              return <tr style={{background:"rgba(167,139,250,0.05)"}}>
+              <td colSpan={cols.length+1} style={{padding:"9px 14px 12px 44px",borderBottom:`1px solid ${C.border}`,
+                boxShadow:"inset 3px 0 0 #a78bfa"}}>
+                <div style={{fontSize:11.5,color:C.textDim,marginBottom:7}}>
+                  <span style={{color:"#c4b5fd",fontWeight:700}}>PDE {h.pde}</span>
+                  {" · "}{h.n} outra{h.n>1?"s":""} OS neste ponto
+                  {" · "}de {fmtDiaFull(h.desde)} a {fmtDiaFull(h.ate)}
+                  <span style={{opacity:.7}}> · só o que já teve baixa; serviço ainda aberto em outra OS não aparece aqui</span>
+                </div>
+                <table style={{borderCollapse:"collapse",fontSize:12}}>
+                  <tbody>{h.os.map(o=>o.linhas.map((l,k)=>
+                    <tr key={o.numero+"|"+k} style={{opacity:l.ex===false?0.6:1}}>
+                      <td style={{padding:"2px 14px 2px 0",whiteSpace:"nowrap",fontVariantNumeric:"tabular-nums",color:C.textMuted}}>{fmtDiaFull(l.dia)}</td>
+                      <td style={{padding:"2px 14px 2px 0",whiteSpace:"nowrap",fontVariantNumeric:"tabular-nums",color:k===0?C.accent:C.textDim,fontWeight:k===0?600:400}}>{o.numero}</td>
+                      <td style={{padding:"2px 14px 2px 0",color:C.text}}>{l.tss||"—"}</td>
+                      <td style={{padding:"2px 14px 2px 0",color:l.ex===false?C.amber:C.textMuted}}>
+                        {l.ex===false?(l.res||l.tse||"não executado"):(l.tse||l.res||"—")}</td>
+                      <td style={{padding:"2px 0",whiteSpace:"nowrap",color:C.textDim}}>{l.eq||""}</td>
+                    </tr>))}</tbody>
+                </table>
+              </td>
+            </tr>;})()}
             </React.Fragment>;})}</tbody>
         </table>
       </div>
