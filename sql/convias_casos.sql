@@ -1,3 +1,20 @@
+-- ╔══════════════════════════════════════════════════════════════╗
+-- ║ ⚠ NÃO RODAR DE NOVO SEM LER ISTO (09/12/2026).               ║
+-- ╚══════════════════════════════════════════════════════════════╝
+-- As duas views deste arquivo estão VIVAS com outra definição desde
+-- 09/12/2026: a do sql/convias_views_leves.sql, que devolve o mesmo
+-- resultado sem reler a tabela de execuções inteira (a lista da aba
+-- levava 9,8 s e era cortada pelo limite de 8 s).
+--
+-- Rodar ESTE arquivo de novo faz duas coisas ruins: devolve as views
+-- pesadas, e — pelos DROP VIEW da linha 63 em diante — derruba a
+-- v_convias_linha_tempo, que só volta rodando o sql/convias_etapa.sql.
+-- Se precisar mesmo rodar, rode depois o convias_etapa.sql e o
+-- convias_views_leves.sql, nessa ordem.
+--
+-- O texto abaixo fica como registro do PORQUÊ de cada regra das views;
+-- as regras são as mesmas nas duas versões.
+--
 -- ============================================================
 -- OS CONVIAS: QUAIS ANDAM JUNTAS
 --

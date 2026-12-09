@@ -1399,16 +1399,18 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   A faixa do robô segue a mesma regra. Conferido num navegador, cinco
   cenários.
 
-- **A CAUSA NÃO ESTÁ PROVADA, e o que eu medi aponta mas não fecha.**
-  A suspeita é demora: a `v_convias_caso` lê a `execucao` INTEIRA duas
-  vezes (uma para o PDE, outra pela `v_execucao_final`) e a
-  `os_entrada` três, para responder sobre 64 OS — e a `execucao` foi
-  de ~44 mil para ~232 mil linhas em 07/12. Montado num Postgres local
-  com esse volume: **0,7 s**, com três ordenações indo para o disco.
-  Num banco pequeno e ocupado isso pode passar dos 8 s da conta
-  logada; no meu não passa. **Quem mede é o `sql/diag_convias.sql`**
-  (só leitura): tempo de verdade, duas vezes, e a definição VIVA das
-  views.
+- **A CAUSA ERA DEMORA, E ESTÁ MEDIDA** (`sql/diag_convias.sql`,
+  09/12/2026, no banco de verdade): a lista da aba levou **9.800 ms
+  na primeira vez e 1.412 ms na segunda**, contra o limite de 8.000 ms
+  da conta logada. É isso o "algumas vezes": com a `execucao` fora da
+  memória o banco corta a consulta; com ela na memória, passa. Dos
+  9,8 s, **7,3 s eram UMA leitura** — a `execucao` inteira, 185 mil
+  linhas em ordem de índice, só para achar o PDE de 72 OS. A tabela
+  foi de ~44 mil para ~232 mil linhas em 07/12.
+
+  No Postgres local, com o mesmo volume, a mesma consulta levava 0,7 s
+  — máquina rápida com tudo na memória. **Medida local diz se o plano
+  é ruim; só o banco de verdade diz se passa do limite.**
 
   **O DIAGNÓSTICO MORREU NA PRIMEIRA TENTATIVA, e a lição vale para
   todo arquivo de medir deste banco.** A primeira versão juntava as
@@ -1433,13 +1435,19 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   executed` no plano). **Medida rápida demais também se confere:**
   olhar no plano se o pedaço suspeito rodou.
 
-- **O CONSERTO JÁ ESTÁ ESCRITO E NÃO FOI ENTREGUE, de propósito.** As
-  duas views reescritas para tocar só as OS marcadas (`LEFT JOIN
-  LATERAL` por `numero_os`, que é o começo das duas chaves) dão as
-  mesmas 64 OS e os mesmos 31 casos, linha a linha, em **7 ms** contra
-  700. Ele espera o resultado do diagnóstico por duas regras deste
-  arquivo: arquivo no repositório não é prova da view viva, e conserto
-  antes da medida é chute. Três coisas que ele tem de manter:
+- **O CONSERTO É O `sql/convias_views_leves.sql`, e ele é o arquivo
+  VIVO das duas views** — o `sql/convias_casos.sql` ficou como
+  registro do porquê das regras e leva um aviso no topo para não ser
+  rodado de novo. As views passam a buscar, para cada OS marcada, só
+  as linhas dela (`LEFT JOIN LATERAL` por `numero_os`, o começo da
+  chave da `execucao` e da `os_entrada`). No teste local: as mesmas OS
+  e os mesmos casos, linha a linha, em 3 ms contra 435; e a linha do
+  tempo de um caso, que lê a `v_convias_os`, de 1.030 ms para 5.
+
+  Ele só foi escrito DEPOIS de ler a definição viva no diagnóstico (é
+  a mesma do repositório, conferida) e de saber que a
+  `v_convias_linha_tempo` depende da `v_convias_os`. Três coisas que
+  ele tem de manter:
 
   1. **`CREATE OR REPLACE VIEW ... WITH (security_invoker = on)`, e não
      `DROP`.** A regra do DROP (IDG/ISAP) não serve aqui: a
@@ -1451,20 +1459,37 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   2. **`OFFSET 0` no LATERAL da `v_execucao_final`.** Sem ele o
      Postgres desfaz o LATERAL, volta à junção comum e relê a tabela
      inteira — o plano fica igual ao de antes, sem erro nenhum.
-  3. **A conferência é por DADO, dentro da transação:** guardar o que
-     as views devolvem antes, trocar, comparar com `EXCEPT` nos dois
-     sentidos, e desfazer tudo se sobrar uma linha. No SQL Editor as
-     views devolvem ZERO linhas (não há usuário, `tem_convias()` é
-     falso) — então a conferência precisa vestir a conta de quem tem a
-     caixinha (`set_config('request.jwt.claims', ...)`), e recusar-se
-     a valer se o "antes" vier vazio.
+  3. **A conferência é por DADO, e mora dentro do próprio arquivo:**
+     um bloco `DO` só — que é um comando, logo ou acontece inteiro ou
+     não acontece — guarda o que as três views devolvem, troca,
+     compara linha a linha e, sobrando diferença, levanta erro
+     mostrando qual. No SQL Editor as views devolvem ZERO linhas (não
+     há usuário, `tem_convias()` é falso), então o bloco veste a conta
+     de quem tem a caixinha (`set_config('request.jwt.claims', ...)`)
+     e se recusa a valer se o "antes" vier vazio.
+
+     **E conferência também se testa, com dado que a denuncie.**
+     Sabotei a view nova de propósito (PDE mais antigo em vez do mais
+     novo) e a conferência disse "idênticas" — DUAS VEZES — e instalou
+     a view errada. O defeito não era dela: nos dados de teste nenhuma
+     OS tinha dois PDEs, então certo e errado davam o mesmo. Só com
+     doze OS de PDE trocado ao longo do tempo ela acusou. Foram quatro
+     sabotagens no fim (ordem do PDE, PDE nulo, entrada `inicial`,
+     junção sem o `tss`), todas recusadas sem mudar nada. **"Passou"
+     só vale se o teste tinha como falhar.**
+
+  As definições antigas ficam na `convias_views_backup_09dez` (fechada
+  a anônimo e a conta logada), e o desfazer está comentado no fim do
+  arquivo — testado: volta igual à cópia, com as opções.
 
 - **A CARGA DO HISTÓRICO PESOU EM TODA VIEW QUE LÊ A `execucao`, não
   só nesta.** Produção, IDG e Carteira passam pela `v_execucao_final`,
   que reordena a tabela inteira a cada consulta. Nenhuma reclamou
-  ainda; o diagnóstico mede também esse custo-base (linha `BASE`),
-  para a próxima aba lenta não ser surpresa. **Eu deveria ter feito
-  essa conta em 07/12, antes de multiplicar a tabela por cinco.**
+  ainda, e o custo-base medido em 09/12 foi de **565 ms** com a tabela
+  na memória (177.852 linhas) — folgado, mas é o número de um banco
+  quente; frio, a CONVIAS foi de 1,4 s para 9,8. Se Produção ou IDG
+  derem "o banco demorou" de manhã cedo, é por aqui. **Eu deveria ter
+  feito essa conta em 07/12, antes de multiplicar a tabela por cinco.**
 
 ## Mapa de ocorrências
 

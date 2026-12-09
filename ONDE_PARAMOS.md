@@ -79,19 +79,13 @@ deles como estimativa.
 
 ## O que está aberto
 
-- **RODAR `sql/diag_convias.sql` e colar o resultado** (09/12/2026;
-  a primeira versão deu 42P01 no editor do Supabase por usar tabela
-  temporária — a atual cria a função fechada `diag_convias()`, que o
-  arquivo do conserto deve derrubar no fim). A
-  aba CONVIAS mostrou "As views não responderam" algumas vezes. A
-  frase era errada (o site dizia isso para qualquer falha) e já foi
-  consertada: agora diz o motivo, tenta de novo e não apaga a lista.
-  A causa provável é demora — a lista relê as ~232 mil execuções para
-  responder sobre 64 OS —, mas NÃO está medida no banco de verdade. O
-  conserto das views está pronto e testado
-  (`docs/convias_views_leves_RASCUNHO.sql` — rascunho, não rodar; o desenho está no
-  CLAUDE.md, seção CONVIAS — a aba que "não respondia") e só sai
-  depois desse resultado.
+- **RODAR `sql/convias_views_leves.sql`** (09/12/2026). O diagnóstico
+  provou a causa do "As views não responderam" da aba CONVIAS: a lista
+  levava 9,8 s com o banco frio, contra o limite de 8 s. O arquivo
+  troca as duas views por versões que só leem as OS marcadas, confere
+  dentro dele mesmo que o resultado é idêntico (senão não muda nada) e
+  apaga a função `diag_convias()`. O resultado esperado são seis
+  linhas; a 4 mostra o tempo de antes e os dois de depois.
 
 - **RODAR `sql/historico_ponto.sql`** (09/12/2026). O botão de
   reincidência foi aberto para toda conta liberada. O site já foi
@@ -268,10 +262,11 @@ poupa a recontagem inteira na conversa seguinte.
 
 <!-- RETRATO AUTOMATICO - nao edite daqui para baixo, o script reescreve -->
 
-_Retrato de 09/12/2026 11:31, escrito por `scripts/onde_paramos.sh`._
+_Retrato de 09/12/2026 11:37, escrito por `scripts/onde_paramos.sh`._
 
 ### Últimos 12 commits
 
+- `f5f9924` diag_convias: função fechada + SELECT, sem tabela temporária — _09/12_
 - `6652d75` CONVIAS diz por que a leitura falhou; reincidência aberta a toda conta liberada — _09/12_
 - `db7ea3f` Cadastro: lista de ruas de tabela pronta, e demora do banco nao vira erro — _09/12_
 - `5b93547` diag_cadastro.sql e o controle de reposicao dormindo — _09/12_
@@ -283,7 +278,6 @@ _Retrato de 09/12/2026 11:31, escrito por `scripts/onde_paramos.sh`._
 - `22e4ad8` Producao: hoje sem foto, antes das 19h, nao e aviso — _09/12_
 - `ed6a565` ONDE_PARAMOS: retrato depois da auditoria — _08/12_
 - `ff0ea50` Auditoria: carteira conferida, prazo que acompanha o relogio, leituras ate o fim — _08/12_
-- `f625c3d` Historico do ponto: so o numero no botao, sem o simbolo — _08/12_
 
 ### Arquivos de SQL, do mais novo para o mais velho
 
@@ -309,9 +303,9 @@ mexido e ainda não rodado no Supabase é o que costuma faltar.
 ### Mexido nos últimos 7 dias
 
 - `src/App.jsx` — 37 commits
-- `CLAUDE.md` — 21 commits
+- `CLAUDE.md` — 22 commits
+- `ONDE_PARAMOS.md` — 13 commits
 - `src/convias.js` — 12 commits
-- `ONDE_PARAMOS.md` — 12 commits
 - `sql/admin_acesso.sql` — 4 commits
 - `sql/producao_periodo.sql` — 3 commits
 - `sql/convias_coleta.sql` — 3 commits
