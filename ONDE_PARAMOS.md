@@ -80,6 +80,17 @@ deles como estimativa.
 
 ## O que está aberto
 
+- **RODAR `sql/diag_producao.sql` e colar o resultado** (10/12/2026).
+  O botão "Relatório do período" da Produção demorava dezenas de
+  segundos; a causa do botão era no site (ele esperava o fim de uma
+  fila de quatro leituras do gráfico) e já está consertada e
+  publicada. O arquivo SÓ MEDE: quantos pedidos e quanto tempo cada
+  série do gráfico custa no banco de verdade, antes e depois. É ele
+  que diz se o gráfico ainda precisa de conserto no banco (uma função
+  que devolva a série numa leitura só). Se o editor cortar por tempo,
+  isso também é resposta. **Sem a medida, não mexer nas views da
+  Produção.**
+
 - **RODAR `sql/busca_executados.sql`** (09/12/2026). As buscas da
   lateral passaram a olhar também os executados; o site já está
   publicado e, sem o arquivo, a seção "JÁ EXECUTADOS" diz que a busca
@@ -282,10 +293,11 @@ poupa a recontagem inteira na conversa seguinte.
 
 <!-- RETRATO AUTOMATICO - nao edite daqui para baixo, o script reescreve -->
 
-_Retrato de 09/12/2026 14:53, escrito por `scripts/onde_paramos.sh`._
+_Retrato de 10/12/2026 07:42, escrito por `scripts/onde_paramos.sh`._
 
 ### Últimos 12 commits
 
+- `0f20ec5` Busca da lateral passa a olhar também os executados — _09/12_
 - `9a51ef6` Notas: pendente_troca e fechar_rotinas rodados no banco de verdade — _09/12_
 - `2839dea` Carteira trocada numa transação só; segunda chance em toda leitura; três rotinas fechadas — _09/12_
 - `e3ad01c` Notas: convias_views_leves rodado e conferido no banco de verdade — _09/12_
@@ -297,7 +309,6 @@ _Retrato de 09/12/2026 14:53, escrito por `scripts/onde_paramos.sh`._
 - `4f47cf9` sql/fechar_publico.sql: as regras 'para todos' das tabelas centrais — _09/12_
 - `f5d7c51` sql/fechar_logado.sql: conta que ninguem liberou nao le nem grava — _09/12_
 - `71b2640` sql/fechar_funcoes.sql: tirar o PUBLIC das funcoes — _09/12_
-- `c640821` CLAUDE.md: a foto de 08/12 e a carteira da manha seguinte — _09/12_
 
 ### Arquivos de SQL, do mais novo para o mais velho
 
@@ -316,22 +327,22 @@ mexido e ainda não rodado no Supabase é o que costuma faltar.
 - `sql/diag_cadastro.sql` — 09/12/2026
 - `sql/convias_views_leves.sql` — 09/12/2026
 - `sql/convias_casos.sql` — 09/12/2026
+- `sql/busca_executados.sql` — 09/12/2026
 - `sql/fechar_views_exec.sql` — 08/12/2026
 - `sql/exec_abas.sql` — 08/12/2026
-- `sql/coordenada_polo.sql` — 08/12/2026
 
 ### Mexido nos últimos 7 dias
 
-- `src/App.jsx` — 36 commits
-- `CLAUDE.md` — 26 commits
-- `ONDE_PARAMOS.md` — 17 commits
-- `src/convias.js` — 12 commits
-- `sql/convias_casos.sql` — 4 commits
+- `src/App.jsx` — 34 commits
+- `CLAUDE.md` — 27 commits
+- `ONDE_PARAMOS.md` — 18 commits
+- `src/convias.js` — 8 commits
 - `sql/admin_acesso.sql` — 4 commits
 - `sql/convias_coleta.sql` — 3 commits
-- `src/supabase.js` — 2 commits
 - `sql/historico_ponto.sql` — 2 commits
 - `sql/fechar_escrita.sql` — 2 commits
 - `sql/fechar_anonimo.sql` — 2 commits
 - `sql/exec_abas.sql` — 2 commits
+- `sql/diag_convias.sql` — 2 commits
+- `sql/diag_cadastro.sql` — 2 commits
 

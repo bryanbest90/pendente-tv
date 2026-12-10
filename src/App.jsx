@@ -496,11 +496,12 @@ async function fetchEntradaSerie(){
    Paginada e com ordenação única, pelo mesmo motivo da irmã: o
    PostgREST corta em 1.000 e não avisa, e sem `order` as páginas
    podem repetir e pular linha (CLAUDE.md, PostgREST). */
-async function fetchExecucaoSerie(token){
+async function fetchExecucaoSerie(token,desde){
   const cab=token?authHeaders(token):HEADERS;
   const out=[];let from=0;const ps=1000;
+  const piso=desde?"&dia=gte."+desde:"";   // ver `pisoDaSerie`
   for(;;){
-    const r=await fetch(SUPABASE_URL+"/rest/v1/v_execucao_serie?select=dia,unidade,familia,executados,nao_executados&order=dia.asc,unidade.asc,familia.asc",
+    const r=await fetch(SUPABASE_URL+"/rest/v1/v_execucao_serie?select=dia,unidade,familia,executados,nao_executados"+piso+"&order=dia.asc,unidade.asc,familia.asc",
       {headers:{...cab,"Range":from+"-"+(from+ps-1)}});
     if(!r.ok&&r.status!==206) return null;   // view não criada: o gráfico volta ao que era
     const d=await r.json();
@@ -553,11 +554,12 @@ async function fetchMovimento(token){
 
    Devolve null se a view não existir, e aí a aba volta ao movimento
    de antes — é o desfazer, sem precisar reverter o site. */
-async function fetchProducaoDia(token){
+async function fetchProducaoDia(token,desde){
   const cab=token?authHeaders(token):HEADERS;
   const out=[];let from=0;const ps=1000;
+  const piso=desde?"&dia=gte."+desde:"";   // ver `pisoDaSerie`
   for(;;){
-    const r=await fetch(SUPABASE_URL+"/rest/v1/v_producao_dia?select=dia,unidade,familia,entraram,executados,nao_executados,sumiram,baixa_chegou&order=dia.asc,unidade.asc,familia.asc",
+    const r=await fetch(SUPABASE_URL+"/rest/v1/v_producao_dia?select=dia,unidade,familia,entraram,executados,nao_executados,sumiram,baixa_chegou"+piso+"&order=dia.asc,unidade.asc,familia.asc",
       {headers:{...cab,"Range":from+"-"+(from+ps-1)}});
     if(!r.ok&&r.status!==206) return null;
     const d=await r.json();
@@ -599,6 +601,24 @@ async function fetchSumiram(token,dia){
    o que era, com a conta errando de novo, em vez de ficar sem gráfico.
 
    De `authenticated`, como as irmãs: a aba Produção é restrita. */
+/* O PRIMEIRO DIA QUE O GRÁFICO DA PRODUÇÃO CONSEGUE DESENHAR.
+   As barras são penduradas nos dias da série de SALDO (a foto da
+   carteira; sem ela, o histórico): dia que não está no saldo não vira
+   coluna. Depois da carga do histórico (07/12/2026) as séries de
+   execução passaram a começar em agosto/2025, mais de um ano antes da
+   primeira foto — e cada página de mil linhas pedida ao PostgREST
+   refaz a view INTEIRA no banco. Pedir do primeiro dia do saldo em
+   diante não muda um número do gráfico e corta as páginas que ninguém
+   ia ver. Sem saldo nenhum devolve "" e a série vem inteira, como
+   antes. */
+function pisoDaSerie(foto,historico){
+  const base=foto?.length?foto:historico;
+  if(!base?.length) return "";
+  let m="";
+  for(const r of base){const d=String(r.dia||"").slice(0,10); if(d&&(!m||d<m)) m=d;}
+  return /^\d{4}-\d{2}-\d{2}$/.test(m)?m:"";
+}
+
 async function fetchCarteiraFoto(token){
   const cab=token?authHeaders(token):HEADERS;
   const out=[];let from=0;const ps=1000;
@@ -8451,24 +8471,54 @@ function ProducaoView({sess,onLogout,historico,entradaSerie,activeUnit}){
      derrubando a view no banco, a aba volta sozinha ao desenho antigo,
      sem precisar reverter o site. (19/11/2026) */
   const [producaoSerie,setProducaoSerie]=useState(null);
+  /* O histórico chega por prop e pode chegar depois desta aba montar.
+     O efeito abaixo só o usa como reserva do piso, e não deve rodar de
+     novo por causa dele — por isso vai por ref, não por dependência. */
+  const historicoRef=useRef(historico); historicoRef.current=historico;
   useEffect(()=>{let vivo=true;
+    const tk=sess?.access_token;
+    /* O BOTÃO DO RELATÓRIO NÃO ESPERA AS SÉRIES. A pergunta "a view
+       existe?" é uma linha e não depende de nada daqui — mas estava no
+       FIM de uma fila de quatro leituras, cada uma esperando a
+       anterior, e o botão só aparecia quando a última página da
+       última série chegava. Com o histórico de execuções cinco vezes
+       maior (07/12/2026), essa fila passou a levar dezenas de
+       segundos. (Bryan, 10/12/2026: "o botão demora demais para
+       aparecer".) Só perguntar se a view EXISTE, uma linha: a busca de
+       verdade acontece quando a tela do relatório abre, com o período
+       que o usuário escolher. */
     (async()=>{
-      try{const xs=await fetchExecucaoSerie(sess?.access_token);
-        if(vivo&&xs?.length>0)setExecucaoSerie(xs);}catch{}
-      try{const mv=await fetchMovimento(sess?.access_token);
-        if(vivo&&mv?.length>0)setMovimentoSerie(mv);}catch{}
-      try{const pd=await fetchProducaoDia(sess?.access_token);
-        if(vivo&&pd?.length>0)setProducaoSerie(pd);}catch{}
-      try{const ft=await fetchCarteiraFoto(sess?.access_token);
-        if(vivo&&ft?.length>0)setFotoSerie(ft);}catch{}
-      /* Só perguntar se a view EXISTE, uma linha. A busca de verdade
-         acontece quando a tela do relatório abre, com o período que o
-         usuário escolher. */
       try{
         const r=await fetch(SUPABASE_URL+"/rest/v1/v_producao_periodo?select=tipo&limit=1",
-                            {headers:{...authHeaders(sess?.access_token)}});
+                            {headers:{...authHeaders(tk)}});
         if(vivo&&(r.ok||r.status===206))setTemAbertos(true);
       }catch{}
+    })();
+    /* AS SÉRIES DO GRÁFICO: SÓ A QUE ELE VAI USAR. O gráfico desenha
+       com UMA das três — a `v_producao_dia` manda; o movimento e a
+       série de execuções são reserva, para o banco que ainda não tem a
+       de cima (é o desfazer de 19/11). Antes as três eram lidas
+       sempre, uma depois da outra, e duas iam para o lixo. Agora a
+       reserva só é lida se a de cima não vier.
+
+       A foto vem primeiro porque é a base do desenho e é ela que diz
+       de que dia em diante vale a pena pedir o resto (`pisoDaSerie`). */
+    (async()=>{
+      let ft=null;
+      try{ft=await fetchCarteiraFoto(tk);
+        if(vivo&&ft?.length>0)setFotoSerie(ft);}catch{}
+      if(!vivo)return;
+      const desde=pisoDaSerie(ft,historicoRef.current);
+      let pd=null;
+      try{pd=await fetchProducaoDia(tk,desde);
+        if(vivo&&pd?.length>0)setProducaoSerie(pd);}catch{}
+      if(!vivo||pd?.length>0)return;
+      let mv=null;
+      try{mv=await fetchMovimento(tk);
+        if(vivo&&mv?.length>0)setMovimentoSerie(mv);}catch{}
+      if(!vivo||mv?.length>0)return;
+      try{const xs=await fetchExecucaoSerie(tk,desde);
+        if(vivo&&xs?.length>0)setExecucaoSerie(xs);}catch{}
     })();
     return()=>{vivo=false;};
   },[sess?.access_token]);

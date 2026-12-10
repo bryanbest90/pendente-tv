@@ -631,6 +631,61 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   consta. Enquanto a `os_desfecho` não voltar a ser alimentada, a barra
   fica em duas cores; quatro exigiria reviver esse caminho.
 
+## Produção — o botão que demorava
+
+- **O BOTÃO "RELATÓRIO DO PERÍODO" NÃO ESPERA MAIS AS SÉRIES DO
+  GRÁFICO.** *(Bryan, 10/12/2026: "demora demais para aparecer,
+  talvez seja problema igual ou parecido com o que você arrumou da
+  aba convias e cadastro".)* É parente, mas a causa do botão estava
+  no SITE: a pergunta "a view do relatório existe?" é uma linha e
+  estava no FIM de uma fila de quatro leituras — `v_execucao_serie`,
+  `v_carteira_movimento`, `v_producao_dia`, `v_carteira_foto` —, cada
+  uma esperando a anterior. O botão só aparecia depois da última
+  página da última série. Agora a pergunta sai sozinha, na frente.
+
+  **O parentesco com a CONVIAS é a carga de 07/12:** as séries de
+  execução passaram a começar em agosto/2025, e o PostgREST entrega
+  mil linhas por pedido **refazendo a view inteira a cada pedido**.
+  Série de 17 mil linhas são 18 execuções da mesma view pesada. A fila
+  que levava alguns segundos passou a levar dezenas.
+
+- **O GRÁFICO SÓ LÊ A SÉRIE QUE VAI USAR.** Ele desenha com UMA das
+  três: a `v_producao_dia` manda; o movimento e a série de execuções
+  são reserva para o banco que não tem a de cima (o desfazer de
+  19/11). As três eram lidas sempre, e duas iam para o lixo. Agora a
+  reserva só é lida se a de cima não vier — **o desfazer continua
+  valendo**, testado derrubando uma e depois as duas.
+
+- **E PEDE SÓ DO PRIMEIRO DIA COM FOTO EM DIANTE** (`pisoDaSerie`).
+  As barras são penduradas nos dias da série de saldo (a foto; sem
+  ela, o histórico): dia que não está no saldo não vira coluna. Tudo
+  o que vinha de agosto/2025 até a primeira foto era baixado e nunca
+  desenhado. Sem saldo nenhum o piso é vazio e a série vem inteira.
+
+- **O que foi medido, e onde.** Num navegador, com views de mentira
+  que paginam e demoram: o botão foi de **44 s para 0,3 s**, e os
+  pedidos da aba de **45 para 9**. Os 44 s são do meu cenário, não do
+  banco — o que o teste prova é a ORDEM (o botão era o 45º pedido) e
+  a proporção. **O desenho do gráfico saiu idêntico, peça por peça**,
+  nos 15 dias e na série inteira; e a comparação foi sabotada (piso
+  30 dias tarde demais) para provar que acusa — acusou.
+
+  **A armadilha dessa comparação:** a primeira versão dizia
+  "diferente" com o desenho igual. As barras são as mesmas, mas a
+  ORDEM delas no DOM depende de qual série chegou primeiro. Retrato
+  de gráfico se compara ORDENADO.
+
+- **O QUE EU NÃO MEDI: o banco de verdade.** Quantas linhas cada
+  série tem hoje, quanto leva uma execução de cada view fria, e se o
+  corte por data alivia só os pedidos ou também cada pedido. É o
+  `sql/diag_producao.sql` — só mede, no molde do `diag_convias.sql`.
+  Se a `v_producao_dia` cortada ainda passar de uns segundos por
+  página, o conserto seguinte é no banco, e a forma já existe no
+  projeto: UMA função que devolve a série inteira num jsonb (uma
+  execução em vez de N páginas), como a `historico_do_ponto`.
+  **Não escrever esse conserto antes de ler a medida** — nem a view
+  viva, que o diagnóstico também devolve.
+
 ## Prazo da carteira
 
 - **A carteira é medida pelo prazo do CONTRATO, não pelo do GEOCALL.**
