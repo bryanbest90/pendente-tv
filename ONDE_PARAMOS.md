@@ -80,11 +80,15 @@ deles como estimativa.
 
 ## O que está aberto
 
-- **RUAS NO MAPA, no ar em 10/12/2026 — falta o Bryan olhar.** Não
-  precisa rodar nada. O que ele pode querer mexer: a partir de que
-  zoom cada tipo de rua aparece, tamanho da letra, quantos nomes. São
-  as constantes `RUAS_...` em cima do `MapaView`. Conhecido: tema
-  claro apaga a rua nas faixas entre setores.
+- **RUAS NO MAPA e MAPA GRANDE, no ar em 10/12/2026 — falta o Bryan
+  olhar.** Não precisa rodar nada. O mapa grande abre pelo botão ou ao
+  escolher um setor; a página ficou com o mapa pequeno como visão
+  geral (ele tinha sugerido escolher primeiro e só então abrir — se
+  preferir a página sem mapa, é pouco). O que ele pode querer mexer
+  nas ruas: zoom em que cada tipo aparece, tamanho da letra, quantos
+  nomes (constantes `RUAS_...` em cima do `MapaView`). Dentro da
+  janela as duas listas ainda tomam 500 px; dá para recolher.
+  Conhecido: tema claro apaga a rua nas faixas entre setores.
 
 - **RODAR `sql/mapa_padrao.sql`** (10/12/2026, segunda versão — a
   primeira só liberava conta com convite; ele pediu para TODA conta).
@@ -319,10 +323,11 @@ poupa a recontagem inteira na conversa seguinte.
 
 <!-- RETRATO AUTOMATICO - nao edite daqui para baixo, o script reescreve -->
 
-_Retrato de 10/12/2026 15:54, escrito por `scripts/onde_paramos.sh`._
+_Retrato de 10/12/2026 16:36, escrito por `scripts/onde_paramos.sh`._
 
 ### Últimos 12 commits
 
+- `59bcc92` Mapa: ruas e nomes de rua aparecem ao aproximar — _10/12_
 - `cc6fe78` Toda conta criada nasce vendo o Pendente e o Mapa — _10/12_
 - `d436edb` Convite já nasce com o Mapa marcado; sql/mapa_padrao.sql — _10/12_
 - `a68a690` Visual novo para todos, com letras do sistema; IDG num pedido só; tema na linha do título — _10/12_
@@ -334,7 +339,6 @@ _Retrato de 10/12/2026 15:54, escrito por `scripts/onde_paramos.sh`._
 - `0f20ec5` Busca da lateral passa a olhar também os executados — _09/12_
 - `9a51ef6` Notas: pendente_troca e fechar_rotinas rodados no banco de verdade — _09/12_
 - `2839dea` Carteira trocada numa transação só; segunda chance em toda leitura; três rotinas fechadas — _09/12_
-- `e3ad01c` Notas: convias_views_leves rodado e conferido no banco de verdade — _09/12_
 
 ### Arquivos de SQL, do mais novo para o mais velho
 
@@ -359,9 +363,9 @@ mexido e ainda não rodado no Supabase é o que costuma faltar.
 
 ### Mexido nos últimos 7 dias
 
-- `src/App.jsx` — 41 commits
-- `CLAUDE.md` — 34 commits
-- `ONDE_PARAMOS.md` — 25 commits
+- `src/App.jsx` — 42 commits
+- `CLAUDE.md` — 35 commits
+- `ONDE_PARAMOS.md` — 26 commits
 - `src/convias.js` — 8 commits
 - `sql/admin_acesso.sql` — 4 commits
 - `sql/convias_coleta.sql` — 3 commits
