@@ -702,7 +702,7 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   telas (Pendente, Carteira, Mapa, Produção, IDG, Cadastro)
   fotografadas antes e depois; cinco saíram idênticas byte a byte e a
   sexta só difere no relógio do "há N min". **Mexendo no `C`, no
-  `A()` ou na `CSS_VISUAL`, refazer essa comparação** (`retrato.js`).
+  `A()` ou na `CSS_VISUAL`, refazer essa comparação** (`scripts/teste_visual/retrato.js`, contra o `npx vite preview --port 4173`).
 
 - **Cor com transparência colada no fim é pelo `A(cor, "55")`,
   NUNCA `${C.red}55`.** "var(--c-red)55" não é cor, e o navegador
