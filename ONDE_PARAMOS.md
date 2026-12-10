@@ -80,6 +80,12 @@ deles como estimativa.
 
 ## O que está aberto
 
+- **RODAR `sql/mapa_padrao.sql`** (10/12/2026). Convite novo passa a
+  nascer com o Mapa; quem já tinha alguma caixinha ganha o Mapa. A
+  lista do fim mostra as contas "SEM NADA" (sem convite, ou com tudo
+  desmarcado): essas não foram mexidas, e a que ele quer liberar é
+  marcar Mapa na aba Admin.
+
 - **RODAR `sql/idg_periodo.sql` e colar o resultado** (10/12/2026).
   Faz a aba IDG ler o período num pedido só; sem o arquivo ela
   funciona como antes (lerda). As linhas do fim medem o antes e o
@@ -304,10 +310,11 @@ poupa a recontagem inteira na conversa seguinte.
 
 <!-- RETRATO AUTOMATICO - nao edite daqui para baixo, o script reescreve -->
 
-_Retrato de 10/12/2026 13:55, escrito por `scripts/onde_paramos.sh`._
+_Retrato de 10/12/2026 14:08, escrito por `scripts/onde_paramos.sh`._
 
 ### Últimos 12 commits
 
+- `a68a690` Visual novo para todos, com letras do sistema; IDG num pedido só; tema na linha do título — _10/12_
 - `9a946eb` Visual novo: tema no canto de cima à direita, unidades acima do menu — _10/12_
 - `6e501d1` Guarda no repositório o teste que compara o visual antes e depois — _10/12_
 - `ef9570a` Visual novo, só para quem tem perfis.visual_novo — _10/12_
@@ -319,7 +326,6 @@ _Retrato de 10/12/2026 13:55, escrito por `scripts/onde_paramos.sh`._
 - `e3ad01c` Notas: convias_views_leves rodado e conferido no banco de verdade — _09/12_
 - `31e1530` CONVIAS: views leves, com a conferência dentro do arquivo — _09/12_
 - `f5f9924` diag_convias: função fechada + SELECT, sem tabela temporária — _09/12_
-- `6652d75` CONVIAS diz por que a leitura falhou; reincidência aberta a toda conta liberada — _09/12_
 
 ### Arquivos de SQL, do mais novo para o mais velho
 
@@ -327,6 +333,7 @@ A data é a do último commit que mexeu no arquivo. Arquivo novo ou
 mexido e ainda não rodado no Supabase é o que costuma faltar.
 
 - `sql/visual_novo.sql` — 10/12/2026
+- `sql/idg_periodo.sql` — 10/12/2026
 - `sql/diag_producao.sql` — 10/12/2026
 - `sql/pendente_troca.sql` — 09/12/2026
 - `sql/ligacao_rua_pronta.sql` — 09/12/2026
@@ -340,13 +347,12 @@ mexido e ainda não rodado no Supabase é o que costuma faltar.
 - `sql/diag_cadastro.sql` — 09/12/2026
 - `sql/convias_views_leves.sql` — 09/12/2026
 - `sql/convias_casos.sql` — 09/12/2026
-- `sql/busca_executados.sql` — 09/12/2026
 
 ### Mexido nos últimos 7 dias
 
-- `src/App.jsx` — 38 commits
-- `CLAUDE.md` — 31 commits
-- `ONDE_PARAMOS.md` — 22 commits
+- `src/App.jsx` — 39 commits
+- `CLAUDE.md` — 32 commits
+- `ONDE_PARAMOS.md` — 23 commits
 - `src/convias.js` — 8 commits
 - `sql/admin_acesso.sql` — 4 commits
 - `sql/convias_coleta.sql` — 3 commits

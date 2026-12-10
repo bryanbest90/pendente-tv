@@ -6814,7 +6814,16 @@ function AdminView({sess}){
   const [erro,setErro]=useState(""); const [recado,setRecado]=useState("");
   const [salvando,setSalvando]=useState(null);
   const [novo,setNovo]=useState({email:"",nome:""});
-  const [novoPerm,setNovoPerm]=useState({});
+  /* O CONVITE JÁ NASCE COM O MAPA MARCADO (Bryan, 10/12/2026: "por
+     padrão ele deve enxergar mapa também. Sem isso, ele não está
+     conseguindo ver as reincidências"). A carteira, o histórico do
+     ponto e a busca nos executados só respondem para conta com PELO
+     MENOS UMA caixinha (`conta_liberada()` no banco): convite sem
+     caixinha nenhuma dava uma conta que entrava e não via dado
+     nenhum. Dá para desmarcar — e aí a conta volta a não ver nada,
+     que é como se corta o acesso de alguém. */
+  const PERM_DO_CONVITE={pode_mapa:true};
+  const [novoPerm,setNovoPerm]=useState(PERM_DO_CONVITE);
 
   const ler=useCallback(async()=>{
     setErro("");
@@ -6868,7 +6877,7 @@ function AdminView({sess}){
          body:JSON.stringify([{email,nome:novo.nome.trim()||null,...novoPerm,
            criado_por_nome:sess?.perfil?.nome||sess?.perfil?.email,usado_em:null}])});
       if(!r.ok) throw new Error((await r.text()).slice(0,180));
-      setNovo({email:"",nome:""}); setNovoPerm({});
+      setNovo({email:"",nome:""}); setNovoPerm(PERM_DO_CONVITE);
       setRecado(`${email} autorizado. Peça para a pessoa abrir o site e clicar em “primeiro acesso”.`);
       await ler();
     }catch(e){ setErro(String(e.message||e)); }
