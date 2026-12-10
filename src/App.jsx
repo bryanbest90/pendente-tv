@@ -12126,23 +12126,22 @@ function mioloDoTrecho(p,L,larg){
 
 const escXml=t=>String(t).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
 
-function MapaView({rows,excludedTSS}){
+function MapaView({rows,excludedTSS,aoFechar}){
   const [coords,setCoords]=useState(null);
   const [erro,setErro]=useState("");
   const [famSel,setFamSel]=useState(null);
   const [setorSel,setSetorSel]=useState(null);
   const [soFora,setSoFora]=useState(false);
   const [dica,setDica]=useState(null);       // {x,y,html}
-  /* O MAPA GRANDE (Bryan, 10/12/2026: "o mapa fica apertado... melhor
-     a pessoa selecionar os serviços e setores e o mapa abrir num
-     modal"). Na página o mapa divide a largura com o menu e duas
-     listas e sobra uns 440 px para ele; com as ruas isso ficou pouco.
-     Aberto, o MESMO bloco (listas + mapa) vira uma janela por cima da
-     tela inteira. É o mesmo mapa mudando de tamanho, não um segundo:
-     câmera, ruas e seleção são uma coisa só, e nada tem de ser
-     copiado de um para o outro. Abre pelo botão ou ao escolher um
-     setor. */
-  const [grande,setGrande]=useState(false);
+  /* A ABA MAPA É UMA JANELA DO TAMANHO DA TELA, e fechar volta para o
+     Pendente. (Bryan, 10/12/2026: "o mapa fica apertado", e depois de
+     ver a janela: "vale mais abrir direto dessa forma, e quando fechar
+     for clicado, voltar para a aba pendente".)
+
+     Dentro da página o mapa dividia a largura com o menu e as duas
+     listas e sobravam uns 440 px; com as ruas isso ficou pouco. Houve
+     uma versão de um dia em que a página tinha um mapa pequeno e a
+     janela abria por um botão — ele preferiu sem o pequeno. */
   const vpRef=useRef(null), svgRef=useRef(null);
   const camRef=useRef({k:1,cx:0,cy:0,esc0:1,mexeu:false});
 
@@ -12392,34 +12391,30 @@ function MapaView({rows,excludedTSS}){
 
   // a cada repintura o React refaz os <circle>, e eles nascem sem o
   // raio em pixels de tela — quem devolve é a câmera
-  // `grande` está aqui porque abrir e fechar a janela muda o tamanho do
-  // mapa na tela, e quem refaz a conta dos pixels é a câmera
-  useEffect(()=>{aplicarCamera();},[visiveis,setorSel,aplicarCamera,ruasOk,grande]);
+  useEffect(()=>{aplicarCamera();},[visiveis,setorSel,aplicarCamera,ruasOk]);
+  // a página de baixo não rola enquanto a janela está por cima
   useEffect(()=>{
-    if(!grande) return;
     const antes=document.body.style.overflow;document.body.style.overflow="hidden";
     return()=>{document.body.style.overflow=antes;};
-  },[grande]);
+  },[]);
   useEffect(()=>{if(coords)enquadrar(null);},[coords,enquadrar]);
 
   const voltarAoMapa=useCallback(()=>{setSetorSel(null);enquadrarFamilia();},[enquadrarFamilia]);
   const escolherSetor=sf=>{
     const novo=setorSel===sf?null:sf;setSetorSel(novo);
-    if(novo){const s=MAPA_SETORES.setores.find(x=>x.setor===novo);enquadrar(s?s.pontos:null,0.06);setGrande(true);}
+    if(novo){const s=MAPA_SETORES.setores.find(x=>x.setor===novo);enquadrar(s?s.pontos:null,0.06);}
     else enquadrarFamilia();
   };
-  // fechar a janela devolve a página ao mapa inteiro: ficar com um
-  // setor em foco num mapa de 440 px é o aperto de que a janela nasceu
-  const fecharGrande=useCallback(()=>{setGrande(false);setSetorSel(null);setTimeout(()=>enquadrarFamilia(),0);},[enquadrarFamilia]);
+  // fechar a janela é sair da aba: quem decide para onde é o App
+  const fecharGrande=useCallback(()=>{if(aoFechar)aoFechar();},[aoFechar]);
   // Esc sai do foco: a tela fica num recorte de um setor só, e toda
   // tela que prende precisa de uma saída que não exija mirar num botão
   useEffect(()=>{
-    if(!setorSel&&!grande) return;
-    // com a janela aberta, Esc sai do setor primeiro e da janela depois
+    // Esc sai do setor primeiro e da janela depois
     const tecla=e=>{if(e.key!=="Escape")return;if(setorSel)voltarAoMapa();else fecharGrande();};
     window.addEventListener("keydown",tecla);
     return()=>window.removeEventListener("keydown",tecla);
-  },[setorSel,grande,voltarAoMapa,fecharGrande]);
+  },[setorSel,voltarAoMapa,fecharGrande]);
   const escolherFamilia=f=>{
     setFamSel(famSel===f?null:f);setSetorSel(null);
     setTimeout(()=>{const alvo=(famSel===f?base:base.filter(o=>o.fam===f))
@@ -12477,29 +12472,26 @@ function MapaView({rows,excludedTSS}){
     color:ativo?C.accent:C.text,fontWeight:ativo?700:400});
 
   return <div>
-    {/* números do topo */}
-    <div style={{display:"flex",gap:26,flexWrap:"wrap",padding:"10px 2px 14px",marginBottom:16,
-      borderTop:`1px solid ${C.border}`,borderBottom:`1px solid ${C.border}`}}>
-      {[["serviços na carteira",base.length,C.text],
-        ["fora do prazo",totalFora,C.red],
-        ["setores com serviço",new Set(base.map(o=>o.sf)).size,C.text],
-        ["famílias",familias.filter(f=>f.n).length,C.text],
-        ["com ponto no mapa",comPino,C.text]].map(([rot,v,cor])=>
-        <div key={rot}><div style={{fontSize:21,fontWeight:800,lineHeight:1.1,color:cor,fontFamily:FONTE_NUM}}>{v}</div>
-          <div style={{fontSize:11.5,color:C.textMuted}}>{rot}</div></div>)}
-    </div>
-
-    {/* o fundo escuro da janela: clicar fora fecha */}
-    {grande&&<div onClick={fecharGrande} style={{position:"fixed",inset:0,zIndex:1300,background:"rgba(0,0,0,0.62)"}}/>}
-    <div data-mapa-grande={grande?"1":"0"} style={grande
-      ?{position:"fixed",top:"2vh",bottom:"2vh",left:"1.5vw",right:"1.5vw",zIndex:1301,display:"grid",
-        gridTemplateColumns:"240px minmax(0,1fr) 260px",gap:12,alignItems:"start",padding:12,
-        background:C.bg,border:`1px solid ${C.border}`,borderRadius:14,boxShadow:"0 24px 80px rgba(0,0,0,0.6)"}
-      :{display:"grid",gridTemplateColumns:"250px minmax(0,1fr) 220px",gap:14,alignItems:"start"}}>
-      {/* famílias */}
-      <div style={painel}>
+    {/* o fundo escuro da janela. Clicar fora NÃO fecha: fechar aqui é
+        sair da aba e perder o ponto do mapa em que se estava, e isso não
+        pode acontecer por um clique que errou a borda. Fecha o botão e o Esc. */}
+    <div style={{position:"fixed",inset:0,zIndex:1300,background:"rgba(0,0,0,0.62)"}}/>
+    <div data-mapa-grande="1" style={{position:"fixed",top:"2vh",bottom:"2vh",left:"1.5vw",right:"1.5vw",zIndex:1301,
+        display:"grid",gridTemplateColumns:"240px minmax(0,1fr) 260px",gap:12,alignItems:"start",padding:12,
+        background:C.bg,border:`1px solid ${C.border}`,borderRadius:14,boxShadow:"0 24px 80px rgba(0,0,0,0.6)"}}>
+      {/* os números da carteira e as famílias */}
+      <div style={{display:"flex",flexDirection:"column",gap:12,minWidth:0,maxHeight:"calc(96vh - 26px)"}}>
+      <div style={{...painel,flex:"none",padding:"10px 13px",display:"grid",gridTemplateColumns:"1fr 1fr",gap:"8px 10px"}}>
+        {[["serviços",base.length,C.text],
+          ["fora do prazo",totalFora,C.red],
+          ["setores com serviço",new Set(base.map(o=>o.sf)).size,C.text],
+          ["com ponto no mapa",comPino,C.text]].map(([rot,v,cor])=>
+          <div key={rot}><div style={{fontSize:19,fontWeight:800,lineHeight:1.1,color:cor,fontFamily:FONTE_NUM}}>{v}</div>
+            <div style={{fontSize:11,color:C.textMuted}}>{rot}</div></div>)}
+      </div>
+      <div style={{...painel,flex:"1 1 auto",minHeight:0,display:"flex",flexDirection:"column"}}>
         {cabecalho("Famílias")}
-        <div style={{maxHeight:grande?"calc(96vh - 70px)":"68vh",overflow:"auto"}}>
+        <div style={{overflow:"auto",minHeight:0}}>
           <button onClick={()=>{setFamSel(null);setSetorSel(null);setTimeout(()=>enquadrar(null),0);}}
             style={item(!famSel)}>
             <span style={{flex:1}}>Todas as famílias</span>
@@ -12513,6 +12505,7 @@ function MapaView({rows,excludedTSS}){
             <span style={{minWidth:26,textAlign:"right",color:C.red,fontSize:11.5,fontFamily:FONTE_NUM}}>{soFora?"":(f.fora||"")}</span>
           </button>)}
         </div>
+      </div>
       </div>
 
       {/* mapa */}
@@ -12535,20 +12528,16 @@ function MapaView({rows,excludedTSS}){
             só fora do prazo
           </label>
           <span style={{marginLeft:"auto",fontSize:11.5,color:C.textDim}}>
-            {setorSel?`setor ${setorSel} em foco · Esc para voltar ao mapa todo`:"arraste para mover · roda do mouse ou pinça para aproximar"}</span>
-          {grande
-            ?<button onClick={fecharGrande} title="Fechar o mapa grande (Esc)"
-               style={{...btnTiny,fontSize:12,padding:"4px 12px",color:C.text}}>✕ Fechar</button>
-            :<button onClick={()=>setGrande(true)} title="Abre o mapa numa janela do tamanho da tela"
-               style={{...btnTiny,fontSize:12,padding:"4px 12px",background:C.accentBg,borderColor:"rgba(59,130,246,0.45)",color:C.accent,fontWeight:700}}>
-               ⤢ Abrir mapa grande</button>}
+            {setorSel?`setor ${setorSel} em foco · Esc volta ao mapa todo`:"arraste para mover · roda do mouse ou pinça para aproximar"}</span>
+          <button onClick={fecharGrande} title="Fecha o mapa e volta para o Pendente (Esc)"
+            style={{...btnTiny,fontSize:12,padding:"4px 12px",color:C.text}}>✕ Fechar</button>
         </div>
         {/* userSelect:"none" porque arrastar o mapa é arrastar o mouse
             com o botão preso, e o navegador entende isso como seleção
             de texto: os rótulos dos setores saíam grifados de azul. */}
         <div ref={vpRef} onPointerLeave={()=>setDica(null)}
           style={{position:"relative",overflow:"hidden",borderRadius:10,background:C.bg,
-            height:grande?"calc(96vh - 118px)":"min(72vh,820px)",touchAction:"none",cursor:"grab",
+            height:"calc(96vh - 118px)",touchAction:"none",cursor:"grab",
             userSelect:"none",WebkitUserSelect:"none",MozUserSelect:"none"}}>
           <svg ref={svgRef} preserveAspectRatio="xMidYMid meet" style={{display:"block",width:"100%",height:"100%"}}
             onClick={e=>{if(e.target===e.currentTarget&&!camRef.current.mexeu&&setorSel)voltarAoMapa();}}>
@@ -12608,8 +12597,8 @@ function MapaView({rows,excludedTSS}){
 
       {/* setores — e, na janela, o que há no setor aberto vem aqui em
           cima: embaixo da grade ele ficaria escondido atrás da janela */}
-      <div style={{display:"flex",flexDirection:"column",gap:12,minWidth:0,maxHeight:grande?"calc(96vh - 26px)":undefined}}>
-      {grande&&detalhe&&<div style={{...painel,flex:"0 1 auto",minHeight:0,display:"flex",flexDirection:"column"}}>
+      <div style={{display:"flex",flexDirection:"column",gap:12,minWidth:0,maxHeight:"calc(96vh - 26px)"}}>
+      {detalhe&&<div style={{...painel,flex:"0 1 auto",minHeight:0,display:"flex",flexDirection:"column"}}>
         <div style={{padding:"10px 13px",borderBottom:`1px solid ${C.border}`}}>
           <b style={{fontSize:14}}>Setor {setorSel}</b>
           <span style={{display:"block",color:C.textMuted,fontSize:12}}>
@@ -12627,7 +12616,7 @@ function MapaView({rows,excludedTSS}){
       </div>}
       <div style={{...painel,flex:"1 1 auto",minHeight:0,display:"flex",flexDirection:"column"}}>
         {cabecalho("Setores")}
-        <div style={{maxHeight:grande?undefined:"68vh",overflow:"auto",minHeight:0}}>
+        <div style={{overflow:"auto",minHeight:0}}>
           {[...porSetor.entries()].sort((a,b)=>b[1].n-a[1].n||a[0].localeCompare(b[0])).map(([sf,v])=>
             <button key={sf} onClick={()=>escolherSetor(sf)} style={item(setorSel===sf)}>
               <span style={{width:10,height:10,borderRadius:2,flex:"none",marginTop:3,background:faixa(v.n),border:`1px solid ${MAPA_TRACO}`}}/>
@@ -12640,31 +12629,6 @@ function MapaView({rows,excludedTSS}){
       </div>
       </div>
     </div>
-
-    {/* o setor aberto: quantos de cada serviço */}
-    {detalhe&&!grande&&<div style={{...painel,marginTop:16}}>
-      <div style={{display:"flex",alignItems:"baseline",gap:10,padding:"11px 14px",borderBottom:`1px solid ${C.border}`}}>
-        <b style={{fontSize:14.5}}>Setor {setorSel}</b>
-        <span style={{color:C.textMuted,fontSize:12.5}}>
-          {detalhe.lista.length} serviço{detalhe.lista.length===1?"":"s"}
-          {famSel?` · ${famSel}`:" · todas as famílias"}
-          {detalhe.lista.filter(o=>o.la===undefined).length?` · ${detalhe.lista.filter(o=>o.la===undefined).length} sem ponto no mapa`:""}
-        </span>
-        <button onClick={()=>{setSetorSel(null);enquadrarFamilia();}} style={{...btnTiny,marginLeft:"auto"}}>Fechar</button>
-      </div>
-      <table style={{width:"100%",borderCollapse:"collapse",fontSize:12.5}}>
-        <thead><tr>
-          <th style={{textAlign:"left",padding:"8px 14px",color:C.textDim,fontSize:11,letterSpacing:"0.05em",textTransform:"uppercase",borderBottom:`1px solid ${C.border}`}}>Serviço</th>
-          <th style={{textAlign:"right",padding:"8px 14px",color:C.textDim,fontSize:11,letterSpacing:"0.05em",textTransform:"uppercase",borderBottom:`1px solid ${C.border}`}}>Total</th>
-          <th style={{textAlign:"right",padding:"8px 14px",color:C.textDim,fontSize:11,letterSpacing:"0.05em",textTransform:"uppercase",borderBottom:`1px solid ${C.border}`}}>Fora</th>
-        </tr></thead>
-        <tbody>{detalhe.servicos.map(s=><tr key={s.tss}>
-          <td style={{padding:"7px 14px",borderBottom:`1px solid ${C.border}`}}>{s.tss}</td>
-          <td style={{padding:"7px 14px",textAlign:"right",fontFamily:FONTE_NUM,borderBottom:`1px solid ${C.border}`}}>{s.n}</td>
-          <td style={{padding:"7px 14px",textAlign:"right",fontFamily:FONTE_NUM,color:s.fora?C.red:C.textDim,borderBottom:`1px solid ${C.border}`}}>{s.fora||"—"}</td>
-        </tr>)}</tbody>
-      </table>
-    </div>}
 
     {dica&&<div style={{position:"fixed",zIndex:1500,pointerEvents:"none",maxWidth:300,
       left:Math.min(dica.x+16,(typeof window!=="undefined"?window.innerWidth:1200)-312),
@@ -13394,7 +13358,7 @@ export default function App(){
         {toast&&<div style={{position:"fixed",top:16,left:"50%",transform:"translateX(-50%)",zIndex:2000,padding:"10px 24px",borderRadius:10,fontSize:13,fontWeight:600,maxWidth:"90vw",wordBreak:"break-word",background:toast.includes("Erro")?"rgba(239,68,68,0.15)":"rgba(16,185,129,0.15)",color:toast.includes("Erro")?C.red:C.green,border:`1px solid ${toast.includes("Erro")?C.redBorder:C.greenBorder}`,backdropFilter:"blur(8px)",animation:"fadeIn 0.2s ease"}}>{toast}</div>}
         {activeTab==="carteira"&&<CarteiraView rawRows={rawRows} sess={sess}/>}
         {activeTab==="etiquetas"&&<EtiquetasView notas={notas} rawRows={rawRows} sess={sess}/>}
-        {activeTab==="mapa"&&<MapaView rows={filteredRows} excludedTSS={excludedTSS}/>}
+        {activeTab==="mapa"&&<MapaView rows={filteredRows} excludedTSS={excludedTSS} aoFechar={()=>setActiveTab("pendente")}/>}
         {activeTab==="producao"&&sess?.perfil?.pode_producao&&<ProducaoView sess={sess} onLogout={sair} historico={historico} entradaSerie={entradaSerie} activeUnit={activeUnit}/>}
         {activeTab==="idg"&&sess?.perfil?.pode_idg&&<IdgView sess={sess} rawRows={rawRows}/>}
         {activeTab==="analise"&&sess?.perfil?.pode_analise&&<AnaliseView sess={sess}/>}

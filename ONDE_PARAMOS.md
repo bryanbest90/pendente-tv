@@ -80,14 +80,13 @@ deles como estimativa.
 
 ## O que está aberto
 
-- **RUAS NO MAPA e MAPA GRANDE, no ar em 10/12/2026 — falta o Bryan
-  olhar.** Não precisa rodar nada. O mapa grande abre pelo botão ou ao
-  escolher um setor; a página ficou com o mapa pequeno como visão
-  geral (ele tinha sugerido escolher primeiro e só então abrir — se
-  preferir a página sem mapa, é pouco). O que ele pode querer mexer
-  nas ruas: zoom em que cada tipo aparece, tamanho da letra, quantos
-  nomes (constantes `RUAS_...` em cima do `MapaView`). Dentro da
-  janela as duas listas ainda tomam 500 px; dá para recolher.
+- **RUAS NO MAPA e MAPA EM JANELA, no ar em 10/12/2026 — falta o
+  Bryan olhar com a carteira de verdade.** Não precisa rodar nada. A
+  aba Mapa abre direto na janela e fechar volta para o Pendente
+  (pedido dele). O que ele pode querer mexer nas ruas: zoom em que
+  cada tipo aparece, tamanho da letra, quantos nomes (constantes
+  `RUAS_...` em cima do `MapaView`). Oferecido e sem resposta:
+  recolher as duas listas da janela, que ainda tomam 500 px.
   Conhecido: tema claro apaga a rua nas faixas entre setores.
 
 - **RODAR `sql/mapa_padrao.sql`** (10/12/2026, segunda versão — a
@@ -323,10 +322,11 @@ poupa a recontagem inteira na conversa seguinte.
 
 <!-- RETRATO AUTOMATICO - nao edite daqui para baixo, o script reescreve -->
 
-_Retrato de 10/12/2026 16:36, escrito por `scripts/onde_paramos.sh`._
+_Retrato de 10/12/2026 16:52, escrito por `scripts/onde_paramos.sh`._
 
 ### Últimos 12 commits
 
+- `225bbb3` Mapa: abre numa janela do tamanho da tela — _10/12_
 - `59bcc92` Mapa: ruas e nomes de rua aparecem ao aproximar — _10/12_
 - `cc6fe78` Toda conta criada nasce vendo o Pendente e o Mapa — _10/12_
 - `d436edb` Convite já nasce com o Mapa marcado; sql/mapa_padrao.sql — _10/12_
@@ -338,7 +338,6 @@ _Retrato de 10/12/2026 16:36, escrito por `scripts/onde_paramos.sh`._
 - `246a047` Produção: o botão do relatório não espera mais as séries do gráfico — _10/12_
 - `0f20ec5` Busca da lateral passa a olhar também os executados — _09/12_
 - `9a51ef6` Notas: pendente_troca e fechar_rotinas rodados no banco de verdade — _09/12_
-- `2839dea` Carteira trocada numa transação só; segunda chance em toda leitura; três rotinas fechadas — _09/12_
 
 ### Arquivos de SQL, do mais novo para o mais velho
 
@@ -363,9 +362,9 @@ mexido e ainda não rodado no Supabase é o que costuma faltar.
 
 ### Mexido nos últimos 7 dias
 
-- `src/App.jsx` — 42 commits
-- `CLAUDE.md` — 35 commits
-- `ONDE_PARAMOS.md` — 26 commits
+- `src/App.jsx` — 43 commits
+- `CLAUDE.md` — 36 commits
+- `ONDE_PARAMOS.md` — 27 commits
 - `src/convias.js` — 8 commits
 - `sql/admin_acesso.sql` — 4 commits
 - `sql/convias_coleta.sql` — 3 commits

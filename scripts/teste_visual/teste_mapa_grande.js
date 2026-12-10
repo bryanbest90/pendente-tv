@@ -27,62 +27,50 @@ const confere = (ok, o) => { console.log((ok ? 'OK    ' : 'FALHA ') + o); if (!o
   await page.waitForSelector('svg polygon[data-setor]', { timeout: 15000 });
   await page.waitForTimeout(700);
   const tam = () => page.evaluate(() => { const r = document.querySelector('svg polygon').ownerSVGElement.parentNode.getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height) }; });
-  const aberto = () => page.evaluate(() => document.querySelector('[data-mapa-grande]').dataset.mapaGrande === '1');
+  const aberto = () => page.evaluate(() => !!document.querySelector('[data-mapa-grande]'));
+  const noPendente = async () => !(await aberto()) && await page.locator('text=FORA DO PRAZO').count() > 0;
   const pinos = () => page.locator('circle[data-os]').count();
-  const p0 = await tam();
-  console.log('na página:', JSON.stringify(p0), '| pinos', await pinos());
-  await page.screenshot({ path: '/home/claude/e2e/out/mapag_0_pagina.png' });
+  const abrirMapa = async () => { await page.locator('button', { hasText: /^Mapa$/ }).first().click(); await page.waitForSelector('svg polygon[data-setor]'); await page.waitForTimeout(500); };
 
-  // 1. pelo botão
-  await page.locator('button', { hasText: 'Abrir mapa grande' }).click(); await page.waitForTimeout(400);
+  // 1. a aba já abre na janela
   const p1 = await tam();
-  confere(await aberto(), 'o botão abre a janela');
-  confere(p1.w > p0.w * 1.8 && p1.h > p0.h, 'o mapa cresce de ' + p0.w + 'x' + p0.h + ' para ' + p1.w + 'x' + p1.h);
+  confere(await aberto(), 'a aba Mapa abre direto na janela');
+  confere(p1.w > 800 && p1.h > 700, 'o mapa tem ' + p1.w + 'x' + p1.h + ' numa tela de 1500x900');
   const cobre = await page.evaluate(() => { const r = document.querySelector('[data-mapa-grande]').getBoundingClientRect(); return r.width > innerWidth * 0.94 && r.height > innerHeight * 0.93; });
-  confere(cobre, 'a janela ocupa a tela (não ficou presa dentro da página)');
+  confere(cobre, 'a janela ocupa a tela');
+  confere(await pinos() === 12, 'os 12 serviços estão no mapa');
+  confere(await page.locator('[data-mapa-grande] >> text=com ponto no mapa').count() === 1, 'os números da carteira estão dentro da janela');
+  confere(await page.locator('button', { hasText: 'Abrir mapa grande' }).count() === 0, 'não existe mais o botão de abrir');
   await page.screenshot({ path: '/home/claude/e2e/out/mapag_1_aberto.png' });
-  await page.keyboard.press('Escape'); await page.waitForTimeout(300);
-  confere(!(await aberto()), 'Esc fecha');
-  confere(JSON.stringify(await tam()) === JSON.stringify(p0), 'fechado, o mapa volta ao tamanho da página');
 
-  // 2. escolhendo um setor na lista
+  // 2. Fechar volta para o Pendente
+  await page.locator('button', { hasText: '✕ Fechar' }).click(); await page.waitForTimeout(500);
+  confere(await noPendente(), 'Fechar volta para a aba Pendente');
+  confere(await page.evaluate(() => document.body.style.overflow !== 'hidden'), 'o Pendente rola normalmente depois de fechar');
+
+  // 3. clicar fora NÃO fecha
+  await abrirMapa();
+  await page.mouse.click(4, 450); await page.waitForTimeout(300);
+  confere(await aberto(), 'clicar fora da janela não fecha');
+
+  // 4. setor: abre com o detalhe, Esc volta ao mapa todo, Esc de novo vai para o Pendente
   await page.locator('button', { hasText: 'Setor 177' }).first().click(); await page.waitForTimeout(600);
-  confere(await aberto(), 'escolher um setor abre a janela');
-  confere(await page.locator('b', { hasText: 'Setor 177' }).count() > 0, 'a janela mostra o que há no setor 177');
+  confere(await page.locator('b', { hasText: 'Setor 177' }).count() > 0, 'escolher um setor mostra o que há nele');
   const vb = await page.evaluate(() => document.querySelector('svg polygon').ownerSVGElement.getAttribute('viewBox'));
-  confere(parseFloat(vb.split(' ')[2]) < 400, 'o mapa está enquadrado no setor (' + vb + ')');
-  await page.waitForTimeout(300);
+  confere(parseFloat(vb.split(' ')[2]) < 400, 'o mapa enquadra o setor (' + vb + ')');
   const ruas = await page.evaluate(() => [...document.querySelectorAll('path[data-c]')].reduce((t, p) => t + (p.getAttribute('d') || '').length, 0));
-  console.log('ruas desenhadas no setor aberto (tamanho do traçado):', ruas, '| nomes:', await page.locator('textPath').count());
+  confere(ruas > 20000, 'o setor já abre com as ruas desenhadas (' + ruas + ')');
   await page.screenshot({ path: '/home/claude/e2e/out/mapag_2_setor.png' });
-  // aproximar dentro da janela
-  const r = await page.evaluate(() => { const q = document.querySelector('svg polygon').ownerSVGElement.parentNode.getBoundingClientRect(); return { x: q.x + q.width / 2, y: q.y + q.height / 2 }; });
-  await page.mouse.move(r.x, r.y); for (let i = 0; i < 7; i++) { await page.mouse.wheel(0, -120); await page.waitForTimeout(40); }
-  await page.waitForTimeout(500);
-  console.log('aproximando na janela: nomes de rua na tela =', await page.locator('textPath').count());
-  await page.screenshot({ path: '/home/claude/e2e/out/mapag_3_perto.png' });
-
-  // 3. Esc sai do setor, depois da janela
   await page.keyboard.press('Escape'); await page.waitForTimeout(300);
   confere(await aberto() && await page.locator('b', { hasText: 'Setor 177' }).count() === 0, 'primeiro Esc: volta ao mapa todo, janela continua');
-  await page.keyboard.press('Escape'); await page.waitForTimeout(300);
-  confere(!(await aberto()), 'segundo Esc: fecha a janela');
+  await page.keyboard.press('Escape'); await page.waitForTimeout(500);
+  confere(await noPendente(), 'segundo Esc: volta para o Pendente');
 
-  // 4. clicar fora e o botão Fechar
-  await page.locator('button', { hasText: 'Abrir mapa grande' }).click(); await page.waitForTimeout(300);
-  await page.mouse.click(4, 450); await page.waitForTimeout(300);
-  confere(!(await aberto()), 'clicar fora fecha');
-  await page.locator('button', { hasText: 'Abrir mapa grande' }).click(); await page.waitForTimeout(300);
-  await page.locator('button', { hasText: '✕ Fechar' }).click(); await page.waitForTimeout(300);
-  confere(!(await aberto()), 'o botão Fechar fecha');
-  confere(await page.evaluate(() => document.body.style.overflow !== 'hidden'), 'a página volta a rolar depois de fechar');
-
-  // 5. família escolhida na página continua valendo dentro da janela
-  const antes = await pinos();
-  await page.locator('[data-mapa-grande] button').nth(1).click(); await page.waitForTimeout(400);   // a primeira família da lista
-  const filtrado = await pinos();
-  await page.locator('button', { hasText: 'Abrir mapa grande' }).click(); await page.waitForTimeout(400);
-  confere(await pinos() === filtrado, 'o filtro de família é o mesmo dentro e fora (' + antes + ' -> ' + filtrado + ' pinos)');
+  // 5. de volta ao Mapa, tudo funciona de novo (a janela não ficou presa nem duplicada)
+  await abrirMapa();
+  confere(await page.locator('[data-mapa-grande]').count() === 1 && await pinos() === 12, 'reabrir a aba traz a janela inteira de novo');
+  await page.locator('[data-mapa-grande] button', { hasText: 'DESOBSTRUÇÃO' }).first().click(); await page.waitForTimeout(400);
+  confere(await pinos() === 8, 'o filtro de família funciona dentro da janela (12 -> ' + await pinos() + ')');
   console.log('erros de página:', JSON.stringify(erros));
   console.log(falhas.length ? '=== ' + falhas.length + ' FALHA(S) ===' : '=== PASSOU ===');
   await b.close();

@@ -1863,42 +1863,33 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   Conferido num navegador, em cinco níveis de zoom, nos dois temas;
   **com a carteira de verdade e na TV eu não vi.**
 
-- **O MAPA ABRE NUMA JANELA DO TAMANHO DA TELA — pelo botão "Abrir
-  mapa grande" ou ao escolher um setor.** *(Bryan, 10/12/2026: "o mapa
-  fica apertado... melhor a pessoa selecionar os serviços e setores e
-  o mapa abrir num modal".)* Na página ele divide a largura com o menu
-  e as duas listas e sobram ~440 px; com as ruas isso ficou pouco. Na
-  janela foi para 883×746 numa tela de 1500×900.
+- **A ABA MAPA É UMA JANELA DO TAMANHO DA TELA, E FECHAR VOLTA PARA
+  O PENDENTE.** *(Bryan, 10/12/2026: "o mapa fica apertado... melhor a
+  pessoa selecionar os serviços e setores e o mapa abrir num modal", e
+  depois de ver: "vale mais abrir direto dessa forma, e quando fechar
+  for clicado, voltar para a aba pendente".)* Dentro da página o mapa
+  dividia a largura com o menu e as duas listas e sobravam ~440 px;
+  com as ruas isso ficou pouco. Na janela são 883×746 numa tela de
+  1500×900.
 
-  **É O MESMO MAPA MUDANDO DE TAMANHO, não um segundo.** O bloco
-  (famílias · mapa · setores) vira `position: fixed` quando `grande` é
-  verdadeiro. Câmera, ruas, filtro e seleção são uma coisa só — **não
-  transformar isso num componente de modal à parte**: seriam duas
-  câmeras e duas listas para manter iguais, e regra copiada é regra
-  que diverge. Por isso o `grande` está nas dependências do efeito da
-  câmera: é ela que refaz a conta dos pixels quando o tamanho muda.
+  **Houve uma versão de uma hora com mapa pequeno na página e botão
+  "Abrir mapa grande". Ele preferiu sem o pequeno — não trazer de
+  volta.** A aba não tem mais "página": o `MapaView` devolve só a
+  janela (famílias · mapa · setores, `position: fixed`), e os números
+  da carteira foram para um cartão em cima das famílias. Quem decide
+  para onde se vai ao fechar é o `App` (`aoFechar`).
 
-  **A página continua com o mapa pequeno e as listas**, que é onde se
-  escolhe a família e se vê o polo inteiro; a proposta dele era
-  escolher primeiro e só então ver o mapa, e eu mantive o pequeno
-  como visão geral — é ele que diz em que setor vale a pena entrar.
-  **Se ele pedir a página sem mapa, é tirar o painel do meio quando
-  `!grande`.**
+  **CLICAR FORA NÃO FECHA, de propósito.** Fechar aqui é sair da aba e
+  perder o ponto do mapa em que se estava; isso não pode acontecer por
+  um clique que errou a borda. Fecham o "✕ Fechar" e o Esc — e **o Esc
+  sai do setor primeiro e da janela depois**.
 
-  **Esc sai do setor primeiro e da janela depois**; clicar fora e o
-  "✕ Fechar" fecham de uma vez. **Fechar devolve a página ao mapa
-  inteiro** (limpa o setor): setor em foco em 440 px é o aperto de que
-  a janela nasceu. Na janela, o que há no setor aberto vai na coluna
-  da direita, em cima da lista — embaixo da grade ficaria escondido
-  atrás dela. A tabela de baixo da página (`detalhe&&!grande`) ficou
-  sem caminho para aparecer enquanto escolher setor abrir a janela;
-  está lá para o dia em que isso mudar.
-
-  **As ruas comuns passaram a aparecer um pouco antes** (`RUAS_APARECE`
-  de 4,6 para 3,4 px por unidade): setor aberto na janela dá ~4 px por
-  unidade, e ele abria só com as avenidas. Conferido num navegador,
-  15 verificações (`teste_mapa_grande.js`), com uma carteira de
-  mentira de 12 serviços.
+  O que há no setor aberto vai na coluna da direita, em cima da lista
+  de setores. **As ruas comuns aparecem a partir de 3,4 px por
+  unidade** (`RUAS_APARECE`; era 4,6): setor aberto na janela dá ~4, e
+  ele abria só com as avenidas. Conferido num navegador, 16
+  verificações (`scripts/teste_visual/teste_mapa_grande.js`), com uma
+  carteira de mentira de 12 serviços; **com a de verdade eu não vi.**
 
 ## Cadastro de ligações
 
