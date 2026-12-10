@@ -1812,6 +1812,57 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   quem tem daltonismo não separa — e num mapa não há legenda ao lado
   de cada ponto. O tamanho é o segundo canal.
 
+- **AS RUAS APARECEM APROXIMANDO, com o nome escrito ao longo delas.**
+  *(Bryan, 10/12/2026: "conseguimos colocar o nome das ruas no mapa
+  que temos? claro, só aparecem aproximando".)* De longe o mapa é o de
+  sempre. O traçado e os nomes são do OpenStreetMap — a malha que o
+  `montar_base` já baixava para conferir coordenada
+  (`scripts/ruas_osm.json`, 39 MB, fora do repositório). O
+  `scripts/ruas_mapa.cjs` recorta o polo, passa para as coordenadas do
+  desenho com o MESMO `PROJ` dos pinos, emenda os pedaços e grava o
+  `src/data/ruasMapa.json` (382 KB, 140 no fio; 5.852 linhas, 4.528
+  nomes). **Esse vai para o repositório**, e o site só o baixa quando a
+  aba Mapa abre. Rodar o script de novo só se a malha for baixada de
+  novo ou o `mapaSetores.js` mudar.
+
+  **O CRÉDITO "© OpenStreetMap" NA LEGENDA É EXIGÊNCIA DA LICENÇA
+  (ODbL). Não tirar.**
+
+  **Por que OpenStreetMap e não a base de logradouros da Sabesp:** o
+  Mapa abre para toda conta criada (ver Permissões), e o arquivo vai
+  dentro do site, legível sem login. Dado público pode; cadastro da
+  Sabesp não. O preço é o nome ser o do OpenStreetMap, que em algumas
+  ruas difere do GEOCALL.
+
+  **Cada classe de via aparece a partir de um zoom** (`RUAS_APARECE`:
+  vias grandes, avenidas, ruas, vielas) **e o nome só é escrito quando
+  CABE no pedaço da rua que está na tela** (`RUAS_NOME`,
+  `maiorTrechoVisivel`). Não cabendo, caindo em cima de outro nome, ou
+  numa esquina fechada, não escreve: nome espremido ou quebrado é pior
+  que nome nenhum para quem lê este site. Por isso, mesmo bem perto,
+  parte das ruas fica sem nome — é a regra, não defeito.
+
+  **É desenhado direto no SVG, fora do React**, como a câmera: quatro
+  `<path>` (um por classe) com só as ruas dos quadrados da grade que
+  estão na tela, refeitos quando muda o que está na tela; os nomes
+  esperam a câmera parar 140 ms. O traço usa
+  `vector-effect: non-scaling-stroke` (espessura em px de tela sem
+  conta nenhuma). **A camada não recebe clique** (`pointerEvents:
+  none`): quem responde continua sendo o setor embaixo. O zoom máximo
+  foi de 16 para 60 (`RUAS_ZOOM_MAX`), senão rua de 60 m não teria
+  onde escrever o nome.
+
+  **A emenda para em bifurcação**: o OpenStreetMap corta a rua a cada
+  esquina, e o script junta ponta com ponta só quando há UM vizinho do
+  mesmo nome — com dois, não adivinha para que lado a rua continua.
+
+  **O que eu sei que está pior:** no tema CLARO as faixas entre os
+  setores ficam brancas e a rua some dentro delas (linha clara em
+  fundo claro). E o contorno dos setores é desenho à mão: rua de
+  divisa pode passar alguns metros para o lado errado da linha.
+  Conferido num navegador, em cinco níveis de zoom, nos dois temas;
+  **com a carteira de verdade e na TV eu não vi.**
+
 ## Cadastro de ligações
 
 - **O RGI é a porta de entrada que não erra, e por isso a busca

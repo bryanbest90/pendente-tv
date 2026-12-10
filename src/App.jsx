@@ -12035,6 +12035,97 @@ async function fetchCoordenadas(){
   return m;
 }
 
+/* ── AS RUAS NO MAPA ─────────────────────────────────────
+   (Bryan, 10/12/2026: "conseguimos colocar o nome das ruas no mapa
+   que temos? claro, só aparecem aproximando".)
+
+   O traçado e os nomes vêm do OpenStreetMap, já recortados para o
+   polo e postos nas coordenadas do desenho pelo scripts/ruas_mapa.cjs
+   (src/data/ruasMapa.json, carregado só quando a aba Mapa abre).
+
+   De longe o mapa é o de sempre. Aproximando, cada classe de via
+   aparece a partir de um tanto de zoom — primeiro as grandes, por
+   último as vielas — e o nome só é escrito quando CABE no pedaço da
+   rua que está na tela. Nome espremido ou cortado é pior que nome
+   nenhum: quem lê este site não pode ter de adivinhar letra.
+
+   Tudo aqui é desenhado direto no SVG, fora do React, pelo mesmo
+   motivo da câmera: arrastar o mapa não pode refazer a tela inteira.
+   As linhas de cada classe vão num <path> só (quatro no total), e só
+   as dos quadrados da grade que estão na tela. */
+const RUAS_CEL=24;                       // lado do quadrado da grade, em unidades do desenho (~520 m)
+const RUAS_APARECE=[1.5,2.4,4.6,7.5];    // px por unidade a partir de que a classe é desenhada (1 un. ≈ 22 m)
+const RUAS_NOME   =[2.4,3.6,6.4,10];     // idem, para escrever o nome
+const RUAS_TRACO  =[2.6,1.9,1.1,0.8];    // espessura, em px de tela
+const RUAS_COR    =["rgba(255,255,255,0.46)","rgba(255,255,255,0.36)","rgba(255,255,255,0.24)","rgba(255,255,255,0.18)"];
+const RUAS_LETRA  =[12.5,11.5,11,10.5];  // px
+const RUAS_MAX_NOMES=150;
+const RUAS_ZOOM_MAX=60;
+
+function montarRuas(j){
+  const casas=j.casas||10, linhas=[], grade=new Map();
+  const marca=(cx,cy,i)=>{const k=cx+"_"+cy;let a=grade.get(k);if(!a){a=[];grade.set(k,a);}if(a[a.length-1]!==i)a.push(i);};
+  (j.r||[]).forEach(([c,ni,d])=>{
+    const n=d.length>>1,p=new Float32Array(n*2);let x=0,y=0,txt="";
+    for(let q=0;q<n;q++){x+=d[2*q];y+=d[2*q+1];p[2*q]=x/casas;p[2*q+1]=y/casas;
+      txt+=(q?"L":"M")+(x/casas)+" "+(y/casas);}
+    const i=linhas.push({c,nome:j.n[ni]||"",p,d:txt})-1;
+    for(let q=0;q<n;q++){
+      const ax=p[2*q],ay=p[2*q+1];marca(Math.floor(ax/RUAS_CEL),Math.floor(ay/RUAS_CEL),i);
+      if(q+1<n){               // trecho comprido atravessa quadrados sem ter ponto dentro deles
+        const bx=p[2*q+2],by=p[2*q+3],passos=Math.ceil(Math.hypot(bx-ax,by-ay)/(RUAS_CEL/2));
+        for(let t=1;t<passos;t++)marca(Math.floor((ax+(bx-ax)*t/passos)/RUAS_CEL),Math.floor((ay+(by-ay)*t/passos)/RUAS_CEL),i);
+      }
+    }
+  });
+  return {linhas,grade,fonte:j.fonte||"© OpenStreetMap"};
+}
+
+/* O pedaço mais comprido da rua que está DENTRO do retângulo da tela.
+   Recorta trecho a trecho: rua reta e longa tem dois pontos só, os
+   dois fora da tela, e ainda assim atravessa a tela inteira. */
+function maiorTrechoVisivel(p,x0,y0,x1,y1){
+  let melhor=null,melhorL=0,atual=null,atualL=0;
+  const fecha=()=>{if(atual&&atualL>melhorL){melhor=atual;melhorL=atualL;}atual=null;atualL=0;};
+  for(let q=0;q+3<p.length;q+=2){
+    let ax=p[q],ay=p[q+1],bx=p[q+2],by=p[q+3];
+    const dx=bx-ax,dy=by-ay;let t0=0,t1=1,ok=true;
+    for(const [pp,qq] of [[-dx,ax-x0],[dx,x1-ax],[-dy,ay-y0],[dy,y1-ay]]){
+      if(pp===0){if(qq<0){ok=false;break;}}
+      else{const r=qq/pp;if(pp<0){if(r>t1){ok=false;break;}if(r>t0)t0=r;}else{if(r<t0){ok=false;break;}if(r<t1)t1=r;}}
+    }
+    if(!ok){fecha();continue;}
+    const sx=ax+dx*t0,sy=ay+dy*t0,ex=ax+dx*t1,ey=ay+dy*t1;
+    if(!atual||t0>0)   {fecha();atual=[sx,sy];}
+    atual.push(ex,ey);atualL+=Math.hypot(ex-sx,ey-sy);
+    if(t1<1)fecha();
+  }
+  fecha();
+  return melhor?{p:melhor,L:melhorL}:null;
+}
+
+/* Do trecho, só o miolo onde o texto vai ficar — é dele que saem a
+   caixa (para um nome não cair em cima de outro) e a curva (texto em
+   esquina fechada sai quebrado, e aí é melhor não escrever). */
+function mioloDoTrecho(p,L,larg){
+  const de=(L-larg)/2,ate=de+larg;let anda=0,x0=1e9,y0=1e9,x1=-1e9,y1=-1e9,giro=0,ant=null;
+  const poe=(x,y)=>{if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;};
+  for(let q=0;q+3<p.length;q+=2){
+    const ax=p[q],ay=p[q+1],bx=p[q+2],by=p[q+3],l=Math.hypot(bx-ax,by-ay);
+    if(l>0&&anda+l>=de&&anda<=ate){
+      const ta=Math.max(0,(de-anda)/l),tb=Math.min(1,(ate-anda)/l);
+      poe(ax+(bx-ax)*ta,ay+(by-ay)*ta);poe(ax+(bx-ax)*tb,ay+(by-ay)*tb);
+      const ang=Math.atan2(by-ay,bx-ax);
+      if(ant!==null){let d=Math.abs(ang-ant);if(d>Math.PI)d=2*Math.PI-d;giro+=d;}
+      ant=ang;
+    }
+    anda+=l;
+  }
+  return {x0,y0,x1,y1,giro};
+}
+
+const escXml=t=>String(t).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+
 function MapaView({rows,excludedTSS}){
   const [coords,setCoords]=useState(null);
   const [erro,setErro]=useState("");
@@ -12107,6 +12198,78 @@ function MapaView({rows,excludedTSS}){
     return m;
   },[]);
 
+  /* ── as ruas: desenhadas direto no SVG, a cada movimento da câmera ── */
+  const ruasRef=useRef(null), ruasGRef=useRef(null), ruasEst=useRef({linhas:"",t:0,temNomes:false});
+  const [ruasOk,setRuasOk]=useState(null);       // null = carregando · true · false = não vieram
+  useEffect(()=>{let vivo=true;const E=ruasEst.current;
+    import("./data/ruasMapa.json").then(m=>{if(!vivo)return;ruasRef.current=montarRuas(m.default||m);setRuasOk(true);})
+      .catch(()=>{if(vivo)setRuasOk(false);});
+    return()=>{vivo=false;clearTimeout(E.t);};},[]);
+  // o retângulo do desenho que está na tela agora, e quantos px vale uma unidade
+  const vistaDoMapa=useCallback(()=>{
+    const vp=vpRef.current,c=camRef.current;if(!vp)return null;
+    const r=vp.getBoundingClientRect(),s=Math.max(1e-6,c.k*c.esc0);
+    return {s,x0:c.cx-r.width/2/s,x1:c.cx+r.width/2/s,y0:c.cy-r.height/2/s,y1:c.cy+r.height/2/s};
+  },[]);
+  const pintarNomes=useCallback(()=>{
+    const g=ruasGRef.current,R=ruasRef.current,v=vistaDoMapa();if(!g||!R||!v)return;
+    const gn=g.querySelector("g[data-nomes]");if(!gn)return;
+    const {s}=v,E=ruasEst.current,borda=8/s,cand=[],vistos=new Set();
+    if(s>=RUAS_NOME[0]){
+      for(let cx=Math.floor(v.x0/RUAS_CEL);cx<=Math.floor(v.x1/RUAS_CEL);cx++)
+        for(let cy=Math.floor(v.y0/RUAS_CEL);cy<=Math.floor(v.y1/RUAS_CEL);cy++)
+          for(const i of R.grade.get(cx+"_"+cy)||[]){
+            if(vistos.has(i))continue;vistos.add(i);
+            const L=R.linhas[i];if(!L.nome||s<RUAS_NOME[L.c])continue;
+            const px=RUAS_LETRA[L.c],larg=L.nome.length*px*0.56/s;
+            const t=maiorTrechoVisivel(L.p,v.x0+borda,v.y0+borda,v.x1-borda,v.y1-borda);
+            if(!t||t.L<larg*1.12)continue;      // não cabe: não escreve
+            cand.push({L,t,larg,px});
+          }
+    }
+    // primeiro as vias maiores; entre iguais, a que tem mais rua na tela
+    cand.sort((a,b)=>a.L.c-b.L.c||b.t.L-a.t.L);
+    const postos=[];let html="";
+    for(const k of cand){
+      if(postos.length>=RUAS_MAX_NOMES)break;
+      const m=mioloDoTrecho(k.t.p,k.t.L,k.larg);
+      if(m.giro>1.1)continue;                   // esquina fechada: o texto sairia quebrado
+      const f=k.px*0.8/s,b={x0:m.x0-f,y0:m.y0-f,x1:m.x1+f,y1:m.y1+f,nome:k.L.nome,cx:(m.x0+m.x1)/2,cy:(m.y0+m.y1)/2};
+      if(postos.some(o=>(b.x0<o.x1&&b.x1>o.x0&&b.y0<o.y1&&b.y1>o.y0)
+        ||(o.nome===b.nome&&Math.hypot(o.cx-b.cx,o.cy-b.cy)<320/s)))continue;
+      postos.push(b);
+      // o texto tem de ser lido da esquerda para a direita
+      const p=k.t.p,inv=p[p.length-2]<p[0];let d="";
+      for(let q=0;q<p.length;q+=2){const z=inv?p.length-2-q:q;d+=(q?"L":"M")+p[z].toFixed(2)+" "+p[z+1].toFixed(2);}
+      const id="rua-n-"+postos.length;
+      html+=`<path id="${id}" d="${d}" fill="none" stroke="none"/>`
+        +`<text data-px="${k.px}" font-size="${(k.px/s).toFixed(3)}" stroke-width="${(3.2/s).toFixed(3)}" dy="0.34em">`
+        +`<textPath href="#${id}" startOffset="50%" text-anchor="middle">${escXml(k.L.nome)}</textPath></text>`;
+    }
+    gn.innerHTML=html;E.temNomes=!!html;
+  },[vistaDoMapa]);
+  const pintarRuas=useCallback(()=>{
+    const g=ruasGRef.current,R=ruasRef.current,v=vistaDoMapa();if(!g||!R||!v)return;
+    const {s}=v,E=ruasEst.current,mostra=RUAS_APARECE.map(a=>s>=a);
+    // a letra é em px de tela: acompanha o zoom a cada quadro, como o raio dos pontos
+    if(E.temNomes)g.querySelectorAll("text[data-px]").forEach(el=>{
+      el.setAttribute("font-size",(+el.dataset.px/s).toFixed(3));el.setAttribute("stroke-width",(3.2/s).toFixed(3));});
+    const cx0=Math.floor(v.x0/RUAS_CEL)-1,cx1=Math.floor(v.x1/RUAS_CEL)+1,
+          cy0=Math.floor(v.y0/RUAS_CEL)-1,cy1=Math.floor(v.y1/RUAS_CEL)+1;
+    const chave=mostra[0]?mostra.map(x=>x?1:0).join("")+"|"+cx0+","+cy0+","+cx1+","+cy1:"nada";
+    if(chave!==E.linhas){            // as linhas só são refeitas quando muda o que está na tela
+      E.linhas=chave;const d=["","","",""];
+      if(mostra[0]){const vistos=new Set();
+        for(let cx=cx0;cx<=cx1;cx++)for(let cy=cy0;cy<=cy1;cy++)
+          for(const i of R.grade.get(cx+"_"+cy)||[]){
+            if(vistos.has(i))continue;vistos.add(i);
+            const L=R.linhas[i];if(mostra[L.c])d[L.c]+=L.d;}}
+      g.querySelectorAll("path[data-c]").forEach(el=>el.setAttribute("d",d[+el.dataset.c]));
+    }
+    // os nomes esperam a câmera parar: recalcular a cada quadro do arrasto faria a letra pular
+    if(mostra[0]||E.temNomes){clearTimeout(E.t);E.t=setTimeout(pintarNomes,140);}
+  },[vistaDoMapa,pintarNomes]);
+
   /* ── câmera: mexe no viewBox, não numa transform. Assim o traço e
        o raio dos pontos continuam sendo decididos por nós, em pixels
        de tela, e não esticam junto com o zoom ── */
@@ -12137,7 +12300,8 @@ function MapaView({rows,excludedTSS}){
       // isto o norte, que é onde quase tudo acontece, vira um borrão
       const cabe=cx&&cx.w*s>el.textContent.length*px*0.58*1.08&&cx.h*s>px*2.1;
       el.style.display=(el.dataset.sel==="1"||cabe)?"":"none";});
-  },[BB,caixas]);
+    pintarRuas();
+  },[BB,caixas,pintarRuas]);
 
   /* `folga` é a sobra em volta do que se quer ver. Ao abrir um setor
      ela é pequena (0,06): a ideia é justamente encostar nele. Ao
@@ -12165,7 +12329,7 @@ function MapaView({rows,excludedTSS}){
 
   const aproximar=useCallback((telaX,telaY,novoK)=>{
     const c=camRef.current,vp=vpRef.current;if(!vp)return;
-    const n=Math.max(1,Math.min(16,novoK)),r=vp.getBoundingClientRect(),s=c.k*c.esc0;
+    const n=Math.max(1,Math.min(RUAS_ZOOM_MAX,novoK)),r=vp.getBoundingClientRect(),s=c.k*c.esc0;
     const ox=(r.width-BB.w*c.esc0)/2,oy=(r.height-BB.h*c.esc0)/2;
     const ux=(telaX-r.left-ox)/s+(c.cx-BB.w/2/c.k);
     const uy=(telaY-r.top-oy)/s+(c.cy-BB.h/2/c.k);
@@ -12218,7 +12382,7 @@ function MapaView({rows,excludedTSS}){
 
   // a cada repintura o React refaz os <circle>, e eles nascem sem o
   // raio em pixels de tela — quem devolve é a câmera
-  useEffect(()=>{aplicarCamera();},[visiveis,setorSel,aplicarCamera]);
+  useEffect(()=>{aplicarCamera();},[visiveis,setorSel,aplicarCamera,ruasOk]);
   useEffect(()=>{if(coords)enquadrar(null);},[coords,enquadrar]);
 
   const voltarAoMapa=useCallback(()=>{setSetorSel(null);enquadrarFamilia();},[enquadrarFamilia]);
@@ -12327,7 +12491,7 @@ function MapaView({rows,excludedTSS}){
       {/* mapa */}
       <div style={{...painel,padding:10}}>
         <div style={{display:"flex",alignItems:"center",gap:7,flexWrap:"wrap",marginBottom:8}}>
-          <button onClick={()=>{camRef.current.k=Math.min(16,camRef.current.k*1.4);aplicarCamera();}} style={btnTiny}>＋</button>
+          <button onClick={()=>{camRef.current.k=Math.min(RUAS_ZOOM_MAX,camRef.current.k*1.4);aplicarCamera();}} style={btnTiny}>＋</button>
           <button onClick={()=>{camRef.current.k=Math.max(1,camRef.current.k*0.71);aplicarCamera();}} style={btnTiny}>－</button>
           {/* Com um setor aberto, o botão deixa de ser "reenquadrar" e
               passa a ser a saída — em destaque, porque a tela está num
@@ -12365,6 +12529,15 @@ function MapaView({rows,excludedTSS}){
                 onPointerEnter={e=>mostrarDica(e,{tipo:"setor",setor:s.setor,v})}
                 onPointerLeave={()=>setDica(null)}/>;
             })}
+            {/* as ruas: por cima do fundo dos setores, por baixo dos pontos.
+                Não recebem clique nem mouse — quem responde continua
+                sendo o setor embaixo delas. */}
+            <g ref={ruasGRef} fill="none" strokeLinecap="round" strokeLinejoin="round" style={{pointerEvents:"none"}}>
+              {[3,2,1,0].map(c=><path key={c} data-c={c} stroke={RUAS_COR[c]} strokeWidth={RUAS_TRACO[c]}
+                vectorEffect="non-scaling-stroke"/>)}
+              <g data-nomes="1" fill="#eef2f7" stroke="#0b1220" strokeLinejoin="round" paintOrder="stroke"
+                fontWeight={600} style={{fontFamily:FONTE_UI}}/>
+            </g>
             {pontos.map((o,i)=>{
               const [bx,by]=proj(o.la,o.lo);
               return <circle key={i} data-os="1" data-fora={o.fora?"1":"0"}
@@ -12392,6 +12565,11 @@ function MapaView({rows,excludedTSS}){
           <span style={{display:"inline-flex",alignItems:"center",gap:4}}>quantidade por setor
             {MAPA_FUNDO.map(c=><u key={c} style={{width:17,height:10,display:"inline-block",background:c,border:`1px solid ${MAPA_TRACO}`,textDecoration:"none"}}/>)}
           </span>
+          {/* o crédito é exigência da licença do OpenStreetMap */}
+          {ruasOk===true&&<span style={{marginLeft:"auto",color:C.textDim}}>aproxime para ver as ruas · ruas{" "}
+            <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer"
+              style={{color:C.textDim}}>© OpenStreetMap</a></span>}
+          {ruasOk===false&&<span style={{marginLeft:"auto",color:C.amber||C.textDim}}>as ruas não carregaram — recarregue a página</span>}
         </div>
       </div>
 
