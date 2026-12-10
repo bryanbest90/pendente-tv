@@ -80,12 +80,16 @@ deles como estimativa.
 
 ## O que está aberto
 
-- **RODAR `sql/visual_novo.sql`** (10/12/2026). Liga o visual novo só
-  para a conta do Bryan; sem o arquivo o site fica igual para todos.
-  Entrou a primeira camada (cores, letras, menu na lateral, tema
-  claro/escuro). **O que falta é o miolo das abas**, seguindo o
-  protótipo do canvas — aba por aba, com ele olhando online e
-  dizendo o que ajustar. Ver "Visual novo" no `CLAUDE.md`.
+- **RODAR `sql/idg_periodo.sql` e colar o resultado** (10/12/2026).
+  Faz a aba IDG ler o período num pedido só; sem o arquivo ela
+  funciona como antes (lerda). As linhas do fim medem o antes e o
+  depois no banco de verdade.
+
+- **O VISUAL NOVO É O DE TODOS desde 10/12/2026**, com as letras do
+  sistema. O `sql/visual_novo.sql` não precisa mais ser rodado por
+  ninguém. Falta o miolo das abas seguir o protótipo do canvas (aba
+  por aba) e acertar as cores escritas direto no código, que ficam
+  apagadas no tema claro. Ver "Visual novo" no `CLAUDE.md`.
 
 - **RODAR `sql/diag_producao.sql` e colar o resultado** (10/12/2026).
   O botão "Relatório do período" da Produção demorava dezenas de
@@ -300,10 +304,11 @@ poupa a recontagem inteira na conversa seguinte.
 
 <!-- RETRATO AUTOMATICO - nao edite daqui para baixo, o script reescreve -->
 
-_Retrato de 10/12/2026 13:34, escrito por `scripts/onde_paramos.sh`._
+_Retrato de 10/12/2026 13:55, escrito por `scripts/onde_paramos.sh`._
 
 ### Últimos 12 commits
 
+- `9a946eb` Visual novo: tema no canto de cima à direita, unidades acima do menu — _10/12_
 - `6e501d1` Guarda no repositório o teste que compara o visual antes e depois — _10/12_
 - `ef9570a` Visual novo, só para quem tem perfis.visual_novo — _10/12_
 - `6ae697d` Relatório do período: coluna Total (executados + improdutivas) nas duas tabelas — _10/12_
@@ -315,7 +320,6 @@ _Retrato de 10/12/2026 13:34, escrito por `scripts/onde_paramos.sh`._
 - `31e1530` CONVIAS: views leves, com a conferência dentro do arquivo — _09/12_
 - `f5f9924` diag_convias: função fechada + SELECT, sem tabela temporária — _09/12_
 - `6652d75` CONVIAS diz por que a leitura falhou; reincidência aberta a toda conta liberada — _09/12_
-- `db7ea3f` Cadastro: lista de ruas de tabela pronta, e demora do banco nao vira erro — _09/12_
 
 ### Arquivos de SQL, do mais novo para o mais velho
 
@@ -340,9 +344,9 @@ mexido e ainda não rodado no Supabase é o que costuma faltar.
 
 ### Mexido nos últimos 7 dias
 
-- `src/App.jsx` — 37 commits
-- `CLAUDE.md` — 30 commits
-- `ONDE_PARAMOS.md` — 21 commits
+- `src/App.jsx` — 38 commits
+- `CLAUDE.md` — 31 commits
+- `ONDE_PARAMOS.md` — 22 commits
 - `src/convias.js` — 8 commits
 - `sql/admin_acesso.sql` — 4 commits
 - `sql/convias_coleta.sql` — 3 commits

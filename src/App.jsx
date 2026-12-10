@@ -400,8 +400,8 @@ const A = (cor,hex)=>{
   return `color-mix(in srgb, ${cor} ${Math.round(parseInt(hex,16)/2.55)}%, transparent)`;
 };
 const CSS_VISUAL = `:root{--c-bg:#0a0f1a;--c-card:#111827;--c-card-alt:#0d1321;--c-border:#1e293b;--c-accent:#3b82f6;--c-accent-bg:rgba(59,130,246,0.06);--c-green:#10b981;--c-green-bg:rgba(16,185,129,0.08);--c-green-border:rgba(16,185,129,0.25);--c-red:#ef4444;--c-red-bg:rgba(239,68,68,0.08);--c-red-border:rgba(239,68,68,0.25);--c-text:#f1f5f9;--c-text-muted:#94a3b8;--c-text-dim:#64748b;--c-header-bg:#0f172a;--c-row-hover:rgba(59,130,246,0.04);--c-amber:#f59e0b;--c-amber-bg:rgba(245,158,11,0.08);--c-sidebar:#0c1222;--c-side-hover:rgba(59,130,246,0.08);--c-side-active:rgba(59,130,246,0.14);--c-scheme:dark;--f-ui:Saira,-apple-system,"Segoe UI",sans-serif;--f-num:"Azeret Mono",ui-monospace,SFMono-Regular,monospace;--f-num-ls:-0.04em;--f-tit:"Azeret Mono",ui-monospace,monospace;--raio:2px;}
-:root[data-visual="novo"]{--c-bg:#0d1117;--c-card:#131a22;--c-card-alt:#0f151d;--c-border:#263241;--c-accent:#5cb8f5;--c-accent-bg:rgba(92,184,245,0.10);--c-green:#46d39a;--c-green-bg:rgba(70,211,154,0.10);--c-green-border:rgba(70,211,154,0.30);--c-red:#ff7a7a;--c-red-bg:rgba(255,122,122,0.10);--c-red-border:rgba(255,122,122,0.32);--c-text:#e8edf3;--c-text-muted:#a3afbf;--c-text-dim:#8795a7;--c-header-bg:#161e28;--c-row-hover:rgba(92,184,245,0.06);--c-amber:#f0b860;--c-amber-bg:rgba(240,184,96,0.10);--c-sidebar:#0a0e13;--c-side-hover:rgba(92,184,245,0.08);--c-side-active:rgba(92,184,245,0.14);--c-scheme:dark;--f-ui:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;--f-num:Inter,system-ui,sans-serif;--f-num-ls:0;--f-tit:"Space Grotesk",Inter,system-ui,sans-serif;--raio:9px;}
-:root[data-visual="novo"][data-tema="claro"]{--c-bg:#f2f4f7;--c-card:#ffffff;--c-card-alt:#f5f7fa;--c-border:#dde3ea;--c-accent:#0a66c2;--c-accent-bg:rgba(10,102,194,0.07);--c-green:#0b7a4b;--c-green-bg:rgba(11,122,75,0.08);--c-green-border:rgba(11,122,75,0.30);--c-red:#c2271e;--c-red-bg:rgba(194,39,30,0.07);--c-red-border:rgba(194,39,30,0.30);--c-text:#131a22;--c-text-muted:#4a5666;--c-text-dim:#5b6777;--c-header-bg:#f5f7fa;--c-row-hover:rgba(10,102,194,0.05);--c-amber:#8a5a00;--c-amber-bg:rgba(138,90,0,0.09);--c-sidebar:#ffffff;--c-side-hover:rgba(10,102,194,0.06);--c-side-active:rgba(10,102,194,0.10);--c-scheme:light;}
+:root[data-visual="novo"]{--c-bg:#0d1117;--c-card:#131a22;--c-card-alt:#0f151d;--c-border:#263241;--c-accent:#5cb8f5;--c-accent-bg:rgba(92,184,245,0.10);--c-green:#46d39a;--c-green-bg:rgba(70,211,154,0.10);--c-green-border:rgba(70,211,154,0.30);--c-red:#ff7a7a;--c-red-bg:rgba(255,122,122,0.10);--c-red-border:rgba(255,122,122,0.32);--c-text:#e8edf3;--c-text-muted:#b6c0cd;--c-text-dim:#9ba8b8;--c-header-bg:#161e28;--c-row-hover:rgba(92,184,245,0.06);--c-amber:#f0b860;--c-amber-bg:rgba(240,184,96,0.10);--c-sidebar:#0a0e13;--c-side-hover:rgba(92,184,245,0.08);--c-side-active:rgba(92,184,245,0.14);--c-scheme:dark;--f-ui:"Segoe UI",system-ui,-apple-system,Roboto,"Helvetica Neue",Arial,sans-serif;--f-num:"Segoe UI",system-ui,-apple-system,Roboto,"Helvetica Neue",Arial,sans-serif;--f-num-ls:0;--f-tit:"Segoe UI",system-ui,-apple-system,Roboto,"Helvetica Neue",Arial,sans-serif;--raio:9px;}
+:root[data-visual="novo"][data-tema="claro"]{--c-bg:#f2f4f7;--c-card:#ffffff;--c-card-alt:#f5f7fa;--c-border:#dde3ea;--c-accent:#0a66c2;--c-accent-bg:rgba(10,102,194,0.07);--c-green:#0b7a4b;--c-green-bg:rgba(11,122,75,0.08);--c-green-border:rgba(11,122,75,0.30);--c-red:#c2271e;--c-red-bg:rgba(194,39,30,0.07);--c-red-border:rgba(194,39,30,0.30);--c-text:#131a22;--c-text-muted:#3d4856;--c-text-dim:#525e6e;--c-header-bg:#f5f7fa;--c-row-hover:rgba(10,102,194,0.05);--c-amber:#8a5a00;--c-amber-bg:rgba(138,90,0,0.09);--c-sidebar:#ffffff;--c-side-hover:rgba(10,102,194,0.06);--c-side-active:rgba(10,102,194,0.10);--c-scheme:light;}
 `;
 if(typeof document!=="undefined"&&!document.getElementById("pt-visual")){
   const st=document.createElement("style"); st.id="pt-visual"; st.textContent=CSS_VISUAL; document.head.appendChild(st);
@@ -412,6 +412,21 @@ function aplicarVisual(novo,tema){
   if(novo){ r.dataset.visual="novo"; r.dataset.tema=tema==="claro"?"claro":"escuro"; }
   else{ delete r.dataset.visual; delete r.dataset.tema; }
 }
+/* O VISUAL NOVO É O DE TODO MUNDO (Bryan, 10/12/2026: "pode aplicar
+   para todos"). O de sempre continua inteiro no código e na folha de
+   estilo, e dá para voltar a ele NESTE navegador abrindo o site com
+   `?visual=antigo` no endereço (e `?visual=novo` desfaz). A escolha
+   fica guardada. Para voltar o site inteiro, é trocar o `true` do
+   fim desta função. */
+function visualDaqui(){
+  try{
+    const q=new URLSearchParams(location.search).get("visual");
+    if(q==="antigo"||q==="novo") localStorage.setItem("pt-visual",q);
+    if(localStorage.getItem("pt-visual")==="antigo") return false;
+  }catch{}
+  return true;
+}
+const VISUAL_DAQUI = visualDaqui();
 function lerTema(){try{return localStorage.getItem("pt-tema")==="claro"?"claro":"escuro";}catch{return "escuro";}}
 
 /* ── Storage ── */
@@ -1164,6 +1179,30 @@ async function fetchDetalhePeriodo(tok,ini,fim,fams){
 // em mil DEVOLVENDO 200. Já nos mordeu uma vez, no gráfico de entradas.
 async function fetchIdg(tok,diaIni,diaFim){
   const H=authHeaders(tok);
+  /* UMA LEITURA SÓ, pela `idg_periodo` (sql/idg_periodo.sql).
+     O caminho de baixo pede a view de mil em mil linhas, e o
+     PostgREST refaz a view INTEIRA a cada pedido — um mês são cinco
+     ou seis execuções da mesma conta pesada em cima da `execucao`,
+     que ficou cinco vezes maior em 07/12. A função devolve o período
+     num pedido só (um jsonb, que o corte de mil linhas não alcança).
+     É GET de propósito: leitura que demora ganha a segunda chance do
+     `fetch` lá de cima; POST não ganharia.
+     O DESFAZER ESTÁ AQUI: sem a função (404 / PGRST202) segue o
+     caminho de sempre. Qualquer OUTRA falha é mostrada, e não
+     engolida — o laço de baixo tentava de novo com outras colunas a
+     cada tropeço, e um soluço do banco virava a aba relida quatro
+     vezes. (Bryan, 10/12/2026: "a aba do IDG também está lerda") */
+  {
+    const r=await fetch(SUPABASE_URL+`/rest/v1/rpc/idg_periodo?p_ini=${diaIni}&p_fim=${diaFim}`,{headers:H});
+    if(r.ok){ const d=await r.json(); if(Array.isArray(d)) return d; }
+    else{
+      const t=await r.text();
+      if(!(r.status===404||/PGRST202|42883/.test(t))){
+        if(/57014|statement timeout/.test(t)) throw new Error("o banco demorou para responder. Tente de novo em alguns segundos; não há nada quebrado.");
+        throw new Error(r.status+" "+t.slice(0,160));
+      }
+    }
+  }
   const BASE="numero_os,cod_tss,tss,dia,equipe,resultado,executado,familia,bairro,atc,indicador,prazo,tipo_prazo,tempo_atendimento,veredito,data_competencia,data_execucao";
   // `no_espelho` só existe depois do sql/isap_espelho.sql. Pedir uma
   // coluna que não existe faz o PostgREST recusar a consulta inteira —
@@ -5438,12 +5477,15 @@ function Icone({d,s=18}){
   return <svg aria-hidden="true" width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"
     strokeLinecap="round" strokeLinejoin="round" style={{flexShrink:0}}>{String(d||"").split("|").map((p,i)=><path key={i} d={p}/>)}</svg>;
 }
-/* O BOTÃO DE TEMA fica no canto de cima, à direita da página — "vejo
-   mais comumente assim" (Bryan, 10/12/2026). Nasceu no rodapé da
-   lateral e saiu de lá no mesmo dia. A escolha fica guardada neste
-   navegador (`pt-tema`). */
+/* O BOTÃO DE TEMA fica NA LINHA DO TÍTULO, encostado na borda direita
+   dos painéis — e não no canto da janela. Terceira posição no mesmo
+   dia: nasceu no rodapé da lateral; foi para o canto de cima da
+   página ("vejo mais comumente assim"); e, vendo na tela, o Bryan
+   pediu "na mesma linha do painel, no limite da direita". Numa tela
+   larga o canto da janela fica longe do conteúdo, que é centrado. A
+   escolha fica guardada neste navegador (`pt-tema`). */
 function BotaoTema({tema,setTema}){
-  return <div role="group" aria-label="Tema" style={{position:"absolute",top:18,right:20,zIndex:5,display:"flex",gap:2,padding:3,
+  return <div role="group" aria-label="Tema" style={{position:"absolute",top:2,right:0,zIndex:5,display:"flex",gap:2,padding:3,
     borderRadius:10,background:C.card,border:`1px solid ${C.border}`}}>
     {[["escuro","Escuro","lua"],["claro","Claro","sol"]].map(([k,rot,ic])=>{const on=tema===k;
       return <button key={k} onClick={()=>setTema(k)} aria-pressed={on}
@@ -12434,13 +12476,15 @@ export default function App(){
   const [auditoria,setAuditoria]=useState(null);
 
   const [sess,setSess]=useState(null);          // sessão do Supabase Auth (só a aba Produção usa)
-  /* O VISUAL NOVO É DE QUEM TEM `perfis.visual_novo`. É chamado AQUI,
+  /* O VISUAL (novo para todos desde 10/12/2026; ver `visualDaqui`;
+     a coluna `perfis.visual_novo` foi o ensaio e não decide mais
+     nada). A troca é chamada AQUI,
      no corpo, e não num efeito: o `A()` (cor com transparência) lê a
      escolha na hora de desenhar, e os filhos desenham depois desta
      linha, na mesma passada. Num efeito, a primeira tela sairia com o
      brilho na cor antiga. A chamada só troca dois atributos da
      página, e repetir não custa nada. */
-  const visualNovo=!!sess?.perfil?.visual_novo;
+  const visualNovo=VISUAL_DAQUI;
   const [tema,setTemaCru]=useState(lerTema);
   const setTema=t=>{setTemaCru(t);try{localStorage.setItem("pt-tema",t);}catch{}};
   aplicarVisual(visualNovo,tema);
@@ -13041,8 +13085,7 @@ export default function App(){
         (Bryan reparou, 27/11/2026)
         Os outros sticky do site são cabeçalhos de tabela dentro de
         modais, que têm área de rolagem própria — esses não mudam. */}
-    <div style={visualNovo?{flex:1,padding:"24px 16px",minHeight:"100vh",position:"relative"}:{flex:1,padding:"24px 16px",minHeight:"100vh"}}>
-      {visualNovo&&<BotaoTema tema={tema} setTema={setTema}/>}
+    <div style={{flex:1,padding:"24px 16px",minHeight:"100vh"}}>
       <div style={{maxWidth:activeTab==="producao"||activeTab==="itinerario"||activeTab==="etiquetas"||activeTab==="cadastro"||activeTab==="idg"||activeTab==="analise"||activeTab==="convias"?1180:960,margin:"0 auto"}}>
 
         {/* Tarja da subida recusada.
@@ -13066,7 +13109,8 @@ export default function App(){
             </div>
           </div>}
 
-        <div style={{marginBottom:visualNovo?18:24,textAlign:visualNovo?"left":"center"}}>
+        <div style={{marginBottom:visualNovo?18:24,textAlign:visualNovo?"left":"center",position:visualNovo?"relative":undefined}}>
+          {visualNovo&&<BotaoTema tema={tema} setTema={setTema}/>}
           <h1 style={visualNovo
             ? {fontSize:26,fontWeight:600,margin:0,letterSpacing:"-0.02em",color:C.text,fontFamily:"var(--f-tit)",lineHeight:1.15}
             : {fontSize:17,fontWeight:500,margin:0,letterSpacing:"0.2em",textTransform:"uppercase",color:C.text,fontFamily:FONTE_NUM}}>

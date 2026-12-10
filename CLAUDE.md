@@ -686,7 +686,54 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   **Não escrever esse conserto antes de ler a medida** — nem a view
   viva, que o diagnóstico também devolve.
 
-## Visual novo (só para quem tem `perfis.visual_novo`)
+## IDG — a aba que estava lerda
+
+- **A ABA LÊ O PERÍODO NUM PEDIDO SÓ, pela `idg_periodo(início, fim)`**
+  (`sql/idg_periodo.sql`). *(Bryan, 10/12/2026: "a aba do IDG também
+  está lerda".)* É o mesmo mal da Produção: o site pedia a
+  `v_idg_seguro` de mil em mil, e cada pedido refaz a view inteira em
+  cima da `execucao`. A função NÃO mexe na view nem na conta: lê a
+  `v_idg_seguro` que estiver no banco (`to_jsonb` da linha, então
+  serve com ou sem o `no_espelho`) e roda como quem chama — a trava
+  do `pode_idg` continua na view. É chamada por GET, para ganhar a
+  segunda chance do `fetch` quando o banco demora.
+
+- **O desfazer está no site:** sem a função (404 / `PGRST202`) ele lê
+  paginado, como sempre. **E falha deixou de ser engolida:** o laço
+  antigo tentava de novo com outras colunas a cada tropeço, e um
+  soluço do banco virava a aba relida até quatro vezes, calada.
+
+- **Medido num navegador, com views de mentira de 700 ms:** um pedido
+  em vez de cinco, 0,8 s em vez de 4,3 s, e a aba mostrando a mesma
+  coisa nos dois caminhos. **O banco de verdade eu não medi** — a
+  conferência do fim do arquivo (`diag_idg`) mede o antes e o depois
+  como a conta de quem vê o IDG, e devolve a view viva. Um pedido só
+  ainda custa UMA passada pela `execucao`; se frio ele passar dos
+  8 s, o conserto seguinte é na view, e começa por ler essa medida.
+
+## Visual novo (o de todo mundo desde 10/12/2026)
+
+- **É O PADRÃO PARA TODOS.** *(Bryan, 10/12/2026: "pode aplicar para
+  todos".)* Nasceu de manhã só para a conta dele, pela coluna
+  `perfis.visual_novo`, e virou o de todos à tarde. **A coluna não
+  decide mais nada** — quem decide é o `visualDaqui()` do
+  `src/App.jsx`. O visual de sempre continua inteiro no código, e dá
+  para voltar a ele num navegador abrindo o site com
+  `?visual=antigo` (o `?visual=novo` desfaz; fica guardado em
+  `pt-visual`). Para voltar o site inteiro é uma linha, o `true` do
+  fim daquela função.
+
+- **AS LETRAS SÃO AS DO SISTEMA (Segoe UI no Windows), e foi pedido
+  dele.** *("as fontes têm que ser mais nítidas, algumas vezes um 3
+  parece um 5... muitas pessoas que usam são bem limitadas".)* A
+  primeira versão usava Inter e Space Grotesk, baixadas da internet;
+  letra baixada sai mais mole em monitor comum, e a do sistema é a
+  que o Windows desenha mais nítida em tamanho pequeno. Os cinzas do
+  texto pequeno também ficaram mais claros. **Não trocar por fonte
+  "mais bonita" sem ele ver na tela dele** — eu não tenho como ver o
+  Segoe UI daqui (a máquina de teste é Linux e cai na reserva).
+  **Quem lê este site não pode ter de adivinhar número.**
+
 
 - **AS CORES DO SITE SÃO VARIÁVEIS DO CSS, e o visual é trocado num
   lugar só.** *(Bryan, 10/12/2026: "vamos aplicar, para eu ver isso
@@ -708,7 +755,9 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   NUNCA `${C.red}55`.** "var(--c-red)55" não é cor, e o navegador
   joga a regra fora calado — sem erro, a borda só some. No visual de
   sempre o `A` devolve exatamente o hex de antes (`#ef444455`), e não
-  `color-mix`, que navegador velho (a TV) pode não conhecer. Cor que
+  `color-mix`, que navegador velho (a TV) pode não conhecer. **No
+  visual novo ele usa `color-mix`** — numa TV antiga alguns brilhos e
+  bordas coloridas podem não aparecer; é enfeite, não dado. Cor que
   não é do `C` (as das etiquetas são hex fixo) passa pelo `A` sem
   mudar.
 
@@ -716,11 +765,11 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   O `A()` lê a escolha na hora de desenhar; num efeito, a primeira
   tela sairia com os brilhos na cor antiga.
 
-- **Quem vê é a coluna `perfis.visual_novo`** (`sql/visual_novo.sql`).
-  O nome não começa com `pode_` de propósito: a `conta_liberada()`
-  conta toda coluna `pode_...` como permissão, e esta é só aparência.
-  Sem a coluna o site entra igual — é mais um degrau na leitura do
-  perfil. O tema (claro/escuro) fica no navegador (`pt-tema`).
+- **A coluna `perfis.visual_novo`** (`sql/visual_novo.sql`) foi o
+  ensaio de um dia e ficou sem função; o site ainda a pede no perfil
+  e ignora. O nome não começa com `pode_` de propósito: a
+  `conta_liberada()` conta toda coluna `pode_...` como permissão. O
+  tema (claro/escuro) fica no navegador (`pt-tema`).
 
 - **O QUE ENTROU É A PRIMEIRA CAMADA, não o protótipo inteiro:**
   cores, letras, cantos, o menu na lateral (a mesma `abasVisiveis` da
@@ -730,9 +779,12 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   tabelas que ordenam em todas as abas) — entra aba por aba, e sempre
   atrás do `visualNovo`.
 
-- **O botão de tema fica no CANTO DE CIMA, À DIREITA, e as unidades
-  ficam ACIMA do menu.** *(Bryan, 10/12/2026: "a parte do tema deve
-  ficar lá no canto direito superior, vejo mais comumente assim" e
+- **O botão de tema fica NA LINHA DO TÍTULO, encostado na borda
+  direita dos painéis, e as unidades ficam ACIMA do menu.** O botão
+  mudou de lugar três vezes no mesmo dia (rodapé da lateral → canto
+  da janela → linha do título); a última palavra dele foi "na mesma
+  linha do painel, no limite da direita". *(Bryan, 10/12/2026: "a
+  parte do tema deve ficar lá no canto direito superior" e
   "as unidades devem ficar acima das abas... diminuir para tentar
   caber todo o menu sem ter que scrollar".)* Por isso a lateral do
   visual novo é apertada de propósito: unidade e Notas numa linha só,
