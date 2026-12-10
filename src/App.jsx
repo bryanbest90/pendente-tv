@@ -152,10 +152,10 @@ for(const [fam,gs] of Object.entries(SUBGRUPOS)){
      de trabalho vira ruído
    · canto reto e nenhum emoji
    ───────────────────────────────────────────────────────── */
-const FONTE_UI  = `Saira,-apple-system,"Segoe UI",sans-serif`;
-const FONTE_NUM = `"Azeret Mono",ui-monospace,SFMono-Regular,monospace`;
-const numStyle  = {fontFamily:FONTE_NUM,fontVariantNumeric:"tabular-nums",letterSpacing:"-0.04em"};
-const RAIO      = 2;
+const FONTE_UI  = "var(--f-ui)";
+const FONTE_NUM = "var(--f-num)";
+const numStyle  = {fontFamily:FONTE_NUM,fontVariantNumeric:"tabular-nums",letterSpacing:"var(--f-num-ls)"};
+const RAIO      = "var(--raio)";
 
 // GARANTIA entrou em 06/10/2026: e servico de verificacao de garantia,
 // nao faz parte da carteira que a gente mede. Continua aqui — mas veja
@@ -367,16 +367,52 @@ const EXCLUDED_TSS_GLOBAL = [
 const EXCLUDED_TSS_GLOBAL_NORM = new Set(EXCLUDED_TSS_GLOBAL.map(norm));
 const isGloballyExcludedTss = tss => EXCLUDED_TSS_GLOBAL_NORM.has(norm(tss||""));
 
-const C = {
-  bg:"#0a0f1a",card:"#111827",cardAlt:"#0d1321",border:"#1e293b",
-  accent:"#3b82f6",accentBg:"rgba(59,130,246,0.06)",
-  green:"#10b981",greenBg:"rgba(16,185,129,0.08)",greenBorder:"rgba(16,185,129,0.25)",
-  red:"#ef4444",redBg:"rgba(239,68,68,0.08)",redBorder:"rgba(239,68,68,0.25)",
-  text:"#f1f5f9",textMuted:"#94a3b8",textDim:"#64748b",
-  headerBg:"#0f172a",rowHover:"rgba(59,130,246,0.04)",
-  amber:"#f59e0b",amberBg:"rgba(245,158,11,0.08)",
-  sidebar:"#0c1222",sideHover:"rgba(59,130,246,0.08)",sideActive:"rgba(59,130,246,0.14)",
+/* ══════════════════════════════════════════════════════════
+   AS CORES SÃO VARIÁVEIS, E O VISUAL É TROCADO NUM LUGAR SÓ
+   ══════════════════════════════════════════════════════════
+
+   O `C` continua sendo o que o arquivo inteiro usa — mais de mil
+   lugares —, mas cada cor agora é uma variável do CSS. Quem decide o
+   valor é a folha de estilo logo abaixo: o visual de sempre no
+   `:root`, o novo em `[data-visual="novo"]`, e o novo claro em
+   `[data-tema="claro"]`. Trocar de visual é trocar dois atributos na
+   página; nenhum componente precisa saber.
+
+   O VISUAL DE SEMPRE NÃO MUDA UM PIXEL: os valores do `:root` são os
+   mesmos que estavam escritos aqui, um a um (`C_ANTIGO`). O novo é só
+   de quem tem `perfis.visual_novo` — por enquanto o Bryan, que pediu
+   para ver online antes de liberar. (10/12/2026)
+
+   A ÚNICA COISA QUE VARIÁVEL NÃO FAZ é a cor com transparência colada
+   no fim (`${A(C.red,"55")}`): "var(--c-red)55" não é cor nenhuma, e o
+   navegador joga a regra fora calado. Por isso existe o `A(cor, hex)`.
+   No visual de sempre ele devolve EXATAMENTE o que havia antes
+   (`#ef444455`), e não `color-mix`, que navegador velho — a TV — pode
+   não conhecer. Cor nova com transparência: sempre pelo `A`. */
+const C_ANTIGO = {"bg": "#0a0f1a", "card": "#111827", "cardAlt": "#0d1321", "border": "#1e293b", "accent": "#3b82f6", "accentBg": "rgba(59,130,246,0.06)", "green": "#10b981", "greenBg": "rgba(16,185,129,0.08)", "greenBorder": "rgba(16,185,129,0.25)", "red": "#ef4444", "redBg": "rgba(239,68,68,0.08)", "redBorder": "rgba(239,68,68,0.25)", "text": "#f1f5f9", "textMuted": "#94a3b8", "textDim": "#64748b", "headerBg": "#0f172a", "rowHover": "rgba(59,130,246,0.04)", "amber": "#f59e0b", "amberBg": "rgba(245,158,11,0.08)", "sidebar": "#0c1222", "sideHover": "rgba(59,130,246,0.08)", "sideActive": "rgba(59,130,246,0.14)"};
+const C = Object.fromEntries(Object.keys(C_ANTIGO).map(k=>[k,"var(--c-"+k.replace(/[A-Z]/g,m=>"-"+m.toLowerCase())+")"]));
+let VISUAL_NOVO = false;
+const A = (cor,hex)=>{
+  /* Cor que não é variável (as das etiquetas, por exemplo, são hex
+     fixo) continua colando o sufixo, como sempre. */
+  if(typeof cor!=="string"||!cor.startsWith("var(")) return cor+hex;
+  if(!VISUAL_NOVO){ const k=Object.keys(C).find(x=>C[x]===cor); return (k?C_ANTIGO[k]:cor)+hex; }
+  return `color-mix(in srgb, ${cor} ${Math.round(parseInt(hex,16)/2.55)}%, transparent)`;
 };
+const CSS_VISUAL = `:root{--c-bg:#0a0f1a;--c-card:#111827;--c-card-alt:#0d1321;--c-border:#1e293b;--c-accent:#3b82f6;--c-accent-bg:rgba(59,130,246,0.06);--c-green:#10b981;--c-green-bg:rgba(16,185,129,0.08);--c-green-border:rgba(16,185,129,0.25);--c-red:#ef4444;--c-red-bg:rgba(239,68,68,0.08);--c-red-border:rgba(239,68,68,0.25);--c-text:#f1f5f9;--c-text-muted:#94a3b8;--c-text-dim:#64748b;--c-header-bg:#0f172a;--c-row-hover:rgba(59,130,246,0.04);--c-amber:#f59e0b;--c-amber-bg:rgba(245,158,11,0.08);--c-sidebar:#0c1222;--c-side-hover:rgba(59,130,246,0.08);--c-side-active:rgba(59,130,246,0.14);--c-scheme:dark;--f-ui:Saira,-apple-system,"Segoe UI",sans-serif;--f-num:"Azeret Mono",ui-monospace,SFMono-Regular,monospace;--f-num-ls:-0.04em;--f-tit:"Azeret Mono",ui-monospace,monospace;--raio:2px;}
+:root[data-visual="novo"]{--c-bg:#0d1117;--c-card:#131a22;--c-card-alt:#0f151d;--c-border:#263241;--c-accent:#5cb8f5;--c-accent-bg:rgba(92,184,245,0.10);--c-green:#46d39a;--c-green-bg:rgba(70,211,154,0.10);--c-green-border:rgba(70,211,154,0.30);--c-red:#ff7a7a;--c-red-bg:rgba(255,122,122,0.10);--c-red-border:rgba(255,122,122,0.32);--c-text:#e8edf3;--c-text-muted:#a3afbf;--c-text-dim:#8795a7;--c-header-bg:#161e28;--c-row-hover:rgba(92,184,245,0.06);--c-amber:#f0b860;--c-amber-bg:rgba(240,184,96,0.10);--c-sidebar:#0a0e13;--c-side-hover:rgba(92,184,245,0.08);--c-side-active:rgba(92,184,245,0.14);--c-scheme:dark;--f-ui:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;--f-num:Inter,system-ui,sans-serif;--f-num-ls:0;--f-tit:"Space Grotesk",Inter,system-ui,sans-serif;--raio:9px;}
+:root[data-visual="novo"][data-tema="claro"]{--c-bg:#f2f4f7;--c-card:#ffffff;--c-card-alt:#f5f7fa;--c-border:#dde3ea;--c-accent:#0a66c2;--c-accent-bg:rgba(10,102,194,0.07);--c-green:#0b7a4b;--c-green-bg:rgba(11,122,75,0.08);--c-green-border:rgba(11,122,75,0.30);--c-red:#c2271e;--c-red-bg:rgba(194,39,30,0.07);--c-red-border:rgba(194,39,30,0.30);--c-text:#131a22;--c-text-muted:#4a5666;--c-text-dim:#5b6777;--c-header-bg:#f5f7fa;--c-row-hover:rgba(10,102,194,0.05);--c-amber:#8a5a00;--c-amber-bg:rgba(138,90,0,0.09);--c-sidebar:#ffffff;--c-side-hover:rgba(10,102,194,0.06);--c-side-active:rgba(10,102,194,0.10);--c-scheme:light;}
+`;
+if(typeof document!=="undefined"&&!document.getElementById("pt-visual")){
+  const st=document.createElement("style"); st.id="pt-visual"; st.textContent=CSS_VISUAL; document.head.appendChild(st);
+}
+function aplicarVisual(novo,tema){
+  VISUAL_NOVO=!!novo;
+  const r=document.documentElement;
+  if(novo){ r.dataset.visual="novo"; r.dataset.tema=tema==="claro"?"claro":"escuro"; }
+  else{ delete r.dataset.visual; delete r.dataset.tema; }
+}
+function lerTema(){try{return localStorage.getItem("pt-tema")==="claro"?"claro":"escuro";}catch{return "escuro";}}
 
 /* ── Storage ── */
 function saveLocal(obj){try{localStorage.setItem("sabesp-filters-v1",JSON.stringify(obj));}catch{}}
@@ -930,7 +966,10 @@ async function fetchPerfil(tok){
      sempre: coluna que não existe faz o PostgREST recusar a consulta
      INTEIRA, e é esta que decide se a pessoa entra no site — quem não
      rodou o sql/admin_acesso.sql continuaria entrando normalmente. */
-  return (await puxar(base+",pode_analise,analise_admin,pode_convias,admin,"+abas))
+  /* `visual_novo` (10/12/2026): mesmo degrau, mesma razão. Sem a
+     coluna, esta primeira tentativa é recusada e a de baixo entra. */
+  return (await puxar(base+",pode_analise,analise_admin,pode_convias,admin,visual_novo,"+abas))
+      ?? (await puxar(base+",pode_analise,analise_admin,pode_convias,admin,"+abas))
       ?? (await puxar(base+",pode_analise,analise_admin,pode_convias,admin"))
       ?? (await puxar(base+",pode_analise,analise_admin,pode_convias"))
       ?? (await puxar(base+",pode_analise,analise_admin"))
@@ -1991,7 +2030,7 @@ function Etiqueta({id,dia,quem,pequena}){
       borderRadius:RAIO,fontSize:pequena?10:10.5,fontWeight:700,letterSpacing:"0.06em",
       whiteSpace:"nowrap",color:vencido?C.red:cor,
       background:vencido?C.redBg:"transparent",
-      border:`1px solid ${vencido?C.redBorder:cor+"55"}`}}>
+      border:`1px solid ${vencido?C.redBorder:A(cor,"55")}`}}>
     {id}{dia&&<span style={{...numStyle,fontWeight:600,opacity:.95}}>{fmtDia(dia)}</span>}
     {quem&&<span style={{fontWeight:600,opacity:.95}}>{quem}</span>}
   </span>;
@@ -2353,7 +2392,7 @@ function NotasModal({notas,rows,onClose,onEditar,filtroInicial}){
           return <span key={t.id} onClick={()=>setFiltro(on?null:t.id)}
             style={{cursor:"pointer",userSelect:"none",padding:"4px 11px",borderRadius:RAIO,fontSize:11,fontWeight:700,
               letterSpacing:"0.05em",display:"inline-flex",gap:6,alignItems:"center",
-              color:on?t.cor:C.textDim,border:`1px solid ${on?t.cor:C.border}`,background:on?t.cor+"14":"transparent"}}>
+              color:on?t.cor:C.textDim,border:`1px solid ${on?t.cor:C.border}`,background:on?A(t.cor,"14"):"transparent"}}>
             {t.id}<span style={{...numStyle,color:on?t.cor:C.textDim}}>{porTag.get(t.id)}</span></span>;})}
       </div>}
       <div style={{overflowY:"auto",flex:1,padding:"10px 14px 16px"}}>
@@ -2424,7 +2463,7 @@ function OuvidoriaRodarModal({sess,onClose}){
       setEstado({tipo:"ok",msg:"Rodando. Leva alguns minutos; as etiquetas aparecem ao clicar em ↻ Atualizar.",link:j.sessao});
     }catch(e){setEstado({tipo:"erro",msg:String(e.message||e)});}
   };
-  const campo={padding:"7px 10px",borderRadius:RAIO,border:`1px solid ${C.border}`,background:C.cardAlt,color:C.text,fontSize:13,fontFamily:"inherit",colorScheme:"dark"};
+  const campo={padding:"7px 10px",borderRadius:RAIO,border:`1px solid ${C.border}`,background:C.cardAlt,color:C.text,fontSize:13,fontFamily:"inherit",colorScheme:"var(--c-scheme)"};
   const pode=lista.length>0&&de&&ate&&de<=ate&&estado?.tipo!=="indo";
   return <div onClick={onClose} style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.75)",zIndex:1100,display:"flex",alignItems:"center",justifyContent:"center",padding:16}}>
     <div onClick={e=>e.stopPropagation()} style={{background:C.card,borderRadius:14,border:`1px solid ${C.border}`,width:"100%",maxWidth:480,padding:20,display:"flex",flexDirection:"column",gap:14}}>
@@ -2452,7 +2491,7 @@ function OuvidoriaRodarModal({sess,onClose}){
       <div style={{display:"flex",justifyContent:"flex-end",gap:8}}>
         <button onClick={onClose} style={{fontSize:12.5,padding:"7px 14px",borderRadius:RAIO,border:`1px solid ${C.border}`,background:"transparent",color:C.textMuted,cursor:"pointer"}}>Fechar</button>
         <button onClick={rodar} disabled={!pode} style={{fontSize:12.5,fontWeight:700,padding:"7px 16px",borderRadius:RAIO,cursor:pode?"pointer":"default",
-          border:`1px solid ${corDaTag("OUVIDORIA")}`,background:corDaTag("OUVIDORIA")+"1a",color:corDaTag("OUVIDORIA"),opacity:pode?1:0.5}}>Rodar</button>
+          border:`1px solid ${corDaTag("OUVIDORIA")}`,background:A(corDaTag("OUVIDORIA"),"1a"),color:corDaTag("OUVIDORIA"),opacity:pode?1:0.5}}>Rodar</button>
       </div>
     </div>
   </div>;
@@ -2775,7 +2814,7 @@ function EquipeModal({equipe,equipes,canteiros,tssTipo,sess,onClose,onSalvou}){
     setIndo(false);
   };
 
-  const campo={padding:"7px 10px",borderRadius:RAIO,border:`1px solid ${C.border}`,background:C.cardAlt,color:C.text,fontSize:13,fontFamily:"inherit",colorScheme:"dark"};
+  const campo={padding:"7px 10px",borderRadius:RAIO,border:`1px solid ${C.border}`,background:C.cardAlt,color:C.text,fontSize:13,fontFamily:"inherit",colorScheme:"var(--c-scheme)"};
   return <div onClick={onClose} style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.75)",zIndex:1100,display:"flex",alignItems:"center",justifyContent:"center",padding:16}}>
     <div onClick={e=>e.stopPropagation()} style={{background:C.card,borderRadius:14,border:`1px solid ${C.border}`,
       width:"100%",maxWidth:620,maxHeight:"90vh",padding:20,display:"flex",flexDirection:"column",gap:14,overflow:"hidden"}}>
@@ -2870,7 +2909,7 @@ function EquipeModal({equipe,equipes,canteiros,tssTipo,sess,onClose,onSalvou}){
         <button onClick={onClose} style={{fontSize:12.5,padding:"7px 14px",borderRadius:RAIO,border:`1px solid ${C.border}`,background:"transparent",color:C.textMuted,cursor:"pointer"}}>Fechar</button>
         <button onClick={gravar} disabled={indo||!sess} title={sess?"":"Precisa estar logado"}
           style={{fontSize:12.5,fontWeight:700,padding:"7px 16px",borderRadius:RAIO,cursor:indo||!sess?"default":"pointer",
-            border:`1px solid ${C.green}55`,background:C.green+"14",color:C.green,opacity:indo||!sess?0.5:1}}>{indo?"Salvando…":"Salvar"}</button>
+            border:`1px solid ${A(C.green,"55")}`,background:A(C.green,"14"),color:C.green,opacity:indo||!sess?0.5:1}}>{indo?"Salvando…":"Salvar"}</button>
       </div>
     </div>
   </div>;
@@ -2905,7 +2944,7 @@ function FrenteTssModal({linhas,sess,onClose,onSalvou}){
     catch(e){ setErro(`${l.tss}: ${e.message||e}`); }
     setIndo(null);
   };
-  const campo={padding:"4px 7px",borderRadius:RAIO,border:`1px solid ${C.border}`,background:C.cardAlt,color:C.text,fontSize:12,fontFamily:"inherit",colorScheme:"dark"};
+  const campo={padding:"4px 7px",borderRadius:RAIO,border:`1px solid ${C.border}`,background:C.cardAlt,color:C.text,fontSize:12,fontFamily:"inherit",colorScheme:"var(--c-scheme)"};
   const nMan=linhas.filter(l=>l.manual).length;
   return <div onClick={onClose} style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.75)",zIndex:1100,display:"flex",alignItems:"center",justifyContent:"center",padding:16}}>
     <div onClick={e=>e.stopPropagation()} style={{background:C.card,borderRadius:14,border:`1px solid ${C.border}`,
@@ -3001,7 +3040,7 @@ function CanteiroModal({canteiros,sess,onClose,onSalvou}){
     setIndo(null);
   };
   const campo={padding:"5px 8px",borderRadius:RAIO,border:`1px solid ${C.border}`,background:C.cardAlt,
-    color:C.text,fontSize:12,fontFamily:"inherit",colorScheme:"dark"};
+    color:C.text,fontSize:12,fontFamily:"inherit",colorScheme:"var(--c-scheme)"};
   return <div onClick={onClose} style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.75)",zIndex:1100,display:"flex",alignItems:"center",justifyContent:"center",padding:16}}>
     <div onClick={e=>e.stopPropagation()} style={{background:C.card,borderRadius:14,border:`1px solid ${C.border}`,
       width:"100%",maxWidth:700,maxHeight:"90vh",padding:20,display:"flex",flexDirection:"column",gap:14,overflowY:"auto"}}>
@@ -3024,7 +3063,7 @@ function CanteiroModal({canteiros,sess,onClose,onSalvou}){
             style={{...campo,flex:1,minWidth:200}}/>
           <input value={v.numero||""} onChange={e=>mexer(k.id,{numero:e.target.value})} placeholder="nº"
             style={{...campo,width:70}}/>
-          <button onClick={()=>buscar(k.id)} style={{...campo,cursor:"pointer",color:C.accent,borderColor:C.accent+"55",background:C.accentBg,fontWeight:700}}>Buscar na biblioteca</button>
+          <button onClick={()=>buscar(k.id)} style={{...campo,cursor:"pointer",color:C.accent,borderColor:A(C.accent,"55"),background:C.accentBg,fontWeight:700}}>Buscar na biblioteca</button>
         </div>
         <div style={{display:"flex",gap:8,flexWrap:"wrap",alignItems:"center"}}>
           <input value={v.colar||""} onChange={e=>mexer(k.id,{colar:e.target.value})}
@@ -3041,7 +3080,7 @@ function CanteiroModal({canteiros,sess,onClose,onSalvou}){
             style={{fontSize:11.5,color:C.accent}}>ver no mapa</a>}
           <div style={{flex:1}}/>
           <button onClick={()=>gravar(k.id)} disabled={indo===k.id||!sess}
-            style={{...campo,cursor:sess?"pointer":"default",color:C.green,borderColor:C.green+"55",background:C.green+"14",
+            style={{...campo,cursor:sess?"pointer":"default",color:C.green,borderColor:A(C.green,"55"),background:A(C.green,"14"),
               fontWeight:700,opacity:sess?1:.45}}>{indo===k.id?"Salvando…":"Salvar"}</button>
         </div>
         {v.aviso&&<div style={{fontSize:11.5,color:v.aviso.includes("não está")?C.amber:C.green}}>{v.aviso}</div>}
@@ -3410,7 +3449,7 @@ function ItinerarioView({rawRows,notas,sess}){
 
   const bt=(txt,fn,cor,on=true)=><button onClick={fn} disabled={!on}
     style={{fontSize:12,fontWeight:700,padding:"6px 14px",borderRadius:RAIO,cursor:on?"pointer":"default",
-      border:`1px solid ${cor}55`,background:cor+"14",color:cor,opacity:on?1:.45}}>{txt}</button>;
+      border:`1px solid ${A(cor,"55")}`,background:A(cor,"14"),color:cor,opacity:on?1:.45}}>{txt}</button>;
   const td={padding:"7px 10px",borderBottom:`1px solid ${C.border}`,fontSize:12.5};
 
   return <div style={{animation:"fadeIn 0.35s ease"}}>
@@ -3419,7 +3458,7 @@ function ItinerarioView({rawRows,notas,sess}){
       <label style={{display:"flex",alignItems:"center",gap:6,fontSize:12,color:C.textDim}}>Dia
         <input type="date" value={dia} onChange={e=>setDia(e.target.value)}
           style={{fontSize:12,fontFamily:FONTE_UI,color:C.accent,background:C.accentBg,border:"1px solid rgba(59,130,246,0.35)",
-            borderRadius:RAIO,padding:"3px 8px",colorScheme:"dark"}}/></label>
+            borderRadius:RAIO,padding:"3px 8px",colorScheme:"var(--c-scheme)"}}/></label>
       <span style={{width:1,height:14,background:C.border}}/>
       <span style={{fontSize:12,color:C.textDim}}>{plano.length} serviços em {new Set(plano.map(p=>p.equipe)).size} equipes ·
         {" "}{prontas.length} livres ·{" "}
@@ -3589,13 +3628,13 @@ function NotaModal({linha,nota,sess,onClose,onSalvou}){
               style={{cursor:"pointer",userSelect:"none",padding:"5px 11px",borderRadius:RAIO,
                 fontSize:11.5,fontWeight:700,letterSpacing:"0.05em",transition:"all 0.12s",
                 color:on?t.cor:C.textDim,border:`1px solid ${on?t.cor:C.border}`,
-                background:on?t.cor+"14":"transparent"}}>{t.id}</span>;})}
+                background:on?A(t.cor,"14"):"transparent"}}>{t.id}</span>;})}
         </div>
         {tags.includes("AGENDADO")&&<div style={{marginTop:9,display:"flex",alignItems:"center",gap:9,flexWrap:"wrap"}}>
           <span style={{fontSize:12,color:C.textMuted}}>Agendado para</span>
           <input type="date" value={dia} onChange={e=>setDia(e.target.value)}
             style={{padding:"7px 10px",borderRadius:RAIO,border:`1px solid ${precisaData?C.redBorder:C.border}`,
-              background:C.cardAlt,color:C.text,fontSize:13,fontFamily:"inherit",colorScheme:"dark"}}/>
+              background:C.cardAlt,color:C.text,fontSize:13,fontFamily:"inherit",colorScheme:"var(--c-scheme)"}}/>
           {precisaData&&<span style={{fontSize:11.5,color:C.red}}>AGENDADO sem data não diz nada — escolha o dia</span>}
         </div>}
         {/* PRIORIDADE sem dono é pressão sem responsável: daqui a um mês
@@ -3789,8 +3828,8 @@ function CoordModal({linha,sess,onClose,onSalvou}){
 
 /* ── Pill / Bar / SummaryCard / Check ── */
 function Pill({value,color,bg,border,onClick,clickable}){
-  return <span onClick={onClick} style={{...numStyle,textShadow:color===C.red?`0 0 14px ${C.red}55`:undefined,display:"inline-flex",alignItems:"center",justifyContent:"center",minWidth:46,padding:"5px 14px",borderRadius:RAIO,fontSize:15,fontWeight:600,color,background:bg,border:`1px solid ${border}`,cursor:clickable?"pointer":"default",transition:"transform 0.1s,box-shadow 0.15s"}}
-    onMouseEnter={e=>{if(clickable){e.currentTarget.style.transform="scale(1.08)";e.currentTarget.style.boxShadow=`0 0 12px ${color}33`;}}}
+  return <span onClick={onClick} style={{...numStyle,textShadow:color===C.red?`0 0 14px ${A(C.red,"55")}`:undefined,display:"inline-flex",alignItems:"center",justifyContent:"center",minWidth:46,padding:"5px 14px",borderRadius:RAIO,fontSize:15,fontWeight:600,color,background:bg,border:`1px solid ${border}`,cursor:clickable?"pointer":"default",transition:"transform 0.1s,box-shadow 0.15s"}}
+    onMouseEnter={e=>{if(clickable){e.currentTarget.style.transform="scale(1.08)";e.currentTarget.style.boxShadow=`0 0 12px ${A(color,"33")}`;}}}
     onMouseLeave={e=>{if(clickable){e.currentTarget.style.transform="scale(1)";e.currentTarget.style.boxShadow="none";}}}>{value}</span>;
 }
 function Bar({prazo,fora,total}){if(!total)return null;const pP=(prazo/total)*100,pF=(fora/total)*100;
@@ -3802,7 +3841,7 @@ function Bar({prazo,fora,total}){if(!total)return null;const pP=(prazo/total)*10
     <div style={{flex:1,position:"relative"}}>
       <div style={{height:7,borderRadius:1,background:C.cardAlt,overflow:"hidden",display:"flex"}}>
         <div style={{width:`${pP}%`,background:C.green,transition:"width 0.5s"}}/>
-        <div style={{width:`${pF}%`,background:C.red,transition:"width 0.5s",boxShadow:`0 0 10px ${C.red}66`}}/>
+        <div style={{width:`${pF}%`,background:C.red,transition:"width 0.5s",boxShadow:`0 0 10px ${A(C.red,"66")}`}}/>
       </div>
       <div style={{position:"absolute",inset:0,pointerEvents:"none",opacity:.5,
         backgroundImage:`repeating-linear-gradient(90deg,${C.border} 0 1px,transparent 1px 10%)`}}/>
@@ -3826,7 +3865,7 @@ function SummaryCard({label,value,color,icon,onClick}){
     <span style={{fontSize:9.5,color:C.textDim,letterSpacing:"0.2em",textTransform:"uppercase"}}>{label}</span>
     <div style={{display:"flex",alignItems:"baseline",gap:6}}>
       <span style={{fontSize:30,fontWeight:500,color,...numStyle,
-        textShadow:alerta?`0 0 18px ${C.red}55`:undefined}}>{value.toLocaleString("pt-BR")}</span>
+        textShadow:alerta?`0 0 18px ${A(C.red,"55")}`:undefined}}>{value.toLocaleString("pt-BR")}</span>
       </div>
   </div>;
 }
@@ -4495,7 +4534,7 @@ function CustomTooltip({active,payload,label}){
   </div>;
 }
 
-const dateInputStyle = {padding:"4px 8px",borderRadius:6,fontSize:12,fontWeight:600,border:`1px solid ${C.border}`,background:C.cardAlt,color:C.text,cursor:"pointer",colorScheme:"dark"};
+const dateInputStyle = {padding:"4px 8px",borderRadius:6,fontSize:12,fontWeight:600,border:`1px solid ${C.border}`,background:C.cardAlt,color:C.text,cursor:"pointer",colorScheme:"var(--c-scheme)"};
 
 /* ── Modal dos que SUMIRAM da carteira ──
    Abre ao clicar na faixa cinza do gráfico. São os serviços que
@@ -5103,7 +5142,7 @@ function PlanilhaEntradasModal({iniInicial,fimInicial,entradaMin,filtrar,unidade
   };
 
   const campo={fontSize:11.5,fontFamily:FONTE_UI,fontWeight:600,color:C.text,background:C.cardAlt,
-    border:`1px solid ${C.border}`,borderRadius:RAIO,padding:"4px 7px",colorScheme:"dark"};
+    border:`1px solid ${C.border}`,borderRadius:RAIO,padding:"4px 7px",colorScheme:"var(--c-scheme)"};
 
   return <div onClick={onClose} style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.7)",zIndex:1100,display:"flex",alignItems:"center",justifyContent:"center",padding:16,backdropFilter:"blur(4px)"}}>
     <div onClick={e=>e.stopPropagation()} style={{background:C.card,borderRadius:14,border:`1px solid ${C.border}`,
@@ -5386,7 +5425,20 @@ function FamilyRow({fam,rows,excludedTSS,onToggleTSS,onToggleAll,idx,diaEntrada,
 const btnTiny={padding:"3px 10px",borderRadius:6,fontSize:11,fontWeight:600,border:`1px solid ${C.border}`,background:"transparent",color:C.textDim,cursor:"pointer"};
 
 /* ── Sidebar ── */
-function Sidebar({activeUnit,setActiveUnit,unitCounts,collapsed,setCollapsed,nNotas,onNotas,tagsNotas,onBuscarOS,onBuscarEndereco,onSair,onAdmin}){
+/* Os desenhos do menu do visual novo: traço simples, sem emoji. */
+const ICONE_ABA={
+  pendente:"M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z|M12 7v5l3.5 2", carteira:"M4 8h16v11H4z|M9 8V5h6v3|M4 13h16",
+  etiquetas:"M3 11.5V4h7.5L21 14.5 14.5 21z|M7.5 8.5h.01", mapa:"M12 21s7-6.3 7-11.2A7 7 0 0 0 5 9.8C5 14.7 12 21 12 21z|M12 12a2.4 2.4 0 1 0 0-4.8 2.4 2.4 0 0 0 0 4.8z",
+  producao:"M5 20V11|M12 20V4|M19 20v-6", itinerario:"M6 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4z|M18 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4z|M6 8v5a5 5 0 0 0 5 5h5",
+  idg:"M4 17a8 8 0 1 1 16 0|M12 17l4.5-6", analise:"M4 8h3.5l1.5-2h6l1.5 2H20v11H4z|M12 16a3 3 0 1 0 0-6 3 3 0 0 0 0 6z",
+  convias:"M6 21L10 3|M18 21L14 3|M12 5v2|M12 11v2|M12 17v2", cadastro:"M4 11l8-7 8 7v9H4z|M10 20v-6h4v6",
+  lua:"M20 14.5A8 8 0 0 1 9.5 4a7 7 0 1 0 10.5 10.5z", sol:"M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8z|M12 2v2|M12 20v2|M2 12h2|M20 12h2|M5 5l1.4 1.4|M17.6 17.6L19 19|M5 19l1.4-1.4|M17.6 6.4L19 5",
+};
+function Icone({d,s=18}){
+  return <svg aria-hidden="true" width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"
+    strokeLinecap="round" strokeLinejoin="round" style={{flexShrink:0}}>{String(d||"").split("|").map((p,i)=><path key={i} d={p}/>)}</svg>;
+}
+function Sidebar({novo,abas,activeTab,setActiveTab,tema,setTema,activeUnit,setActiveUnit,unitCounts,collapsed,setCollapsed,nNotas,onNotas,tagsNotas,onBuscarOS,onBuscarEndereco,onSair,onAdmin}){
   const [busca,setBusca]=useState("");
   const [avisoBusca,setAvisoBusca]=useState("");
   const [rua,setRua]=useState("");
@@ -5426,6 +5478,21 @@ function Sidebar({activeUnit,setActiveUnit,unitCounts,collapsed,setCollapsed,nNo
       </div>}
     </div>}
 
+    {/* O MENU DO VISUAL NOVO. As abas saem da fileira do topo e vêm
+        para cá — eram dez botões numa linha. É a MESMA lista
+        (`abasVisiveis`), então quem não vê uma aba no topo também não
+        a vê aqui. (10/12/2026) */}
+    {novo&&<nav aria-label="Seções" style={{padding:collapsed?"10px 6px":"10px 8px",display:"flex",flexDirection:"column",gap:2,borderBottom:`1px solid ${C.border}`}}>
+      {(abas||[]).map(t=>{const on=activeTab===t.id;
+        return <button key={t.id} onClick={()=>setActiveTab(t.id)} title={t.label} aria-current={on?"page":undefined}
+          style={{display:"flex",alignItems:"center",gap:10,justifyContent:collapsed?"center":"flex-start",width:"100%",
+            padding:collapsed?"9px 0":"9px 10px",border:0,borderRadius:8,cursor:"pointer",fontFamily:"inherit",
+            fontSize:13.5,fontWeight:on?600:500,textAlign:"left",background:on?C.sideActive:"transparent",color:on?C.accent:C.textMuted}}
+          onMouseEnter={e=>{if(!on)e.currentTarget.style.background=C.sideHover;}}
+          onMouseLeave={e=>{if(!on)e.currentTarget.style.background="transparent";}}>
+          <Icone d={ICONE_ABA[t.id]}/>{!collapsed&&<span>{t.label}</span>}
+        </button>;})}
+    </nav>}
     <div style={{padding:collapsed?"16px 0":"16px 16px",display:"flex",alignItems:"center",justifyContent:collapsed?"center":"space-between",borderBottom:`1px solid ${C.border}`,minHeight:56}}>
       {!collapsed&&<span style={{fontSize:13,fontWeight:800,color:C.accent,letterSpacing:0.5,textTransform:"uppercase",whiteSpace:"nowrap"}}>Unidades</span>}
       <button onClick={()=>setCollapsed(!collapsed)} style={{background:"transparent",border:"none",color:C.textDim,cursor:"pointer",fontSize:16,padding:4,display:"flex"}}>{collapsed?"▶":"◀"}</button>
@@ -5556,6 +5623,19 @@ function Sidebar({activeUnit,setActiveUnit,unitCounts,collapsed,setCollapsed,nNo
         limite lá embaixo, melhor subir um pouquinho só"
         (Bryan, 04/12/2026). */}
     {sess&&<div style={{borderTop:`1px solid ${C.border}`,padding:collapsed?"10px 0 20px":"11px 12px 24px"}}>
+      {/* O botão de tema, só no visual novo. A escolha fica guardada
+          neste navegador. */}
+      {novo&&(collapsed
+        ? <button onClick={()=>setTema(tema==="claro"?"escuro":"claro")} title={tema==="claro"?"Mudar para o tema escuro":"Mudar para o tema claro"}
+            aria-label="Trocar o tema" style={{display:"flex",justifyContent:"center",width:"100%",padding:"4px 0 10px",border:0,background:"transparent",color:C.textMuted,cursor:"pointer"}}>
+            <Icone d={tema==="claro"?ICONE_ABA.lua:ICONE_ABA.sol} s={16}/></button>
+        : <div role="group" aria-label="Tema" style={{display:"flex",gap:2,padding:3,marginBottom:10,borderRadius:10,background:C.cardAlt,border:`1px solid ${C.border}`}}>
+            {[["escuro","Escuro","lua"],["claro","Claro","sol"]].map(([k,rot,ic])=>{const on=tema===k;
+              return <button key={k} onClick={()=>setTema(k)} aria-pressed={on}
+                style={{flex:1,display:"flex",alignItems:"center",justifyContent:"center",gap:6,height:30,border:0,borderRadius:7,cursor:"pointer",
+                  fontFamily:"inherit",fontSize:12,fontWeight:600,background:on?C.card:"transparent",color:on?C.text:C.textMuted,
+                  boxShadow:on?`0 0 0 1px ${C.border}`:"none"}}><Icone d={ICONE_ABA[ic]} s={14}/>{rot}</button>;})}
+          </div>)}
       {sess.perfil?.admin&&(collapsed
         ? <div onClick={onAdmin} title="Admin"
             style={{textAlign:"center",cursor:"pointer",fontSize:14,padding:"4px 0 8px"}}>🔑</div>
@@ -5675,7 +5755,7 @@ function Dashboard({rows,excludedTSS,sortBy,onToggleTSS,onToggleAll,onSort,unitL
                     title={`Dia em que o serviço foi solicitado (Data Inserção do GEOCALL)${entradaMin?`. Há registro desde ${fmtDiaFull(entradaMin)}`:""}.`}
                     style={{fontSize:10.5,fontFamily:FONTE_UI,letterSpacing:0,textTransform:"none",fontWeight:600,
                       color:C.accent,background:C.accentBg,border:"1px solid rgba(59,130,246,0.35)",
-                      borderRadius:RAIO,padding:"1px 3px",cursor:"pointer",colorScheme:"dark"}}/>
+                      borderRadius:RAIO,padding:"1px 3px",cursor:"pointer",colorScheme:"var(--c-scheme)"}}/>
                   <span title={`${totalEntradas} serviços foram solicitados neste dia. Não diminui quando a OS é executada.`
                       +(entradaInfo?.aproximadas?` ${entradaInfo.aproximadas} deles têm data aproximada, vinda da foto diária.`:"")}
                     style={{...numStyle,fontSize:11,fontWeight:700,letterSpacing:0,cursor:"help",
@@ -7189,7 +7269,7 @@ function PeriodoModal({sess,iniPadrao,fimPadrao,unidade,onFechar}){
   const td={padding:"6px 10px",borderBottom:`1px solid ${C.border}`,fontSize:12,color:C.text};
   const num={...td,textAlign:"right",fontVariantNumeric:"tabular-nums"};
   const campoData={background:C.cardAlt,border:`1px solid ${C.border}`,color:C.text,
-                   borderRadius:8,padding:"5px 8px",fontSize:12,colorScheme:"dark"};
+                   borderRadius:8,padding:"5px 8px",fontSize:12,colorScheme:"var(--c-scheme)"};
 
   const kpi=(rot,val,cor,sub)=>
     <div style={{flex:"1 1 130px",minWidth:0,background:C.cardAlt,border:`1px solid ${C.border}`,
@@ -8133,7 +8213,7 @@ function FormEtapa({onSalvar,onCancelar,salvando}){
   const [data,setData]=useState(new Date().toISOString().slice(0,10));
   const [texto,setTexto]=useState("");
   const campo={background:C.cardAlt,border:`1px solid ${C.border}`,color:C.text,
-    borderRadius:8,padding:"6px 9px",fontSize:12.5,colorScheme:"dark"};
+    borderRadius:8,padding:"6px 9px",fontSize:12.5,colorScheme:"var(--c-scheme)"};
   return <div style={{padding:"11px 12px",borderRadius:10,marginBottom:9,
       border:`1px solid rgba(59,130,246,0.4)`,background:"rgba(59,130,246,0.05)"}}>
     <div style={{display:"flex",gap:8,flexWrap:"wrap",marginBottom:8}}>
@@ -8276,7 +8356,7 @@ function RelatorioConvias({casoChave,caso,porOS,fotos,urls,inicial,sess,onFechar
     <div style={{fontSize:10.5,color:C.textDim,marginTop:2,lineHeight:1.45}}>{explica}</div>
   </div>;
 
-  return <div style={{marginBottom:18,background:C.card,border:`1px solid ${C.accent}44`,
+  return <div style={{marginBottom:18,background:C.card,border:`1px solid ${A(C.accent,"44")}`,
       borderRadius:12,padding:"15px 16px"}}>
     <div style={{display:"flex",alignItems:"center",gap:10,marginBottom:14,flexWrap:"wrap"}}>
       <div style={{fontSize:13,fontWeight:700}}>📄 Relatório técnico de vistoria</div>
@@ -10781,7 +10861,7 @@ function IdgView({sess,rawRows}){
     <div onClick={onClick} title={onClick?"ver os serviços":undefined}
       style={{width:w,borderRadius:8,overflow:"hidden",background:C.card,transition:"box-shadow .15s,border-color .15s",
         border:`1px solid ${ativo?C.accent:C.border}`,cursor:onClick?"pointer":"default",
-        boxShadow:ativo?`0 0 0 3px ${C.accent}22`:"none"}}>
+        boxShadow:ativo?`0 0 0 3px ${A(C.accent,"22")}`:"none"}}>
       <div style={{background:ativo?C.accent:C.headerBg,color:ativo?"#fff":C.textMuted,
         fontSize:11,fontWeight:800,letterSpacing:.4,padding:"4px 0",textAlign:"center"}}>{cod}</div>
       <div style={{padding:alt?"7px 6px":"10px 6px",textAlign:"center"}}>
@@ -10830,7 +10910,7 @@ function IdgView({sess,rawRows}){
         <input type="time" value={horaFim} onChange={e=>setHoraFim(e.target.value)} style={{...dateInputStyle,width:84}} title="hora final do corte — a planilha da Sabesp é tirada num instante, não num dia"/>
         {(horaIni!=="00:00"||horaFim!=="23:59")&&
           <button onClick={()=>{setHoraIni("00:00");setHoraFim("23:59");}}
-            style={{...btn(false),color:C.amber,borderColor:`${C.amber}55`}}
+            style={{...btn(false),color:C.amber,borderColor:`${A(C.amber,"55")}`}}
             title="voltar ao dia inteiro">corte por hora ✕</button>}
       </div>
       <div style={{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap"}}>
@@ -10880,7 +10960,7 @@ function IdgView({sess,rawRows}){
       {frenteSel&&listaFrente&&(()=>{
         const lista=listaFrente[aba]||[];
         const f=idg.frentes.find(x=>x.id===frenteSel);
-        return <div style={{background:C.card,borderRadius:12,border:`1px solid ${C.accent}55`,marginBottom:14,overflow:"hidden"}}>
+        return <div style={{background:C.card,borderRadius:12,border:`1px solid ${A(C.accent,"55")}`,marginBottom:14,overflow:"hidden"}}>
           <div style={{padding:"10px 16px",borderBottom:`1px solid ${C.border}`,display:"flex",alignItems:"center",gap:8,flexWrap:"wrap"}}>
             <span style={{fontSize:13,fontWeight:800,color:C.text}}>{ROTULO[frenteSel]}</span>
             <span style={{fontSize:12,color:corDoIndice(f?.pct??null),fontWeight:800}}>{pct(f?.pct??null)}</span>
@@ -10889,7 +10969,7 @@ function IdgView({sess,rawRows}){
               const on=aba===k,n=listaFrente[k].length;
               return <button key={k} onClick={()=>setAba(k)} disabled={!n}
                 style={{padding:"4px 11px",borderRadius:7,fontSize:11.5,fontWeight:700,cursor:n?"pointer":"default",
-                  border:`1px solid ${on?VER[k].cor:C.border}`,background:on?`${VER[k].cor}18`:C.cardAlt,
+                  border:`1px solid ${on?VER[k].cor:C.border}`,background:on?A(VER[k].cor,"18"):C.cardAlt,
                   color:on?VER[k].cor:C.textDim,opacity:n?1:.4}}>{VER[k].rot} · {n}</button>;
             })}
             <button onClick={()=>setFrenteSel(null)} style={{padding:"4px 9px",borderRadius:7,fontSize:12,fontWeight:700,
@@ -10959,7 +11039,7 @@ function IdgView({sess,rawRows}){
 
         {espelho&&escondido&&<div onClick={()=>setVerEscondido(!verEscondido)}
           style={{flex:"1 1 260px",minWidth:250,background:C.card,borderRadius:12,cursor:"pointer",
-            border:`1px solid ${C.amber}44`,padding:"12px 16px"}}>
+            border:`1px solid ${A(C.amber,"44")}`,padding:"12px 16px"}}>
           <div style={{display:"flex",alignItems:"baseline",gap:9}}>
             <span style={{fontSize:24,fontWeight:800,color:C.amber,lineHeight:1}}>{escondido.casos}</span>
             <span style={{fontSize:12,fontWeight:700,color:C.text}}>que o espelho esconde</span>
@@ -10980,7 +11060,7 @@ function IdgView({sess,rawRows}){
         </div>}
 
         {quaseDeu>0&&<div style={{flex:"1 1 200px",minWidth:190,background:C.card,borderRadius:12,
-          border:`1px solid ${C.amber}33`,padding:"12px 16px"}}>
+          border:`1px solid ${A(C.amber,"33")}`,padding:"12px 16px"}}>
           <div style={{display:"flex",alignItems:"baseline",gap:9}}>
             <span style={{fontSize:24,fontWeight:800,color:C.amber,lineHeight:1}}>{quaseDeu}</span>
             <span style={{fontSize:12,fontWeight:700,color:C.text}}>quase deram</span>
@@ -11469,7 +11549,7 @@ function DesfechoManualModal({item,tipos,sess,onClose,onSalvou}){
     }catch(e){setErro(e.message||String(e));setIndo(false);}
   };
   const campo={padding:"6px 9px",borderRadius:RAIO,border:`1px solid ${C.border}`,background:C.cardAlt,
-    color:C.text,fontSize:12.5,fontFamily:"inherit",colorScheme:"dark",width:"100%"};
+    color:C.text,fontSize:12.5,fontFamily:"inherit",colorScheme:"var(--c-scheme)",width:"100%"};
   return <div onClick={onClose} style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.75)",zIndex:1200,display:"flex",alignItems:"center",justifyContent:"center",padding:16}}>
     <div onClick={e=>e.stopPropagation()} style={{background:C.card,borderRadius:14,border:`1px solid ${C.border}`,
       width:"100%",maxWidth:520,padding:20,display:"flex",flexDirection:"column",gap:13}}>
@@ -11503,8 +11583,8 @@ function DesfechoManualModal({item,tipos,sess,onClose,onSalvou}){
       <div style={{display:"flex",justifyContent:"flex-end",gap:8}}>
         <button onClick={onClose} style={{fontSize:12.5,padding:"7px 14px",borderRadius:RAIO,border:`1px solid ${C.border}`,background:"transparent",color:C.textMuted,cursor:"pointer"}}>Cancelar</button>
         <button onClick={gravar} disabled={indo}
-          style={{fontSize:12.5,fontWeight:700,padding:"7px 16px",borderRadius:RAIO,border:`1px solid ${C.green}55`,
-            background:C.green+"14",color:C.green,cursor:indo?"default":"pointer",opacity:indo?.5:1}}>{indo?"Salvando…":"Salvar"}</button>
+          style={{fontSize:12.5,fontWeight:700,padding:"7px 16px",borderRadius:RAIO,border:`1px solid ${A(C.green,"55")}`,
+            background:A(C.green,"14"),color:C.green,cursor:indo?"default":"pointer",opacity:indo?.5:1}}>{indo?"Salvando…":"Salvar"}</button>
       </div>
     </div>
   </div>;
@@ -11683,7 +11763,7 @@ function EtiquetasView({notas,rawRows,sess}){
   };
 
   const campo={fontSize:12,fontFamily:FONTE_UI,color:C.accent,background:C.accentBg,
-    border:"1px solid rgba(59,130,246,0.35)",borderRadius:RAIO,padding:"3px 8px",colorScheme:"dark"};
+    border:"1px solid rgba(59,130,246,0.35)",borderRadius:RAIO,padding:"3px 8px",colorScheme:"var(--c-scheme)"};
   const th={padding:"8px 10px",fontSize:10,letterSpacing:"0.12em",textTransform:"uppercase",
     color:C.textDim,textAlign:"right",whiteSpace:"nowrap"};
   const td={padding:"8px 10px",fontSize:12.5,borderTop:`1px solid ${C.border}`,textAlign:"right"};
@@ -11706,7 +11786,7 @@ function EtiquetasView({notas,rawRows,sess}){
       <div style={{flex:1}}/>
       <button onClick={baixar} disabled={!linhas.length}
         style={{fontSize:12,fontWeight:700,padding:"6px 14px",borderRadius:RAIO,cursor:linhas.length?"pointer":"default",
-          border:`1px solid ${C.green}55`,background:C.green+"14",color:C.green,opacity:linhas.length?1:.45}}>Baixar Excel</button>
+          border:`1px solid ${A(C.green,"55")}`,background:A(C.green,"14"),color:C.green,opacity:linhas.length?1:.45}}>Baixar Excel</button>
     </div>
 
     <div style={{background:C.card,border:`1px solid ${C.border}`,borderRadius:12,overflow:"hidden"}}>
@@ -11757,7 +11837,7 @@ function EtiquetasView({notas,rawRows,sess}){
                         {!it.aberta&&!it.desfecho&&sess&&<span onClick={()=>setClassificando(it)}
                           title="Dizer o que aconteceu com esta OS"
                           style={{cursor:"pointer",fontSize:11,fontWeight:700,color:COR_NOTA,
-                            border:`1px solid ${COR_NOTA}55`,borderRadius:RAIO,padding:"1px 7px"}}>classificar</span>}</td>
+                            border:`1px solid ${A(COR_NOTA,"55")}`,borderRadius:RAIO,padding:"1px 7px"}}>classificar</span>}</td>
                     </tr>)}
                   </tbody>
                 </table>
@@ -12337,6 +12417,16 @@ export default function App(){
   const [auditoria,setAuditoria]=useState(null);
 
   const [sess,setSess]=useState(null);          // sessão do Supabase Auth (só a aba Produção usa)
+  /* O VISUAL NOVO É DE QUEM TEM `perfis.visual_novo`. É chamado AQUI,
+     no corpo, e não num efeito: o `A()` (cor com transparência) lê a
+     escolha na hora de desenhar, e os filhos desenham depois desta
+     linha, na mesma passada. Num efeito, a primeira tela sairia com o
+     brilho na cor antiga. A chamada só troca dois atributos da
+     página, e repetir não custa nada. */
+  const visualNovo=!!sess?.perfil?.visual_novo;
+  const [tema,setTemaCru]=useState(lerTema);
+  const setTema=t=>{setTemaCru(t);try{localStorage.setItem("pt-tema",t);}catch{}};
+  aplicarVisual(visualNovo,tema);
 
   /* ⚠ O TOKEN TEM DE SER RENOVADO PARA LER, NÃO SÓ PARA GRAVAR —
      e foi isso que fez a tela parar de se atualizar sozinha.
@@ -12899,6 +12989,18 @@ export default function App(){
   </div>;
 
 
+  /* As abas que esta conta enxerga. Uma lista só: a fileira do topo
+     (visual de sempre) e o menu da lateral (visual novo) leem daqui. */
+  const abasVisiveis=[{id:"pendente",label:"Pendente",icon:"📋"},
+              ...(sess?.perfil?.pode_carteira?[{id:"carteira",label:"Carteira",icon:"📊"}]:[]),
+              ...(sess?.perfil?.pode_etiquetas?[{id:"etiquetas",label:"Etiquetas",icon:"🏷"}]:[]),
+              ...(sess?.perfil?.pode_mapa?[{id:"mapa",label:"Mapa",icon:"🗺"}]:[]),
+              ...(sess?.perfil?.pode_producao?[{id:"producao",label:"Produção",icon:"👷"},{id:"itinerario",label:"Itinerário",icon:"🚚"}]:[]),
+              ...(sess?.perfil?.pode_idg?[{id:"idg",label:"IDG",icon:"🎯"}]:[]),
+              ...(sess?.perfil?.pode_analise?[{id:"analise",label:"Análise",icon:"📷"}]:[]),
+              ...(sess?.perfil?.pode_convias?[{id:"convias",label:"CONVIAS",icon:"🚧"}]:[]),
+              ...(sess?.perfil?.pode_cadastro?[{id:"cadastro",label:"Cadastro",icon:"🚰"}]:[])];
+
   return <SessaoCtx.Provider value={sess}><div style={{minHeight:"100vh",background:C.bg,color:C.text,fontFamily:FONTE_UI,display:"flex"}}>
     {/* A LATERAL APARECE SEMPRE, e não só quando há dados. Ela
         dependia de `rawRows` desde quando só continha a lista de
@@ -12910,7 +13012,7 @@ export default function App(){
         justamente na hora em que mais precisa dos dois.
         Descoberto tirando print: a lateral não aparecia e eu culpei
         o recorte. (04/12/2026) */}
-    {<Sidebar activeUnit={activeUnit} setActiveUnit={switchUnit} unitCounts={unitCounts} collapsed={sideCollapsed} setCollapsed={setSideCollapsed} nNotas={notasDoPendente.filter(n=>!n.soHerdada).length} onNotas={t=>{setFiltroNota(t);setShowNotas(true);}} tagsNotas={tagsNotas} onBuscarOS={buscarOS} onBuscarEndereco={buscarEndereco} onSair={sair}
+    {<Sidebar novo={visualNovo} abas={abasVisiveis} activeTab={activeTab} setActiveTab={setActiveTab} tema={tema} setTema={setTema} activeUnit={activeUnit} setActiveUnit={switchUnit} unitCounts={unitCounts} collapsed={sideCollapsed} setCollapsed={setSideCollapsed} nNotas={notasDoPendente.filter(n=>!n.soHerdada).length} onNotas={t=>{setFiltroNota(t);setShowNotas(true);}} tagsNotas={tagsNotas} onBuscarOS={buscarOS} onBuscarEndereco={buscarEndereco} onSair={sair}
       onAdmin={()=>setShowAdmin(true)}/>}
     {/* SEM `overflowY` AQUI. Quem rola é a janela: este div só tem
         `minHeight`, nunca uma altura máxima, então ele cresce com o
@@ -12946,15 +13048,17 @@ export default function App(){
             </div>
           </div>}
 
-        <div style={{marginBottom:24,textAlign:"center"}}>
-          <h1 style={{fontSize:17,fontWeight:500,margin:0,letterSpacing:"0.2em",textTransform:"uppercase",color:C.text,fontFamily:FONTE_NUM}}>
+        <div style={{marginBottom:visualNovo?18:24,textAlign:visualNovo?"left":"center"}}>
+          <h1 style={visualNovo
+            ? {fontSize:26,fontWeight:600,margin:0,letterSpacing:"-0.02em",color:C.text,fontFamily:"var(--f-tit)",lineHeight:1.15}
+            : {fontSize:17,fontWeight:500,margin:0,letterSpacing:"0.2em",textTransform:"uppercase",color:C.text,fontFamily:FONTE_NUM}}>
             {activeTab==="pendente"?"Controle de Prazos — OS Pendentes":activeTab==="carteira"?"Acompanhamento de Carteira":activeTab==="etiquetas"?"Etiquetas — o que fechou":activeTab==="mapa"?"Mapa de Ocorrências":activeTab==="itinerario"?"Itinerário das Equipes":activeTab==="cadastro"?"Cadastro — quem é o imóvel":activeTab==="idg"?"IDG — Índice de Demandas Global":activeTab==="analise"?"Análise das Fotos":activeTab==="convias"?"CONVIAS — o que a prefeitura cobra":"Produção por Equipes"}
           </h1>
           <p style={{color:C.textDim,margin:"6px 0 0",fontSize:13}}>
             {activeTab==="pendente"?"Análise por família de serviço":activeTab==="carteira"?"Carteira diária por frente de serviço":activeTab==="etiquetas"?"Executadas e encerradas sem execução, por etiqueta, no período":activeTab==="mapa"?"Onde estão os serviços da carteira, por família e por setor":activeTab==="itinerario"?"O dia de cada equipe — sugerido pelo sistema, fechado por você":activeTab==="cadastro"?"RGI, fornecimento e hidrômetro do endereço e dos vizinhos":activeTab==="idg"?"Água, esgoto e reposição — a conta da Sabesp, antes de a Sabesp enviar":activeTab==="analise"?"O recorte da vala, foto a foto, julgado por quem entende":activeTab==="convias"?"A história de cada buraco cobrado, por endereço":"Execuções confirmadas por equipe e tipo de serviço"}
           </p>
           {/* Tabs */}
-          <div style={{display:"flex",justifyContent:"center",gap:4,marginTop:14}}>
+          <div style={{display:visualNovo?"none":"flex",justifyContent:"center",gap:4,marginTop:14}}>
             {/* CARTEIRA, ETIQUETAS E MAPA PASSARAM A DEPENDER DE
                 PERMISSÃO (04/12/2026). Eram abertas a todo mundo
                 porque o site inteiro era aberto; com o login na
@@ -12962,15 +13066,7 @@ export default function App(){
                 quatro. A Pendente é a única que todo mundo vê, que é
                 o que o Bryan pediu: "enxergará apenas a aba
                 pendente". */}
-            {[{id:"pendente",label:"Pendente",icon:"📋"},
-              ...(sess?.perfil?.pode_carteira?[{id:"carteira",label:"Carteira",icon:"📊"}]:[]),
-              ...(sess?.perfil?.pode_etiquetas?[{id:"etiquetas",label:"Etiquetas",icon:"🏷"}]:[]),
-              ...(sess?.perfil?.pode_mapa?[{id:"mapa",label:"Mapa",icon:"🗺"}]:[]),
-              ...(sess?.perfil?.pode_producao?[{id:"producao",label:"Produção",icon:"👷"},{id:"itinerario",label:"Itinerário",icon:"🚚"}]:[]),
-              ...(sess?.perfil?.pode_idg?[{id:"idg",label:"IDG",icon:"🎯"}]:[]),
-              ...(sess?.perfil?.pode_analise?[{id:"analise",label:"Análise",icon:"📷"}]:[]),
-              ...(sess?.perfil?.pode_convias?[{id:"convias",label:"CONVIAS",icon:"🚧"}]:[]),
-              ...(sess?.perfil?.pode_cadastro?[{id:"cadastro",label:"Cadastro",icon:"🚰"}]:[])].map(tab=>
+            {abasVisiveis.map(tab=>
               <button key={tab.id} onClick={()=>setActiveTab(tab.id)}
                 style={{padding:"8px 24px",borderRadius:8,fontSize:13,fontWeight:700,cursor:"pointer",border:activeTab===tab.id?`1px solid rgba(59,130,246,0.4)`:`1px solid ${C.border}`,
                   background:activeTab===tab.id?C.accentBg:"transparent",color:activeTab===tab.id?C.accent:C.textMuted,transition:"all 0.15s",display:"flex",alignItems:"center",gap:6}}
@@ -13027,7 +13123,7 @@ export default function App(){
                 <input type="date" value={desde} max={new Date().toISOString().slice(0,10)}
                   onChange={e=>setDesde(e.target.value)}
                   style={{fontSize:12,fontFamily:FONTE_UI,color:desde?C.accent:C.textDim,background:desde?C.accentBg:"transparent",
-                    border:`1px solid ${desde?"rgba(59,130,246,0.35)":C.border}`,borderRadius:RAIO,padding:"3px 8px",colorScheme:"dark"}}/>
+                    border:`1px solid ${desde?"rgba(59,130,246,0.35)":C.border}`,borderRadius:RAIO,padding:"3px 8px",colorScheme:"var(--c-scheme)"}}/>
               </label>
               {buscandoDesde&&<span style={{fontSize:11,color:C.textDim}}>buscando…</span>}
               {desde&&!buscandoDesde&&entrada&&<>

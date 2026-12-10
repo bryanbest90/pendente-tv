@@ -80,6 +80,13 @@ deles como estimativa.
 
 ## O que está aberto
 
+- **RODAR `sql/visual_novo.sql`** (10/12/2026). Liga o visual novo só
+  para a conta do Bryan; sem o arquivo o site fica igual para todos.
+  Entrou a primeira camada (cores, letras, menu na lateral, tema
+  claro/escuro). **O que falta é o miolo das abas**, seguindo o
+  protótipo do canvas — aba por aba, com ele olhando online e
+  dizendo o que ajustar. Ver "Visual novo" no `CLAUDE.md`.
+
 - **RODAR `sql/diag_producao.sql` e colar o resultado** (10/12/2026).
   O botão "Relatório do período" da Produção demorava dezenas de
   segundos; a causa do botão era no site (ele esperava o fim de uma
@@ -293,10 +300,11 @@ poupa a recontagem inteira na conversa seguinte.
 
 <!-- RETRATO AUTOMATICO - nao edite daqui para baixo, o script reescreve -->
 
-_Retrato de 10/12/2026 08:10, escrito por `scripts/onde_paramos.sh`._
+_Retrato de 10/12/2026 09:23, escrito por `scripts/onde_paramos.sh`._
 
 ### Últimos 12 commits
 
+- `6ae697d` Relatório do período: coluna Total (executados + improdutivas) nas duas tabelas — _10/12_
 - `246a047` Produção: o botão do relatório não espera mais as séries do gráfico — _10/12_
 - `0f20ec5` Busca da lateral passa a olhar também os executados — _09/12_
 - `9a51ef6` Notas: pendente_troca e fechar_rotinas rodados no banco de verdade — _09/12_
@@ -308,7 +316,6 @@ _Retrato de 10/12/2026 08:10, escrito por `scripts/onde_paramos.sh`._
 - `db7ea3f` Cadastro: lista de ruas de tabela pronta, e demora do banco nao vira erro — _09/12_
 - `5b93547` diag_cadastro.sql e o controle de reposicao dormindo — _09/12_
 - `4f47cf9` sql/fechar_publico.sql: as regras 'para todos' das tabelas centrais — _09/12_
-- `f5d7c51` sql/fechar_logado.sql: conta que ninguem liberou nao le nem grava — _09/12_
 
 ### Arquivos de SQL, do mais novo para o mais velho
 
@@ -333,9 +340,9 @@ mexido e ainda não rodado no Supabase é o que costuma faltar.
 
 ### Mexido nos últimos 7 dias
 
-- `src/App.jsx` — 35 commits
+- `src/App.jsx` — 36 commits
 - `CLAUDE.md` — 28 commits
-- `ONDE_PARAMOS.md` — 19 commits
+- `ONDE_PARAMOS.md` — 20 commits
 - `src/convias.js` — 8 commits
 - `sql/admin_acesso.sql` — 4 commits
 - `sql/convias_coleta.sql` — 3 commits

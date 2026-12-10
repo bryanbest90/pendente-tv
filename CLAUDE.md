@@ -686,6 +686,55 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   **Não escrever esse conserto antes de ler a medida** — nem a view
   viva, que o diagnóstico também devolve.
 
+## Visual novo (só para quem tem `perfis.visual_novo`)
+
+- **AS CORES DO SITE SÃO VARIÁVEIS DO CSS, e o visual é trocado num
+  lugar só.** *(Bryan, 10/12/2026: "vamos aplicar, para eu ver isso
+  online, dá para colocar para só o meu usuário?")* O `C` do
+  `src/App.jsx` continua sendo usado em mais de mil lugares, mas cada
+  cor é `var(--c-...)`. A folha `CSS_VISUAL`, no mesmo arquivo, tem
+  três blocos: o visual de sempre (`:root`), o novo escuro
+  (`[data-visual="novo"]`) e o novo claro (`[data-tema="claro"]`).
+  Fontes (`FONTE_UI`, `FONTE_NUM`) e o raio dos cantos (`RAIO`)
+  seguem o mesmo caminho.
+
+- **O VISUAL DE SEMPRE NÃO MUDOU UM PIXEL, e isso foi medido:** seis
+  telas (Pendente, Carteira, Mapa, Produção, IDG, Cadastro)
+  fotografadas antes e depois; cinco saíram idênticas byte a byte e a
+  sexta só difere no relógio do "há N min". **Mexendo no `C`, no
+  `A()` ou na `CSS_VISUAL`, refazer essa comparação** (`retrato.js`).
+
+- **Cor com transparência colada no fim é pelo `A(cor, "55")`,
+  NUNCA `${C.red}55`.** "var(--c-red)55" não é cor, e o navegador
+  joga a regra fora calado — sem erro, a borda só some. No visual de
+  sempre o `A` devolve exatamente o hex de antes (`#ef444455`), e não
+  `color-mix`, que navegador velho (a TV) pode não conhecer. Cor que
+  não é do `C` (as das etiquetas são hex fixo) passa pelo `A` sem
+  mudar.
+
+- **A escolha do visual é feita NO CORPO do `App`, não num efeito.**
+  O `A()` lê a escolha na hora de desenhar; num efeito, a primeira
+  tela sairia com os brilhos na cor antiga.
+
+- **Quem vê é a coluna `perfis.visual_novo`** (`sql/visual_novo.sql`).
+  O nome não começa com `pode_` de propósito: a `conta_liberada()`
+  conta toda coluna `pode_...` como permissão, e esta é só aparência.
+  Sem a coluna o site entra igual — é mais um degrau na leitura do
+  perfil. O tema (claro/escuro) fica no navegador (`pt-tema`).
+
+- **O QUE ENTROU É A PRIMEIRA CAMADA, não o protótipo inteiro:**
+  cores, letras, cantos, o menu na lateral (a mesma `abasVisiveis` da
+  fileira do topo) e o botão de tema. **O miolo de cada aba continua
+  com a estrutura de sempre.** O desenho de referência é o protótipo
+  no canvas (resumo num cartão só, unidades no topo, busca única,
+  tabelas que ordenam em todas as abas) — entra aba por aba, e sempre
+  atrás do `visualNovo`.
+
+- **O que eu sei que está feio no tema CLARO:** umas 80 cores estão
+  escritas direto no código, fora do `C` (roxos, o rosa do botão
+  Ouvidoria, tons de azul em `rgba`). No escuro passam; no claro
+  algumas ficam apagadas. Ao acertar uma, levá-la para o `C`.
+
 ## Prazo da carteira
 
 - **A carteira é medida pelo prazo do CONTRATO, não pelo do GEOCALL.**
