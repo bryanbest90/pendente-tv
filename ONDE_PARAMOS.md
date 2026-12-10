@@ -80,11 +80,14 @@ deles como estimativa.
 
 ## O que está aberto
 
-- **RODAR `sql/mapa_padrao.sql`** (10/12/2026). Convite novo passa a
-  nascer com o Mapa; quem já tinha alguma caixinha ganha o Mapa. A
-  lista do fim mostra as contas "SEM NADA" (sem convite, ou com tudo
-  desmarcado): essas não foram mexidas, e a que ele quer liberar é
-  marcar Mapa na aba Admin.
+- **RODAR `sql/mapa_padrao.sql`** (10/12/2026, segunda versão — a
+  primeira só liberava conta com convite; ele pediu para TODA conta).
+  Põe o gatilho que faz conta nova nascer com o Mapa e, só na primeira
+  rodada, dá o Mapa às contas que já existem. A lista do fim tem de
+  trazer "sim" na primeira coluna. **Enquanto não rodar, conta nova
+  sem convite continua sem ver nada** — o site não faz isso sozinho.
+  Ofereci, sem resposta ainda: aceitar cadastro só de um domínio de
+  e-mail, para o site não ficar aberto a qualquer pessoa.
 
 - **RODAR `sql/idg_periodo.sql` e colar o resultado** (10/12/2026).
   Faz a aba IDG ler o período num pedido só; sem o arquivo ela
@@ -310,10 +313,11 @@ poupa a recontagem inteira na conversa seguinte.
 
 <!-- RETRATO AUTOMATICO - nao edite daqui para baixo, o script reescreve -->
 
-_Retrato de 10/12/2026 14:08, escrito por `scripts/onde_paramos.sh`._
+_Retrato de 10/12/2026 14:18, escrito por `scripts/onde_paramos.sh`._
 
 ### Últimos 12 commits
 
+- `d436edb` Convite já nasce com o Mapa marcado; sql/mapa_padrao.sql — _10/12_
 - `a68a690` Visual novo para todos, com letras do sistema; IDG num pedido só; tema na linha do título — _10/12_
 - `9a946eb` Visual novo: tema no canto de cima à direita, unidades acima do menu — _10/12_
 - `6e501d1` Guarda no repositório o teste que compara o visual antes e depois — _10/12_
@@ -325,7 +329,6 @@ _Retrato de 10/12/2026 14:08, escrito por `scripts/onde_paramos.sh`._
 - `2839dea` Carteira trocada numa transação só; segunda chance em toda leitura; três rotinas fechadas — _09/12_
 - `e3ad01c` Notas: convias_views_leves rodado e conferido no banco de verdade — _09/12_
 - `31e1530` CONVIAS: views leves, com a conferência dentro do arquivo — _09/12_
-- `f5f9924` diag_convias: função fechada + SELECT, sem tabela temporária — _09/12_
 
 ### Arquivos de SQL, do mais novo para o mais velho
 
@@ -333,6 +336,7 @@ A data é a do último commit que mexeu no arquivo. Arquivo novo ou
 mexido e ainda não rodado no Supabase é o que costuma faltar.
 
 - `sql/visual_novo.sql` — 10/12/2026
+- `sql/mapa_padrao.sql` — 10/12/2026
 - `sql/idg_periodo.sql` — 10/12/2026
 - `sql/diag_producao.sql` — 10/12/2026
 - `sql/pendente_troca.sql` — 09/12/2026
@@ -346,13 +350,12 @@ mexido e ainda não rodado no Supabase é o que costuma faltar.
 - `sql/diag_convias.sql` — 09/12/2026
 - `sql/diag_cadastro.sql` — 09/12/2026
 - `sql/convias_views_leves.sql` — 09/12/2026
-- `sql/convias_casos.sql` — 09/12/2026
 
 ### Mexido nos últimos 7 dias
 
-- `src/App.jsx` — 39 commits
-- `CLAUDE.md` — 32 commits
-- `ONDE_PARAMOS.md` — 23 commits
+- `src/App.jsx` — 40 commits
+- `CLAUDE.md` — 33 commits
+- `ONDE_PARAMOS.md` — 24 commits
 - `src/convias.js` — 8 commits
 - `sql/admin_acesso.sql` — 4 commits
 - `sql/convias_coleta.sql` — 3 commits

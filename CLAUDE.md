@@ -2024,24 +2024,41 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   nada, por isso o cadastro aberto não abre porta"* — só vale para a
   primeira tranca.
 
-- **CONTA AUTORIZADA JÁ NASCE COM O MAPA, e é o Mapa que a faz
-  "liberada".** *(Bryan, 10/12/2026: "por padrão ele deve enxergar
-  mapa também. Sem isso, ele não está conseguindo ver as
-  reincidências".)* Convite sem caixinha nenhuma dava uma conta que
-  entrava e não lia dado nenhum, porque tudo passa pela
-  `conta_liberada()`. O convite da aba Admin vem com Mapa marcado, e o
-  `sql/mapa_padrao.sql` põe o mesmo padrão no banco e dá o Mapa a quem
-  já tinha alguma caixinha.
+- **TODA CONTA CRIADA NASCE VENDO O PENDENTE E O MAPA — com convite
+  ou sem. É DECISÃO DELE, e foi tomada depois do aviso.** *(Bryan,
+  10/12/2026: "quero que toda conta criada consiga ver o pendente e o
+  mapa".)* Começou porque conta sem caixinha nenhuma entrava e não lia
+  dado nenhum, nem a reincidência: tudo passa pela `conta_liberada()`,
+  e é o Mapa marcado que a faz verdadeira. Eu tinha feito só para
+  conta com convite, avisando que o cadastro é aberto; ele leu o aviso
+  e pediu para todas. **Não "consertar" isso de volta.**
 
-  **O PADRÃO É DO CONVITE, NÃO DA CONTA — e a diferença é a porta.** O
-  cadastro do site é aberto: se toda conta nova nascesse com o Mapa,
-  qualquer pessoa da internet criaria uma conta e leria a carteira
-  inteira. Quem se cadastra SEM convite continua sem nada. **E quem
-  está com TODAS as caixinhas desmarcadas não ganhou o Mapa:** tirar
-  todas é o jeito de cortar o acesso de alguém, e um UPDATE "para
-  todos" devolveria o site a quem foi cortado. Essas contas aparecem
-  na conferência como "SEM NADA", para ele marcar à mão as que forem
-  da equipe. **Não transformar isso em `DEFAULT true` na `perfis`.**
+  **O que isso abre, por extenso:** qualquer pessoa da internet que
+  criar uma conta lê a carteira, o mapa e o histórico de execuções, e
+  pode gravar nota e etiqueta (a nota é de toda conta liberada). O que
+  continua fechado é o que tem caixinha própria: Produção, IDG,
+  Importar, Cadastro, Análise, CONVIAS, Admin. **A primeira tranca
+  ("ver") deixou de existir para Pendente e Mapa; a frase "conta que
+  ninguém liberou não lê nada" agora só descreve conta CORTADA.**
+
+  **Quem faz é um gatilho `BEFORE INSERT` na `perfis`**
+  (`trg_perfis_mapa_padrao`, `sql/mapa_padrao.sql`), e não a
+  `criar_perfil_novo_usuario`: aquela escreve `pode_mapa` por extenso
+  (o DEFAULT da coluna não pegaria), e reescrevê-la pelo arquivo do
+  repositório seria apostar que o banco tem a mesma versão. Testado
+  nos três caminhos: `false` por extenso, coluna omitida e inserção
+  como conta logada — os três nascem com o Mapa.
+
+  **Cortar alguém é desmarcar TODAS as caixinhas no Admin**, e rodar o
+  arquivo de novo não devolve o Mapa: o UPDATE das contas antigas só
+  acontece na primeira rodada (a marca é o gatilho existir). Mas quem
+  foi cortado cria outra conta com outro e-mail — **com cadastro
+  aberto, cortar virou gesto, não tranca.** Se um dia isso incomodar,
+  o conserto é no cadastro (aceitar só e-mail convidado, ou só um
+  domínio), não nesta regra. O desfazer está no topo do arquivo.
+
+  No convite da aba Admin a caixinha Mapa aparece marcada e travada:
+  desmarcável, seria uma promessa que o banco não cumpre.
 
 - **Política de anônimo dormente continua sendo risco.** A
   `execucao_anon_write` não tinha efeito porque o `fechar_anonimo.sql`

@@ -874,8 +874,13 @@ async function authLogin(email,senha){
    aplica as permissões do convite na hora em que ela se cadastra.
    (Bryan, 04/12/2026)
 
-   Sem convite, a conta nasce sem permissão nenhuma e a pessoa não vê
-   nada: é por isso que deixar o cadastro aberto não abre porta. */
+   TODA CONTA NASCE VENDO O PENDENTE E O MAPA, com convite ou sem
+   (Bryan, 10/12/2026: "quero que toda conta criada consiga ver o
+   pendente e o mapa"). Quem faz isso é um gatilho no banco
+   (sql/mapa_padrao.sql), não o site. O cadastro é aberto, então isso
+   vale para qualquer pessoa que criar uma conta — foi decisão dele,
+   avisado. As outras abas continuam dependendo da caixinha de cada
+   uma. */
 async function authCriarConta(email,senha){
   const res=await fetch(SUPABASE_URL+"/auth/v1/signup",
     {method:"POST",headers:{"apikey":SUPABASE_KEY,"Content-Type":"application/json"},
@@ -6814,14 +6819,12 @@ function AdminView({sess}){
   const [erro,setErro]=useState(""); const [recado,setRecado]=useState("");
   const [salvando,setSalvando]=useState(null);
   const [novo,setNovo]=useState({email:"",nome:""});
-  /* O CONVITE JÁ NASCE COM O MAPA MARCADO (Bryan, 10/12/2026: "por
-     padrão ele deve enxergar mapa também. Sem isso, ele não está
-     conseguindo ver as reincidências"). A carteira, o histórico do
-     ponto e a busca nos executados só respondem para conta com PELO
-     MENOS UMA caixinha (`conta_liberada()` no banco): convite sem
-     caixinha nenhuma dava uma conta que entrava e não via dado
-     nenhum. Dá para desmarcar — e aí a conta volta a não ver nada,
-     que é como se corta o acesso de alguém. */
+  /* O MAPA VEM MARCADO E NÃO DESMARCA NO CONVITE: toda conta nasce
+     com ele (gatilho do sql/mapa_padrao.sql), então caixinha
+     desmarcável aqui seria uma promessa que o banco não cumpre. É o
+     Mapa que faz a conta ser "liberada" (`conta_liberada()`) e ler o
+     Pendente e a reincidência. Para cortar alguém, é desmarcar tudo
+     na lista de cima, depois de a conta existir. */
   const PERM_DO_CONVITE={pode_mapa:true};
   const [novoPerm,setNovoPerm]=useState(PERM_DO_CONVITE);
 
@@ -6874,7 +6877,7 @@ function AdminView({sess}){
       const r=await fetch(`${SUPABASE_URL}/rest/v1/convite?on_conflict=email`,
         {method:"POST",headers:{...authHeaders(sess?.access_token),"Content-Type":"application/json",
           Prefer:"resolution=merge-duplicates"},
-         body:JSON.stringify([{email,nome:novo.nome.trim()||null,...novoPerm,
+         body:JSON.stringify([{email,nome:novo.nome.trim()||null,...novoPerm,...PERM_DO_CONVITE,
            criado_por_nome:sess?.perfil?.nome||sess?.perfil?.email,usado_em:null}])});
       if(!r.ok) throw new Error((await r.text()).slice(0,180));
       setNovo({email:"",nome:""}); setNovoPerm(PERM_DO_CONVITE);
@@ -6931,9 +6934,9 @@ function AdminView({sess}){
         </tbody>
       </table>
       {!!semConvite.length&&<div style={{fontSize:10.5,color:C.textDim,marginTop:9,lineHeight:1.45}}>
-        {semConvite.length} conta(s) sem permissão nenhuma. Entrar sem ver nada é o estado de
-        quem se cadastrou sozinho ou foi criado antes deste painel — marque o que a pessoa
-        pode ver, ou deixe como está.
+        {semConvite.length} conta(s) sem permissão nenhuma — entram e não veem dado nenhum.
+        Conta nova já nasce com o Mapa; estas estão assim porque alguém desmarcou tudo
+        (é como se corta um acesso) ou porque são de antes dessa regra.
       </div>}
     </div>
 
@@ -6942,7 +6945,7 @@ function AdminView({sess}){
       padding:"14px 16px",marginBottom:16}}>
       <div style={{fontSize:13,fontWeight:700,marginBottom:3}}>Autorizar um e-mail novo</div>
       <div style={{fontSize:11,color:C.textDim,marginBottom:11,lineHeight:1.5}}>
-        Você marca aqui o que a pessoa vai ver; ela abre o site, clica em <b>primeiro acesso</b>,
+        Toda conta já vê o Pendente e o Mapa. Você marca aqui o que ela vai ver além disso; ela abre o site, clica em <b>primeiro acesso</b>,
         escolhe a própria senha e já entra com isso pronto. A senha é dela — você nunca a vê.
       </div>
       <div style={{display:"flex",gap:8,flexWrap:"wrap",marginBottom:10}}>
@@ -6954,10 +6957,15 @@ function AdminView({sess}){
             color:C.text,border:`1px solid ${C.border}`}}/>
       </div>
       <div style={{display:"flex",gap:14,flexWrap:"wrap",marginBottom:11}}>
-        {PERMISSOES.map(p=><label key={p.k} title={p.d}
-          style={{display:"flex",gap:5,alignItems:"center",fontSize:11.5,color:C.textMuted,cursor:"pointer"}}>
-          {cx(novoPerm[p.k],v=>setNovoPerm(n=>({...n,[p.k]:v})))} {p.t}
-        </label>)}
+        {PERMISSOES.map(p=>p.k==="pode_mapa"
+          ? <label key={p.k} title="Toda conta já nasce vendo o Pendente e o Mapa"
+              style={{display:"flex",gap:5,alignItems:"center",fontSize:11.5,color:C.textDim}}>
+              <input type="checkbox" checked readOnly disabled style={{accentColor:C.accent}}/> {p.t}
+            </label>
+          : <label key={p.k} title={p.d}
+              style={{display:"flex",gap:5,alignItems:"center",fontSize:11.5,color:C.textMuted,cursor:"pointer"}}>
+              {cx(novoPerm[p.k],v=>setNovoPerm(n=>({...n,[p.k]:v})))} {p.t}
+            </label>)}
       </div>
       <button onClick={autorizar} disabled={!novo.email.includes("@")}
         style={{padding:"8px 15px",borderRadius:9,fontSize:12.5,fontWeight:700,
