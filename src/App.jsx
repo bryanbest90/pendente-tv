@@ -5438,7 +5438,21 @@ function Icone({d,s=18}){
   return <svg aria-hidden="true" width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"
     strokeLinecap="round" strokeLinejoin="round" style={{flexShrink:0}}>{String(d||"").split("|").map((p,i)=><path key={i} d={p}/>)}</svg>;
 }
-function Sidebar({novo,abas,activeTab,setActiveTab,tema,setTema,activeUnit,setActiveUnit,unitCounts,collapsed,setCollapsed,nNotas,onNotas,tagsNotas,onBuscarOS,onBuscarEndereco,onSair,onAdmin}){
+/* O BOTÃO DE TEMA fica no canto de cima, à direita da página — "vejo
+   mais comumente assim" (Bryan, 10/12/2026). Nasceu no rodapé da
+   lateral e saiu de lá no mesmo dia. A escolha fica guardada neste
+   navegador (`pt-tema`). */
+function BotaoTema({tema,setTema}){
+  return <div role="group" aria-label="Tema" style={{position:"absolute",top:18,right:20,zIndex:5,display:"flex",gap:2,padding:3,
+    borderRadius:10,background:C.card,border:`1px solid ${C.border}`}}>
+    {[["escuro","Escuro","lua"],["claro","Claro","sol"]].map(([k,rot,ic])=>{const on=tema===k;
+      return <button key={k} onClick={()=>setTema(k)} aria-pressed={on}
+        style={{display:"flex",alignItems:"center",justifyContent:"center",gap:6,height:30,padding:"0 11px",border:0,borderRadius:7,cursor:"pointer",
+          fontFamily:"inherit",fontSize:12,fontWeight:600,background:on?C.sideActive:"transparent",color:on?C.accent:C.textMuted}}>
+        <Icone d={ICONE_ABA[ic]} s={14}/>{rot}</button>;})}
+  </div>;
+}
+function Sidebar({novo,abas,activeTab,setActiveTab,activeUnit,setActiveUnit,unitCounts,collapsed,setCollapsed,nNotas,onNotas,tagsNotas,onBuscarOS,onBuscarEndereco,onSair,onAdmin}){
   const [busca,setBusca]=useState("");
   const [avisoBusca,setAvisoBusca]=useState("");
   const [rua,setRua]=useState("");
@@ -5465,7 +5479,7 @@ function Sidebar({novo,abas,activeTab,setActiveTab,tema,setTema,activeUnit,setAc
         rodapé. ("Essa parte do círculo do login deveria ficar lá em
         cima, em cima de unidades, o resto pode ficar embaixo mesmo"
         — Bryan, 04/12/2026) */}
-    {sess&&<div style={{padding:collapsed?"14px 0":"14px 14px",display:"flex",gap:9,
+    {sess&&<div style={{padding:novo?(collapsed?"9px 0":"9px 14px"):(collapsed?"14px 0":"14px 14px"),display:"flex",gap:9,
       alignItems:"center",borderBottom:`1px solid ${C.border}`,
       justifyContent:collapsed?"center":"flex-start",minWidth:0}}>
       <Inicial perfil={sess.perfil}/>
@@ -5478,47 +5492,58 @@ function Sidebar({novo,abas,activeTab,setActiveTab,tema,setTema,activeUnit,setAc
       </div>}
     </div>}
 
+    <div style={novo
+      ? {padding:collapsed?"6px 0 0":"7px 12px 0 18px",display:"flex",alignItems:"center",justifyContent:collapsed?"center":"space-between"}
+      : {padding:collapsed?"16px 0":"16px 16px",display:"flex",alignItems:"center",justifyContent:collapsed?"center":"space-between",borderBottom:`1px solid ${C.border}`,minHeight:56}}>
+      {!collapsed&&<span style={novo
+        ? {fontSize:11,fontWeight:600,color:C.textDim,letterSpacing:"0.04em",textTransform:"uppercase",whiteSpace:"nowrap"}
+        : {fontSize:13,fontWeight:800,color:C.accent,letterSpacing:0.5,textTransform:"uppercase",whiteSpace:"nowrap"}}>Unidades</span>}
+      <button onClick={()=>setCollapsed(!collapsed)} title={collapsed?"Abrir o menu":"Recolher o menu"} style={{background:"transparent",border:"none",color:C.textDim,cursor:"pointer",fontSize:novo?11:16,padding:4,display:"flex"}}>{collapsed?"▶":"◀"}</button>
+    </div>
+    <div style={{padding:novo?"2px 0 6px":"8px 0"}}>
+      {UNITS.map(u=>{const active=activeUnit===u.id;const counts=unitCounts[u.id]||{total:0,prazo:0,fora:0};
+        return <div key={u.id} onClick={()=>setActiveUnit(u.id)} style={{padding:novo?(collapsed?"7px 0":"6px 10px"):(collapsed?"12px 0":"10px 16px"),margin:novo?(collapsed?"1px 6px":"1px 8px"):(collapsed?"2px 6px":"2px 8px"),borderRadius:RAIO,cursor:"pointer",background:active?C.sideActive:"transparent",borderLeft:`2px solid ${active?C.accent:"transparent"}`,transition:"all 0.15s",display:"flex",alignItems:"center",justifyContent:collapsed?"center":"flex-start",gap:10}}
+          onMouseEnter={e=>{if(!active)e.currentTarget.style.background=C.sideHover;}} onMouseLeave={e=>{if(!active)e.currentTarget.style.background="transparent";}}>
+          {collapsed&&<span style={{fontSize:12,fontWeight:600,color:active?C.accent:C.textDim,...numStyle}}>{u.sigla}</span>}
+          {/* No visual novo a unidade cabe numa linha só: o nome à
+              esquerda e os três números à direita. Eram duas linhas,
+              e quatro unidades ocupavam um terço da lateral. */}
+          {!collapsed&&<div style={novo?{flex:1,minWidth:0,display:"flex",alignItems:"baseline",justifyContent:"space-between",gap:8}:{flex:1,minWidth:0}}>
+            <div style={{fontSize:13,fontWeight:novo?600:700,color:active?C.text:C.textMuted,whiteSpace:"nowrap"}}>{u.label}</div>
+            <div style={{fontSize:11,color:C.textDim,marginTop:novo?0:2,display:"flex",gap:novo?6:8}}>
+              <span style={{color:C.green,...numStyle}}>{counts.prazo}</span><span style={{color:C.red,...numStyle}}>{counts.fora}</span><span style={numStyle}>({counts.total})</span>
+            </div>
+          </div>}
+        </div>;})}
+    </div>
     {/* O MENU DO VISUAL NOVO. As abas saem da fileira do topo e vêm
         para cá — eram dez botões numa linha. É a MESMA lista
         (`abasVisiveis`), então quem não vê uma aba no topo também não
-        a vê aqui. (10/12/2026) */}
-    {novo&&<nav aria-label="Seções" style={{padding:collapsed?"10px 6px":"10px 8px",display:"flex",flexDirection:"column",gap:2,borderBottom:`1px solid ${C.border}`}}>
+        a vê aqui. (10/12/2026)
+        FICA ABAIXO DAS UNIDADES, e tudo aqui é apertado de propósito:
+        "as unidades devem ficar acima das abas... diminuir para
+        tentar caber todo o menu sem ter que scrollar" (Bryan,
+        10/12/2026). */}
+    {novo&&<nav aria-label="Seções" style={{padding:collapsed?"6px 6px":"6px 8px",display:"flex",flexDirection:"column",gap:1,borderTop:`1px solid ${C.border}`}}>
       {(abas||[]).map(t=>{const on=activeTab===t.id;
         return <button key={t.id} onClick={()=>setActiveTab(t.id)} title={t.label} aria-current={on?"page":undefined}
           style={{display:"flex",alignItems:"center",gap:10,justifyContent:collapsed?"center":"flex-start",width:"100%",
-            padding:collapsed?"9px 0":"9px 10px",border:0,borderRadius:8,cursor:"pointer",fontFamily:"inherit",
+            padding:collapsed?"7px 0":"7px 10px",border:0,borderRadius:8,cursor:"pointer",fontFamily:"inherit",
             fontSize:13.5,fontWeight:on?600:500,textAlign:"left",background:on?C.sideActive:"transparent",color:on?C.accent:C.textMuted}}
           onMouseEnter={e=>{if(!on)e.currentTarget.style.background=C.sideHover;}}
           onMouseLeave={e=>{if(!on)e.currentTarget.style.background="transparent";}}>
           <Icone d={ICONE_ABA[t.id]}/>{!collapsed&&<span>{t.label}</span>}
         </button>;})}
     </nav>}
-    <div style={{padding:collapsed?"16px 0":"16px 16px",display:"flex",alignItems:"center",justifyContent:collapsed?"center":"space-between",borderBottom:`1px solid ${C.border}`,minHeight:56}}>
-      {!collapsed&&<span style={{fontSize:13,fontWeight:800,color:C.accent,letterSpacing:0.5,textTransform:"uppercase",whiteSpace:"nowrap"}}>Unidades</span>}
-      <button onClick={()=>setCollapsed(!collapsed)} style={{background:"transparent",border:"none",color:C.textDim,cursor:"pointer",fontSize:16,padding:4,display:"flex"}}>{collapsed?"▶":"◀"}</button>
-    </div>
-    <div style={{padding:"8px 0"}}>
-      {UNITS.map(u=>{const active=activeUnit===u.id;const counts=unitCounts[u.id]||{total:0,prazo:0,fora:0};
-        return <div key={u.id} onClick={()=>setActiveUnit(u.id)} style={{padding:collapsed?"12px 0":"10px 16px",margin:collapsed?"2px 6px":"2px 8px",borderRadius:RAIO,cursor:"pointer",background:active?C.sideActive:"transparent",borderLeft:`2px solid ${active?C.accent:"transparent"}`,transition:"all 0.15s",display:"flex",alignItems:"center",justifyContent:collapsed?"center":"flex-start",gap:10}}
-          onMouseEnter={e=>{if(!active)e.currentTarget.style.background=C.sideHover;}} onMouseLeave={e=>{if(!active)e.currentTarget.style.background="transparent";}}>
-          {collapsed&&<span style={{fontSize:12,fontWeight:600,color:active?C.accent:C.textDim,...numStyle}}>{u.sigla}</span>}
-          {!collapsed&&<div style={{flex:1,minWidth:0}}>
-            <div style={{fontSize:13,fontWeight:700,color:active?C.text:C.textMuted,whiteSpace:"nowrap"}}>{u.label}</div>
-            <div style={{fontSize:11,color:C.textDim,marginTop:2,display:"flex",gap:8}}>
-              <span style={{color:C.green,...numStyle}}>{counts.prazo}</span><span style={{color:C.red,...numStyle}}>{counts.fora}</span><span style={numStyle}>({counts.total})</span>
-            </div>
-          </div>}
-        </div>;})}
-    </div>
     {/* Notas tem exatamente a mesma forma de uma unidade — mesmo
         recuo, mesmo canto, mesma faixa na borda, mesmo fundo de
         selecionado. So a cor muda: ambar no lugar do azul, porque
         nao e uma unidade, e uma visao que atravessa todas.
         O traco em cima e do agrupador, nao do item, para o item
         manter o formato dos vizinhos. */}
-    <div style={{borderTop:`1px solid ${C.border}`,marginTop:6,paddingTop:8}}>
+    <div style={{borderTop:`1px solid ${C.border}`,marginTop:novo?0:6,paddingTop:novo?5:8}}>
       <div onClick={()=>onNotas(null)} title="Todos os serviços com observação"
-        style={{padding:collapsed?"12px 0":"10px 16px",margin:collapsed?"2px 6px":"2px 8px",
+        style={{padding:novo?(collapsed?"7px 0":"6px 10px"):(collapsed?"12px 0":"10px 16px"),margin:novo?(collapsed?"1px 6px":"1px 8px"):(collapsed?"2px 6px":"2px 8px"),
           borderRadius:RAIO,cursor:"pointer",
           background:nNotas>0?FUNDO_NOTA_ATIVO:"transparent",
           borderLeft:`2px solid ${nNotas>0?COR_NOTA:"transparent"}`,
@@ -5529,11 +5554,12 @@ function Sidebar({novo,abas,activeTab,setActiveTab,tema,setTema,activeUnit,setAc
         onMouseLeave={e=>{if(!nNotas)e.currentTarget.style.background="transparent";}}>
         {collapsed
           ? <span style={{fontSize:12,fontWeight:600,color:nNotas>0?COR_NOTA:C.textDim,...numStyle}}>{nNotas>0?nNotas:"NT"}</span>
-          : <div style={{flex:1,minWidth:0}}>
-              <div style={{fontSize:13,fontWeight:700,color:nNotas>0?C.text:C.textMuted,whiteSpace:"nowrap"}}>Notas</div>
-              <div style={{fontSize:11,color:C.textDim,marginTop:2,display:"flex",gap:8}}>
+          : <div title={novo?`${nNotas} serviço(s) com observação`:undefined}
+              style={novo?{flex:1,minWidth:0,display:"flex",alignItems:"baseline",justifyContent:"space-between",gap:8}:{flex:1,minWidth:0}}>
+              <div style={{fontSize:13,fontWeight:novo?600:700,color:nNotas>0?C.text:C.textMuted,whiteSpace:"nowrap"}}>Notas</div>
+              <div style={{fontSize:11,color:C.textDim,marginTop:novo?0:2,display:"flex",gap:novo?6:8}}>
                 <span style={{color:nNotas>0?COR_NOTA:C.textDim,...numStyle}}>{nNotas}</span>
-                <span>com observação</span>
+                <span>{novo?"com obs.":"com observação"}</span>
               </div>
             </div>}
       </div>
@@ -5564,7 +5590,7 @@ function Sidebar({novo,abas,activeTab,setActiveTab,tema,setTema,activeUnit,setAc
         : <>
             <div style={{fontSize:10,color:C.textDim,letterSpacing:"0.15em",textTransform:"uppercase",marginBottom:6,paddingLeft:4}}>Buscar OS</div>
             <div style={{display:"flex",gap:4}}>
-              <input id="busca-os" value={busca} inputMode="numeric" placeholder="Nº da OS"
+              <input id="busca-os" value={busca} inputMode="numeric" placeholder="Nº da OS" title="Procura no pendente e nos já executados"
                 onChange={e=>{setBusca(e.target.value);if(avisoBusca)setAvisoBusca("");}}
                 onKeyDown={e=>{if(e.key==="Enter")buscar();}}
                 style={{flex:1,minWidth:0,fontSize:12,padding:"6px 8px",borderRadius:RAIO,border:`1px solid ${C.border}`,
@@ -5580,7 +5606,7 @@ function Sidebar({novo,abas,activeTab,setActiveTab,tema,setTema,activeUnit,setAc
                 (útil quando se sabe o número e não o nome da via), e os
                 dois juntos vão direto no ponto. */}
             <div style={{fontSize:10,color:C.textDim,letterSpacing:"0.15em",textTransform:"uppercase",margin:"12px 0 6px",paddingLeft:4}}>Buscar endereço</div>
-            <input id="busca-rua" value={rua} placeholder="Rua, avenida…"
+            <input id="busca-rua" value={rua} placeholder="Rua, avenida…" title="Procura no pendente e nos já executados"
               onChange={e=>{setRua(e.target.value);if(avisoEnd)setAvisoEnd("");}}
               onKeyDown={e=>{if(e.key==="Enter")buscarEnd();}}
               style={{width:"100%",boxSizing:"border-box",fontSize:12,padding:"6px 8px",borderRadius:RAIO,
@@ -5599,8 +5625,11 @@ function Sidebar({novo,abas,activeTab,setActiveTab,tema,setTema,activeUnit,setAc
             {/* Diz o que as duas buscas alcançam: sem isto, quem
                 sempre ouviu "não está no pendente" continuaria indo
                 procurar o executado no GEOCALL. */}
-            <div style={{fontSize:10.5,color:C.textDim,marginTop:8,paddingLeft:4,lineHeight:1.35}}>
-              As duas buscas olham o pendente e os já executados.</div>
+            {/* No visual novo a frase sai para caber o menu inteiro
+                sem rolar; o aviso de que a busca olha os executados
+                fica no título dos dois campos. */}
+            {!novo&&<div style={{fontSize:10.5,color:C.textDim,marginTop:8,paddingLeft:4,lineHeight:1.35}}>
+              As duas buscas olham o pendente e os já executados.</div>}
           </>}
     </div>
     <div style={{flex:1}}/>
@@ -5622,24 +5651,12 @@ function Sidebar({novo,abas,activeTab,setActiveTab,tema,setTema,activeUnit,setAc
         embaixo ainda passa a barra do Windows. "admin e sair tão no
         limite lá embaixo, melhor subir um pouquinho só"
         (Bryan, 04/12/2026). */}
-    {sess&&<div style={{borderTop:`1px solid ${C.border}`,padding:collapsed?"10px 0 20px":"11px 12px 24px"}}>
-      {/* O botão de tema, só no visual novo. A escolha fica guardada
-          neste navegador. */}
-      {novo&&(collapsed
-        ? <button onClick={()=>setTema(tema==="claro"?"escuro":"claro")} title={tema==="claro"?"Mudar para o tema escuro":"Mudar para o tema claro"}
-            aria-label="Trocar o tema" style={{display:"flex",justifyContent:"center",width:"100%",padding:"4px 0 10px",border:0,background:"transparent",color:C.textMuted,cursor:"pointer"}}>
-            <Icone d={tema==="claro"?ICONE_ABA.lua:ICONE_ABA.sol} s={16}/></button>
-        : <div role="group" aria-label="Tema" style={{display:"flex",gap:2,padding:3,marginBottom:10,borderRadius:10,background:C.cardAlt,border:`1px solid ${C.border}`}}>
-            {[["escuro","Escuro","lua"],["claro","Claro","sol"]].map(([k,rot,ic])=>{const on=tema===k;
-              return <button key={k} onClick={()=>setTema(k)} aria-pressed={on}
-                style={{flex:1,display:"flex",alignItems:"center",justifyContent:"center",gap:6,height:30,border:0,borderRadius:7,cursor:"pointer",
-                  fontFamily:"inherit",fontSize:12,fontWeight:600,background:on?C.card:"transparent",color:on?C.text:C.textMuted,
-                  boxShadow:on?`0 0 0 1px ${C.border}`:"none"}}><Icone d={ICONE_ABA[ic]} s={14}/>{rot}</button>;})}
-          </div>)}
+    {sess&&<div style={{borderTop:`1px solid ${C.border}`,padding:collapsed?"10px 0 20px":(novo?"9px 12px 18px":"11px 12px 24px"),
+      ...(novo&&!collapsed?{display:"flex",gap:8}:{})}}>
       {sess.perfil?.admin&&(collapsed
         ? <div onClick={onAdmin} title="Admin"
             style={{textAlign:"center",cursor:"pointer",fontSize:14,padding:"4px 0 8px"}}>🔑</div>
-        : <button onClick={onAdmin} style={{width:"100%",padding:"7px 0",marginBottom:10,
+        : <button onClick={onAdmin} style={{width:"100%",padding:novo?"6px 0":"7px 0",marginBottom:novo?0:10,
             borderRadius:RAIO,fontSize:11.5,fontWeight:700,cursor:"pointer",
             background:C.accentBg,color:C.accent,border:"1px solid rgba(59,130,246,0.35)"}}>
             🔑 Admin
@@ -13012,7 +13029,7 @@ export default function App(){
         justamente na hora em que mais precisa dos dois.
         Descoberto tirando print: a lateral não aparecia e eu culpei
         o recorte. (04/12/2026) */}
-    {<Sidebar novo={visualNovo} abas={abasVisiveis} activeTab={activeTab} setActiveTab={setActiveTab} tema={tema} setTema={setTema} activeUnit={activeUnit} setActiveUnit={switchUnit} unitCounts={unitCounts} collapsed={sideCollapsed} setCollapsed={setSideCollapsed} nNotas={notasDoPendente.filter(n=>!n.soHerdada).length} onNotas={t=>{setFiltroNota(t);setShowNotas(true);}} tagsNotas={tagsNotas} onBuscarOS={buscarOS} onBuscarEndereco={buscarEndereco} onSair={sair}
+    {<Sidebar novo={visualNovo} abas={abasVisiveis} activeTab={activeTab} setActiveTab={setActiveTab} activeUnit={activeUnit} setActiveUnit={switchUnit} unitCounts={unitCounts} collapsed={sideCollapsed} setCollapsed={setSideCollapsed} nNotas={notasDoPendente.filter(n=>!n.soHerdada).length} onNotas={t=>{setFiltroNota(t);setShowNotas(true);}} tagsNotas={tagsNotas} onBuscarOS={buscarOS} onBuscarEndereco={buscarEndereco} onSair={sair}
       onAdmin={()=>setShowAdmin(true)}/>}
     {/* SEM `overflowY` AQUI. Quem rola é a janela: este div só tem
         `minHeight`, nunca uma altura máxima, então ele cresce com o
@@ -13024,7 +13041,8 @@ export default function App(){
         (Bryan reparou, 27/11/2026)
         Os outros sticky do site são cabeçalhos de tabela dentro de
         modais, que têm área de rolagem própria — esses não mudam. */}
-    <div style={{flex:1,padding:"24px 16px",minHeight:"100vh"}}>
+    <div style={visualNovo?{flex:1,padding:"24px 16px",minHeight:"100vh",position:"relative"}:{flex:1,padding:"24px 16px",minHeight:"100vh"}}>
+      {visualNovo&&<BotaoTema tema={tema} setTema={setTema}/>}
       <div style={{maxWidth:activeTab==="producao"||activeTab==="itinerario"||activeTab==="etiquetas"||activeTab==="cadastro"||activeTab==="idg"||activeTab==="analise"||activeTab==="convias"?1180:960,margin:"0 auto"}}>
 
         {/* Tarja da subida recusada.

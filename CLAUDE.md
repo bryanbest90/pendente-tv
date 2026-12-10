@@ -730,6 +730,17 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   tabelas que ordenam em todas as abas) — entra aba por aba, e sempre
   atrás do `visualNovo`.
 
+- **O botão de tema fica no CANTO DE CIMA, À DIREITA, e as unidades
+  ficam ACIMA do menu.** *(Bryan, 10/12/2026: "a parte do tema deve
+  ficar lá no canto direito superior, vejo mais comumente assim" e
+  "as unidades devem ficar acima das abas... diminuir para tentar
+  caber todo o menu sem ter que scrollar".)* Por isso a lateral do
+  visual novo é apertada de propósito: unidade e Notas numa linha só,
+  Admin e Sair lado a lado, sem a frase embaixo das buscas. Medido
+  num navegador: a lateral inteira tem ~800 px sem etiquetas — cabe
+  numa tela de 1080 mesmo com a lista de etiquetas; num notebook de
+  768 ainda rola. **Coisa nova na lateral tem de caber nessa conta.**
+
 - **O que eu sei que está feio no tema CLARO:** umas 80 cores estão
   escritas direto no código, fora do `C` (roxos, o rosa do botão
   Ouvidoria, tons de azul em `rgba`). No escuro passam; no claro

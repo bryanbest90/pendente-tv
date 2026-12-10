@@ -300,10 +300,12 @@ poupa a recontagem inteira na conversa seguinte.
 
 <!-- RETRATO AUTOMATICO - nao edite daqui para baixo, o script reescreve -->
 
-_Retrato de 10/12/2026 09:23, escrito por `scripts/onde_paramos.sh`._
+_Retrato de 10/12/2026 13:34, escrito por `scripts/onde_paramos.sh`._
 
 ### Últimos 12 commits
 
+- `6e501d1` Guarda no repositório o teste que compara o visual antes e depois — _10/12_
+- `ef9570a` Visual novo, só para quem tem perfis.visual_novo — _10/12_
 - `6ae697d` Relatório do período: coluna Total (executados + improdutivas) nas duas tabelas — _10/12_
 - `246a047` Produção: o botão do relatório não espera mais as séries do gráfico — _10/12_
 - `0f20ec5` Busca da lateral passa a olhar também os executados — _09/12_
@@ -314,14 +316,13 @@ _Retrato de 10/12/2026 09:23, escrito por `scripts/onde_paramos.sh`._
 - `f5f9924` diag_convias: função fechada + SELECT, sem tabela temporária — _09/12_
 - `6652d75` CONVIAS diz por que a leitura falhou; reincidência aberta a toda conta liberada — _09/12_
 - `db7ea3f` Cadastro: lista de ruas de tabela pronta, e demora do banco nao vira erro — _09/12_
-- `5b93547` diag_cadastro.sql e o controle de reposicao dormindo — _09/12_
-- `4f47cf9` sql/fechar_publico.sql: as regras 'para todos' das tabelas centrais — _09/12_
 
 ### Arquivos de SQL, do mais novo para o mais velho
 
 A data é a do último commit que mexeu no arquivo. Arquivo novo ou
 mexido e ainda não rodado no Supabase é o que costuma faltar.
 
+- `sql/visual_novo.sql` — 10/12/2026
 - `sql/diag_producao.sql` — 10/12/2026
 - `sql/pendente_troca.sql` — 09/12/2026
 - `sql/ligacao_rua_pronta.sql` — 09/12/2026
@@ -336,13 +337,12 @@ mexido e ainda não rodado no Supabase é o que costuma faltar.
 - `sql/convias_views_leves.sql` — 09/12/2026
 - `sql/convias_casos.sql` — 09/12/2026
 - `sql/busca_executados.sql` — 09/12/2026
-- `sql/fechar_views_exec.sql` — 08/12/2026
 
 ### Mexido nos últimos 7 dias
 
-- `src/App.jsx` — 36 commits
-- `CLAUDE.md` — 28 commits
-- `ONDE_PARAMOS.md` — 20 commits
+- `src/App.jsx` — 37 commits
+- `CLAUDE.md` — 30 commits
+- `ONDE_PARAMOS.md` — 21 commits
 - `src/convias.js` — 8 commits
 - `sql/admin_acesso.sql` — 4 commits
 - `sql/convias_coleta.sql` — 3 commits
