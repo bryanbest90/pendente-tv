@@ -7319,6 +7319,11 @@ function PeriodoModal({sess,iniPadrao,fimPadrao,unidade,onFechar}){
                   <th style={th}>Família</th><th style={{...th,textAlign:"right"}}>Abertos</th>
                   <th style={{...th,textAlign:"right"}}>Exec.</th>
                   <th style={{...th,textAlign:"right"}}>Improd.</th>
+                  {/* Soma só das BAIXAS (executados + improdutivas). Os
+                      abertos ficam de fora de propósito: são outra
+                      conta, e as duas não fecham entre si. É a coluna
+                      "Total baixado" da planilha. (Bryan, 10/12/2026) */}
+                  <th style={{...th,textAlign:"right"}} title="Total baixado: executados + improdutivas">Total</th>
                 </tr></thead>
                 <tbody>{ag.familias.map(f=>
                   <tr key={f.familia}>
@@ -7326,6 +7331,7 @@ function PeriodoModal({sess,iniPadrao,fimPadrao,unidade,onFechar}){
                     <td style={{...num,fontWeight:700}}>{f.abertos}</td>
                     <td style={{...num,color:C.green}}>{f.ex}</td>
                     <td style={{...num,color:C.amber}}>{f.ne}</td>
+                    <td style={{...num,fontWeight:700}}>{f.ex+f.ne}</td>
                   </tr>)}
                 </tbody>
               </table>
@@ -7342,6 +7348,7 @@ function PeriodoModal({sess,iniPadrao,fimPadrao,unidade,onFechar}){
                   <th style={th}>#</th><th style={th}>Quem baixou</th>
                   <th style={{...th,textAlign:"right"}}>Exec.</th>
                   <th style={{...th,textAlign:"right"}}>Improd.</th>
+                  <th style={{...th,textAlign:"right"}} title="Total baixado: executados + improdutivas">Total</th>
                 </tr></thead>
                 <tbody>{ag.equipes.map((e,i)=>
                   <tr key={e.equipe}>
@@ -7349,6 +7356,7 @@ function PeriodoModal({sess,iniPadrao,fimPadrao,unidade,onFechar}){
                     <td style={{...td,fontSize:11.5}}>{e.equipe}</td>
                     <td style={{...num,fontWeight:700,color:C.green}}>{e.ex}</td>
                     <td style={{...num,color:C.amber}}>{e.ne}</td>
+                    <td style={{...num,fontWeight:700}}>{e.ex+e.ne}</td>
                   </tr>)}
                 </tbody>
               </table>

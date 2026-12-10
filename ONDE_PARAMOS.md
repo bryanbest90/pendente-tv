@@ -293,10 +293,11 @@ poupa a recontagem inteira na conversa seguinte.
 
 <!-- RETRATO AUTOMATICO - nao edite daqui para baixo, o script reescreve -->
 
-_Retrato de 10/12/2026 07:42, escrito por `scripts/onde_paramos.sh`._
+_Retrato de 10/12/2026 08:10, escrito por `scripts/onde_paramos.sh`._
 
 ### Últimos 12 commits
 
+- `246a047` Produção: o botão do relatório não espera mais as séries do gráfico — _10/12_
 - `0f20ec5` Busca da lateral passa a olhar também os executados — _09/12_
 - `9a51ef6` Notas: pendente_troca e fechar_rotinas rodados no banco de verdade — _09/12_
 - `2839dea` Carteira trocada numa transação só; segunda chance em toda leitura; três rotinas fechadas — _09/12_
@@ -308,13 +309,13 @@ _Retrato de 10/12/2026 07:42, escrito por `scripts/onde_paramos.sh`._
 - `5b93547` diag_cadastro.sql e o controle de reposicao dormindo — _09/12_
 - `4f47cf9` sql/fechar_publico.sql: as regras 'para todos' das tabelas centrais — _09/12_
 - `f5d7c51` sql/fechar_logado.sql: conta que ninguem liberou nao le nem grava — _09/12_
-- `71b2640` sql/fechar_funcoes.sql: tirar o PUBLIC das funcoes — _09/12_
 
 ### Arquivos de SQL, do mais novo para o mais velho
 
 A data é a do último commit que mexeu no arquivo. Arquivo novo ou
 mexido e ainda não rodado no Supabase é o que costuma faltar.
 
+- `sql/diag_producao.sql` — 10/12/2026
 - `sql/pendente_troca.sql` — 09/12/2026
 - `sql/ligacao_rua_pronta.sql` — 09/12/2026
 - `sql/ligacao_apelidos.sql` — 09/12/2026
@@ -329,13 +330,12 @@ mexido e ainda não rodado no Supabase é o que costuma faltar.
 - `sql/convias_casos.sql` — 09/12/2026
 - `sql/busca_executados.sql` — 09/12/2026
 - `sql/fechar_views_exec.sql` — 08/12/2026
-- `sql/exec_abas.sql` — 08/12/2026
 
 ### Mexido nos últimos 7 dias
 
-- `src/App.jsx` — 34 commits
-- `CLAUDE.md` — 27 commits
-- `ONDE_PARAMOS.md` — 18 commits
+- `src/App.jsx` — 35 commits
+- `CLAUDE.md` — 28 commits
+- `ONDE_PARAMOS.md` — 19 commits
 - `src/convias.js` — 8 commits
 - `sql/admin_acesso.sql` — 4 commits
 - `sql/convias_coleta.sql` — 3 commits
