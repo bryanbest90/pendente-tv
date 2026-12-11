@@ -2700,6 +2700,58 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   fonte do site vestindo uma conta sem Importar, e lista as regras
   vivas de gravação, as rotinas, as views e as pastas de fotos.
 
+  **O `diag_abas.sql` RODOU em 11/12/2026, 15:56, e o retrato é
+  este** (o Walber lê 51 de 55 fontes; as 4 vazias estão vazias
+  também para a conta com Importar — vazias de verdade):
+
+  - **LEITURA: nada mais no caso da `em_rua`.**
+  - **GRAVAÇÃO, um defeito igual ao da `em_rua` e meu:** a
+    `os_desfecho` só tinha a `os_desfecho_escrita` (`sou_importador()`),
+    e a aba Etiquetas mostra o "classificar" a toda conta logada que
+    tem a aba. Quem tem Etiquetas e não tem Importar salvava e levava
+    erro. Fechei assim em 08/12 (`fechar_escrita.sql`) olhando o banco
+    e não a tela. O conserto é o `sql/desfecho_etiquetas.sql`: quem
+    tem `pode_etiquetas` cria e muda classificação À MÃO
+    (`origem = 'manual'`); linha `auto` e apagar continuam só de quem
+    importa. Ele ensaia no banco de verdade e desfaz; quatro
+    sabotagens no teste local, todas recusadas.
+  - **`coord_manual` (corrigir coordenada à mão) é só de quem importa
+    na TELA e no BANCO** — as duas iguais, de propósito desde sempre
+    ("so para quem importa"). Pela regra nova caberia abrir para quem
+    tem o Mapa, mas o Mapa é de TODA conta criada, e o cadastro é
+    aberto: seria deixar qualquer pessoa da internet mover pino.
+    **Não abri; é pergunta para ele.**
+  - **O resto bate com a regra:** itinerário, equipe, canteiro e tipo
+    de serviço pedem Produção ou Importar (a aba abre com Produção);
+    nota pede conta liberada; CONVIAS inteiro pede `tem_convias()`;
+    Análise pede `tem_analise()` (apagar pedido, `eh_analise_admin()`).
+
+  **A PASTA DE FOTOS DO SISTEMA ANTIGO ESTAVA ABERTA AO ANÔNIMO, e
+  nenhuma conferência olhava para pasta.** Quatro regras em
+  `storage.objects` para `anon` na pasta `fotos` (ler, subir, trocar,
+  apagar) — a do controle de reposição, que ele mandou deixar
+  dormindo em 09/12. As tabelas foram fechadas naquele dia; a pasta
+  ficou. **Provado de fora, só lendo:** com a chave pública a listagem
+  da pasta voltou 200 com conteúdo. Gravar e apagar não testei. O
+  conserto é o `sql/fechar_pasta_fotos.sql` (guarda as regras numa
+  tabela fechada, derruba, confere como anônimo). **Permissão em
+  tabela não fecha pasta: `storage.objects` tem as regras dela, e a
+  conferência de segurança tem de listar `pg_policies` do schema
+  `storage` também.**
+
+  **DUAS ROTINAS NO BANCO NÃO SÃO AS DO REPOSITÓRIO — vistas, ainda
+  não lidas:** a `convias_enfileirar` viva roda como quem chama, não
+  pede nada por dentro e a conta logada NÃO pode chamá-la; o
+  `sql/convias_coleta.sql` diz `SECURITY DEFINER`, trava do
+  `pode_convias` e `GRANT` à conta logada. Se o retrato está certo, o
+  botão "varrer agora" não funciona para ninguém — e o que está
+  escrito mais acima sobre ele ("provado no Postgres local") nunca foi
+  provado no banco dele. A `limpar_execucao` viva também não pede
+  nada por dentro (é a versão que levanta erro, de 14/10?), e o botão
+  reserva de importar execuções a chama. **Nenhuma das duas foi
+  mexida:** o `desfecho_etiquetas.sql` devolve a definição viva delas
+  no resultado, e o conserto só se escreve depois de ler.
+
   **A pergunta a fazer a cada tabela que o site lê: "quem NÃO tem
   Importar lê isto por qual regra?"** A conferência do fim daquele
   arquivo lista as tabelas em que a resposta é "nenhuma". **As três

@@ -81,18 +81,25 @@ deles como estimativa.
 ## O que está aberto
 
 - **"ABA HABILITADA = ACESSO A TUDO, MENOS IMPORTAR" (Bryan,
-  11/12/2026) — conferência esperando ele rodar.** A `em_rua` foi
-  consertada (`sql/em_rua_ler.sql`, rodado 15:45; falta ele confirmar
-  que a tela do Walber mostra o "na rua" depois do F5). A lista do fim
-  daquele arquivo não achou outra tabela no mesmo caso para LEITURA.
-  **Falta ele rodar o `sql/diag_abas.sql`** e mandar o resultado: é o
-  que confere o resto — views, gravação, rotinas e pastas de fotos —
-  vestindo a conta do Walber, que tem todas as abas menos Importar e
-  Admin. Só depois disso escrever conserto. O que já sei pelo código,
-  sem prova do banco: o botão Ouvidoria e os de subir arquivo pedem
-  Importar (é importação, fica); "pedir coleta" na Análise tem
-  caixinha própria (`analise_admin`). Sem resposta: tirar as três
-  regras dormentes do anônimo na `em_rua`.
+  11/12/2026) — conferido; dois arquivos esperando ele rodar.** O
+  `diag_abas.sql` rodou (15:56). Leitura está toda certa. Achados:
+  1. **Etiquetas → classificar à mão dava erro para quem não tem
+     Importar.** Conserto: `sql/desfecho_etiquetas.sql` (falta rodar).
+     O resultado dele traz também a definição viva de duas rotinas.
+  2. **Pasta `fotos` (sistema antigo) aberta a quem não tem login** —
+     ler, subir, trocar e apagar. Provado de fora só a listagem.
+     Conserto: `sql/fechar_pasta_fotos.sql` (falta rodar). Se o
+     editor recusar ("must be owner"), é pelo painel do Supabase,
+     Storage → Policies. A pasta pode ser "pública" (link direto):
+     o resultado diz; fechar isso é decisão dele.
+  3. **Botão "varrer agora" do CONVIAS provavelmente não funciona
+     para ninguém**: a rotina viva não é a do repositório. Perguntei
+     se funciona para ele; ler a definição antes de consertar.
+  4. **Perguntas para ele:** corrigir coordenada à mão continua só de
+     quem importa? (o Mapa é de toda conta criada); "pedir coleta" na
+     Análise junta com a aba?; tirar as três regras dormentes do
+     anônimo na `em_rua`?
+  Falta ele confirmar que o Walber vê o "na rua" depois do F5.
 
 - **ITINERÁRIO, começado em 11/12/2026.** Passo 1 no ar: a janela
   "Logins e serviços" (botão na aba Itinerário). **Falta ele rodar o
@@ -387,10 +394,11 @@ poupa a recontagem inteira na conversa seguinte.
 
 <!-- RETRATO AUTOMATICO - nao edite daqui para baixo, o script reescreve -->
 
-_Retrato de 11/12/2026 15:48, escrito por `scripts/onde_paramos.sh`._
+_Retrato de 11/12/2026 16:01, escrito por `scripts/onde_paramos.sh`._
 
 ### Últimos 12 commits
 
+- `c817198` Diagnóstico das abas: quem tem a aba consegue tudo, menos importar? — _11/12_
 - `d0334a6` em_rua: toda conta liberada passa a ler (só lia quem tem Importar) — _11/12_
 - `a2b1cca` Diagnóstico da aba Carteira: por que traz dado num login e não em outro — _11/12_
 - `c6cd067` Itinerário: uma tela só para quem faz o quê — sai o botão Frentes — _11/12_
@@ -402,7 +410,6 @@ _Retrato de 11/12/2026 15:48, escrito por `scripts/onde_paramos.sh`._
 - `d5345a5` Itinerário: "Logins e serviços" refeita em dois passos — escolhe o login, marca a família — _11/12_
 - `35de41a` Itinerário: janela "Logins e serviços" — o que cada login faz, por família — _11/12_
 - `58928e6` Mapa: a aba abre direto na janela, e fechar volta para o Pendente — _10/12_
-- `225bbb3` Mapa: abre numa janela do tamanho da tela — _10/12_
 
 ### Arquivos de SQL, do mais novo para o mais velho
 
@@ -412,6 +419,7 @@ mexido e ainda não rodado no Supabase é o que costuma faltar.
 - `sql/escala_logins.sql` — 11/12/2026
 - `sql/em_rua_ler.sql` — 11/12/2026
 - `sql/diag_carteira.sql` — 11/12/2026
+- `sql/diag_abas.sql` — 11/12/2026
 - `sql/visual_novo.sql` — 10/12/2026
 - `sql/mapa_padrao.sql` — 10/12/2026
 - `sql/idg_periodo.sql` — 10/12/2026
@@ -423,17 +431,16 @@ mexido e ainda não rodado no Supabase é o que costuma faltar.
 - `sql/fechar_rotinas.sql` — 09/12/2026
 - `sql/fechar_publico.sql` — 09/12/2026
 - `sql/fechar_logado.sql` — 09/12/2026
-- `sql/fechar_funcoes.sql` — 09/12/2026
 
 ### Mexido nos últimos 7 dias
 
-- `src/App.jsx` — 43 commits
-- `CLAUDE.md` — 42 commits
-- `ONDE_PARAMOS.md` — 38 commits
-- `sql/admin_acesso.sql` — 4 commits
+- `CLAUDE.md` — 43 commits
+- `src/App.jsx` — 42 commits
+- `ONDE_PARAMOS.md` — 39 commits
 - `scripts/teste_visual/teste_sugerir.js` — 4 commits
 - `scripts/teste_visual/teste_escala.js` — 4 commits
 - `src/itinerarioDistribuir.js` — 3 commits
+- `sql/admin_acesso.sql` — 3 commits
 - `scripts/teste_visual/teste_mapa_grande.js` — 3 commits
 - `sql/mapa_padrao.sql` — 2 commits
 - `sql/historico_ponto.sql` — 2 commits
