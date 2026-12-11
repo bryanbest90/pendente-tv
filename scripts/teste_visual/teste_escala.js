@@ -10,6 +10,8 @@ const SERV = [['VAZAMENTO DE AGUA NO PASSEIO', 'VAZAMENTO DE ÁGUA', 28], ['VAZA
   ['DESOBSTRUIR RAMAL DE ESGOTO', 'DESOBSTRUÇÃO', 18], ['DESOBSTRUIR REDE DE ESGOTO', 'DESOBSTRUÇÃO', 7],
   ['REPOR PASSEIO CIMENTADO', 'REPOSIÇÃO', 19], ['REPOR CAPA ASFALTICA', 'REPOSIÇÃO', 11],
   ['LIGACAO DE AGUA', 'LIGAÇÃO DE ÁGUA', 10], ['CONSERTAR RAMAL DE ESGOTO', 'ESGOTO', 8], ['TROCAR HIDROMETRO', 'HIDRÔMETRO', 6]];
+// serviços que a carteira já teve e hoje não têm nada aberto
+const HIST = [['DESOBSTRUIR COLETOR TRONCO', 'DESOBSTRUÇÃO'], ['REPOR PASSEIO EM PEDRA', 'REPOSIÇÃO']];
 const eq = (nome, tipo, mais = {}) => { const o = { nome, tipo, tipos: tipo === 'OUTROS' ? [] : [tipo], lider: null, os_por_dia: 5, ativa: true, tss_extra: [], tss_bloqueado: [], canteiro_id: null, ...mais }; if (!semColuna && !('familias' in o)) o.familias = null; return o; };
 const EQUIPES = [eq('SAN INT - VAZAMENTO - GUSTAVO', 'VAZAMENTO'), eq('SAN INT - VAZAMENTO - JOSUE RODRIGUES', 'VAZAMENTO'),
   eq('SAN INT - REPOSICAO - MARCOS', 'REPOSIÇÃO', semColuna ? {} : { familias: ['REPOSIÇÃO'], tss_bloqueado: ['REPOR CAPA ASFALTICA'] }),
@@ -27,10 +29,11 @@ const PISTAS = { ate: '2026-12-09', dias: 15, logins: [
   const modelo = { ...rows[0] }; rows.length = 0; let n = 5000;
   for (const [tss, fam, q] of SERV) for (let i = 0; i < q; i++) rows.push({ ...modelo, 'Número OS': String(n++), TSS: tss, 'Família': fam, PDE: '', 'Número': String(n) });
   const gravados = []; let falhar = false;
-  await page.route(u => /supabase\.co\/rest\/v1\/(equipe|rpc\/escala_pistas|tss_tipo|canteiro|itinerario)/.test(u.href), async route => {
+  await page.route(u => /supabase\.co\/rest\/v1\/(equipe|v_tss_familia|rpc\/escala_pistas|tss_tipo|canteiro|itinerario)/.test(u.href), async route => {
     const u = new URL(route.request().url()), m = route.request().method();
     const j = (o, st = 200) => route.fulfill({ status: st, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(o) });
     if (m === 'OPTIONS') return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' } });
+    if (u.pathname.endsWith('/v_tss_familia')) return j([...SERV.map(([tss, familia]) => ({ tss, familia })), ...HIST.map(([tss, familia]) => ({ tss, familia }))].sort((x, y) => x.tss.localeCompare(y.tss)));
     if (u.pathname.endsWith('/rpc/escala_pistas')) return semFuncao ? j({ code: 'PGRST202', message: 'not found' }, 404) : j(PISTAS);
     if (u.pathname.endsWith('/equipe')) {
       if (m === 'GET') return j(EQUIPES);
@@ -50,8 +53,12 @@ const PISTAS = { ate: '2026-12-09', dias: 15, logins: [
   const login = n => page.locator(`[data-escala] [data-login="${n}"]`);
   const fam = f => page.locator(`[data-escala] button[data-fam="${f}"]`);
   const on = async f => await fam(f).getAttribute('data-on');
+  const jan = () => page.locator('[data-servicos]');
+  const serv = t => page.locator(`[data-servicos] [data-tss="${t}"]`);
+  const acao = a => page.locator(`[data-servicos] [data-acao="${a}"]`);
   const txt = () => page.locator('[data-escala]').innerText();
   const sem = async () => +(await page.locator('[data-sem-login]').getAttribute('data-sem-login'));
+  const salvou = () => page.waitForSelector('[data-salvo]', { timeout: 5000 });
   const G = 'SAN INT - VAZAMENTO - GUSTAVO', J = 'SAN INT - VAZAMENTO - JOSUE RODRIGUES', M = 'SAN INT - REPOSICAO - MARCOS', A = 'SAN INT - ASFALTO - CARLOS', T = 'SAN INT-PROG - TIAGO ALVES (PROVISORIO)';
   await page.screenshot({ path: '/home/claude/e2e/out/escala_1.png' });
 
@@ -62,65 +69,94 @@ const PISTAS = { ate: '2026-12-09', dias: 15, logins: [
     confere(gravados.length === 0, '...nem grava nada');
   } else if (semFuncao) {
     confere(await page.locator('[data-escala] [data-login]').count() === 5, 'sem a função: os 5 logins do cadastro aparecem assim mesmo');
-    await login(G).click(); await page.waitForTimeout(200); await fam('DESOBSTRUÇÃO').click(); await page.waitForTimeout(500);
+    await login(G).click(); await page.waitForTimeout(200); await fam('DESOBSTRUÇÃO').click(); await acao('confirmar').click(); await page.waitForTimeout(500);
     confere(await on('DESOBSTRUÇÃO') === '1' && gravados.length === 1, '...e marcar funciona');
     confere(!/fez \d+/.test(await txt()), '...só não aparece o "fez N"');
   } else {
     const t0 = await txt();
     confere(await page.locator('[data-escala] [data-login]').count() === 5, 'na lista: 4 do cadastro que foram para a rua + 1 fora do cadastro (o parado fica recolhido)');
     confere(/1 de 5 marcados/.test(t0), 'o contador diz quantos já foram marcados');
-    confere(/Escolha um login na lista/.test(t0) && await page.locator('[data-escala] button[data-fam]').count() === 0, 'sem login escolhido, não há família para marcar');
-    confere(await login(M).innerText().then(t => /REPOSIÇÃO \(menos 1\)/.test(t)), 'login já marcado mostra na lista o que faz: REPOSIÇÃO (menos 1)');
+    confere(await login(M).innerText().then(t => /REPOSIÇÃO \(2 de 3\)/.test(t)), 'login já marcado mostra na lista o que faz: REPOSIÇÃO (2 de 3)');
     confere(await login(G).innerText().then(t => /falta marcar/.test(t) && /AILSON DA SILVA ARAUJO/.test(t)), 'login não marcado diz "falta marcar" e mostra quem usa');
-    const sem0 = await sem();
-    console.log('   sem login no começo:', sem0);
-    confere(sem0 >= 6 && /Sem nenhum login que faça:.*HIDRÔMETRO \(6 serviços\)/.test(t0), 'a faixa de cima diz que família está sem login');
-    confere(await page.locator('[data-escala] button', { hasText: /Salvar/ }).count() === 0, 'não existe botão Salvar');
+    confere((await sem()) >= 6 && /Sem nenhum login que faça:.*HIDRÔMETRO \(6 serviços\)/.test(t0), 'a faixa de cima diz que família está sem login');
 
-    // passo 1: o login · passo 2: a família
+    // clicar na família ABRE os serviços dela, e ainda não marca nada
     await login(G).click(); await page.waitForTimeout(200);
-    const t1 = await txt();
-    confere(/Quem está usando: AILSON DA SILVA ARAUJO — assumiu em 02\/12/.test(t1.replace(/\n/g, ' ')), 'escolhido o login: quem usa e desde quando');
     confere(await fam('DESOBSTRUÇÃO').innerText().then(t => /fez 25 nos últimos 5 dias/.test(t)), 'a família que ele fez nos últimos 5 dias diz quantos');
-    confere(await fam('VAZAMENTO DE ÁGUA').innerText().then(t => !/fez/.test(t)), '...e a do nome do login, que quem usa hoje não faz, não diz nada');
-    confere(await fam('HIDRÔMETRO').innerText().then(t => t.trim() === 'HIDRÔMETRO'), 'botão de família sem nada a dizer é só o nome');
-    confere(/segue o cadastro antigo \(VAZAMENTO\)/.test(t1), 'enquanto nada é marcado, diz que vale o cadastro antigo');
+    await fam('DESOBSTRUÇÃO').click(); await page.waitForSelector('[data-servicos]');
+    const j0 = await jan().innerText();
+    confere(/^DESOBSTRUÇÃO/.test(j0) && j0.includes(G), 'a janelinha diz a família e o login');
+    confere(await page.locator('[data-servicos] [data-tss]').count() === 3, 'lista os serviços da família, inclusive o que não tem nada aberto hoje (3)');
+    confere(await page.locator('[data-servicos] [data-faz="1"]').count() === 3, 'família nova abre com tudo marcado');
+    confere(await serv('DESOBSTRUIR RAMAL DE ESGOTO').innerText().then(t => /18 abertos · fez 25/.test(t)), 'cada serviço diz quantos há abertos e quantos o login fez');
+    confere(await serv('DESOBSTRUIR COLETOR TRONCO').innerText().then(t => !/abert|fez/.test(t)), '...e o que não tem nada aberto não diz nada');
+    confere(await on('DESOBSTRUÇÃO') === '0' && gravados.length === 0, 'abrir não marca nem grava');
     await page.screenshot({ path: '/home/claude/e2e/out/escala_2.png' });
-    await fam('DESOBSTRUÇÃO').click(); await page.waitForSelector('[data-salvo]', { timeout: 5000 });
-    confere(await on('DESOBSTRUÇÃO') === '1', 'um clique marca');
-    confere(gravados.length === 1 && gravados[0].m === 'PATCH' && gravados[0].nome === G && JSON.stringify(gravados[0].corpo.familias) === '["DESOBSTRUÇÃO"]', '...e já grava: PATCH com familias = [DESOBSTRUÇÃO]');
-    confere(!('ativa' in gravados[0].corpo) && !('tss_extra' in gravados[0].corpo) && !('tipo' in gravados[0].corpo), '...sem mexer em nada mais do cadastro');
-    confere(await login(G).innerText().then(t => /DESOBSTRUÇÃO/.test(t) && !/falta marcar/.test(t)), 'a lista passa a mostrar DESOBSTRUÇÃO no login');
-    confere(/2 de 5 marcados/.test(await txt()), 'o contador anda');
+    await acao('cancelar').click(); await page.waitForTimeout(150);
+    confere(await jan().count() === 0 && await on('DESOBSTRUÇÃO') === '0' && gravados.length === 0, 'Cancelar fecha sem marcar');
+    await fam('DESOBSTRUÇÃO').click(); await page.waitForSelector('[data-servicos]');
+    await page.keyboard.press('Escape'); await page.waitForTimeout(150);
+    confere(await jan().count() === 0 && await page.locator('[data-escala]').count() === 1, 'Esc fecha só a janelinha, não a janela inteira');
 
-    // dois cliques seguidos chegam na ordem
+    // "só os que ele fez" + Confirmar
+    await fam('DESOBSTRUÇÃO').click(); await page.waitForSelector('[data-servicos]');
+    await acao('fez').click(); await page.waitForTimeout(100);
+    confere(await page.locator('[data-servicos] [data-faz="1"]').count() === 1 && await acao('confirmar').innerText() === 'Confirmar (1 de 3)', '"só os que ele fez" deixa 1 marcado, e o botão diz "Confirmar (1 de 3)"');
+    await acao('confirmar').click(); await salvou();
+    const g0 = gravados[0];
+    confere(gravados.length === 1 && g0.m === 'PATCH' && g0.nome === G && JSON.stringify(g0.corpo.familias) === '["DESOBSTRUÇÃO"]'
+      && JSON.stringify([...g0.corpo.tss_bloqueado].sort()) === '["DESOBSTRUIR COLETOR TRONCO","DESOBSTRUIR REDE DE ESGOTO"]', 'Confirmar grava a família e os dois serviços desmarcados');
+    confere(!('ativa' in g0.corpo) && !('tss_extra' in g0.corpo) && !('tipo' in g0.corpo), '...sem mexer em nada mais do cadastro');
+    confere(await fam('DESOBSTRUÇÃO').innerText().then(t => /1 de 3 serviços/.test(t)) && await on('DESOBSTRUÇÃO') === '1', 'o botão da família passa a dizer "1 de 3 serviços"');
+    confere(await login(G).innerText().then(t => /DESOBSTRUÇÃO \(1 de 3\)/.test(t)), '...e a lista de logins também');
+    confere(/DESOBSTRUÇÃO: DESOBSTRUIR REDE DE ESGOTO \(7\)/.test(await page.locator('[data-sem-login]').innerText()), 'a faixa de cima passa a dizer o SERVIÇO que ficou sem ninguém, não a família inteira');
+
+    // reabrir mostra como está; marcar todos
+    await fam('DESOBSTRUÇÃO').click(); await page.waitForSelector('[data-servicos]');
+    confere(await page.locator('[data-servicos] [data-faz="1"]').count() === 1 && await serv('DESOBSTRUIR RAMAL DE ESGOTO').getAttribute('data-faz') === '1', 'reabrir a família marcada mostra o que estava gravado');
+    await acao('todos').click(); await acao('confirmar').click(); await salvou();
+    confere(JSON.stringify(gravados[1].corpo.tss_bloqueado) === '[]' && await fam('DESOBSTRUÇÃO').innerText().then(t => /todos os serviços/.test(t)), '"marcar todos" + Confirmar: nenhum bloqueado, e o botão diz "todos os serviços"');
+
+    // duas famílias seguidas no mesmo login chegam na ordem
     await login(J).click(); await page.waitForTimeout(150);
-    await fam('VAZAMENTO DE ÁGUA').click(); await fam('HIDRÔMETRO').click(); await page.waitForSelector('[data-salvo]', { timeout: 5000 });
+    await fam('VAZAMENTO DE ÁGUA').click(); await acao('confirmar').click();
+    await fam('HIDRÔMETRO').click(); await acao('confirmar').click(); await salvou();
     const dj = gravados.filter(x => x.nome === J);
-    confere(dj.length === 2 && JSON.stringify(dj[1].corpo.familias) === '["VAZAMENTO DE ÁGUA","HIDRÔMETRO"]', 'dois cliques rápidos: dois pedidos, e o último leva as duas famílias');
+    confere(dj.length === 2 && JSON.stringify(dj[1].corpo.familias) === '["VAZAMENTO DE ÁGUA","HIDRÔMETRO"]', 'duas famílias seguidas: dois pedidos, e o último leva as duas');
     confere(!/HIDRÔMETRO/.test(await page.locator('[data-sem-login]').innerText()), 'marcar HIDRÔMETRO tira a família da faixa de cima');
 
-    // serviço por serviço: o asfalto só faz a capa
+    // o asfalto só faz a capa: desmarca os outros dois
     await login(A).click(); await page.waitForTimeout(150);
-    confere(await page.locator('[data-ver-servicos]').count() === 0, 'sem família marcada, não oferece escolher serviço');
-    await fam('REPOSIÇÃO').click(); await page.waitForSelector('[data-salvo]');
-    await page.locator('[data-ver-servicos]').click(); await page.waitForTimeout(150);
-    await page.locator('[data-tss="REPOR PASSEIO CIMENTADO"] input').click(); await page.waitForSelector('[data-salvo]');
+    await fam('REPOSIÇÃO').click(); await page.waitForSelector('[data-servicos]');
+    await serv('REPOR PASSEIO CIMENTADO').locator('input').click(); await serv('REPOR PASSEIO EM PEDRA').locator('input').click();
+    await acao('confirmar').click(); await salvou();
     const da = gravados.filter(x => x.nome === A).pop();
-    confere(JSON.stringify(da.corpo.familias) === '["REPOSIÇÃO"]' && JSON.stringify(da.corpo.tss_bloqueado) === '["REPOR PASSEIO CIMENTADO"]', 'tirar um serviço de dentro da família: REPOSIÇÃO com o passeio bloqueado');
-    confere(await login(A).innerText().then(t => /REPOSIÇÃO \(menos 1\)/.test(t)), '...e a lista mostra "REPOSIÇÃO (menos 1)"');
+    confere(JSON.stringify(da.corpo.familias) === '["REPOSIÇÃO"]' && JSON.stringify([...da.corpo.tss_bloqueado].sort()) === '["REPOR PASSEIO CIMENTADO","REPOR PASSEIO EM PEDRA"]', 'asfalto: REPOSIÇÃO só com a capa');
+    confere(await login(A).innerText().then(t => /REPOSIÇÃO \(1 de 3\)/.test(t)), '...e a lista mostra "REPOSIÇÃO (1 de 3)"');
     await page.screenshot({ path: '/home/claude/e2e/out/escala_3.png' });
 
-    // login fora do cadastro: o primeiro clique cria
+    // o Marcos já estava marcado com 1 bloqueado: mexer em outra família não perde isso
+    await login(M).click(); await page.waitForTimeout(150);
+    await fam('HIDRÔMETRO').click(); await acao('confirmar').click(); await salvou();
+    const dm = gravados.filter(x => x.nome === M).pop();
+    confere(JSON.stringify(dm.corpo.familias) === '["REPOSIÇÃO","HIDRÔMETRO"]' && JSON.stringify(dm.corpo.tss_bloqueado) === '["REPOR CAPA ASFALTICA"]', 'marcar outra família não mexe no serviço já desmarcado da primeira');
+    // tirar a família: sai ela e os bloqueados dela, ficam os das outras
+    await fam('HIDRÔMETRO').click(); await page.waitForSelector('[data-servicos]'); await acao('tirar').click(); await salvou();
+    const dm2 = gravados.filter(x => x.nome === M).pop();
+    confere(JSON.stringify(dm2.corpo.familias) === '["REPOSIÇÃO"]' && JSON.stringify(dm2.corpo.tss_bloqueado) === '["REPOR CAPA ASFALTICA"]', '"Tirar esta família" tira só ela');
+
+    // login fora do cadastro: o primeiro Confirmar cria; desmarcar todos tira a família
     await login(T).click(); await page.waitForTimeout(150);
-    await fam('LIGAÇÃO DE ÁGUA').click(); await page.waitForSelector('[data-salvo]');
+    await fam('LIGAÇÃO DE ÁGUA').click(); await acao('confirmar').click(); await salvou();
     const dt = gravados.filter(x => x.nome === T);
-    confere(dt.length === 1 && dt[0].m === 'POST' && dt[0].corpo.tipo === 'OUTROS' && JSON.stringify(dt[0].corpo.familias) === '["LIGAÇÃO DE ÁGUA"]', 'login fora do cadastro é criado no primeiro clique (POST)');
-    await fam('LIGAÇÃO DE ÁGUA').click(); await page.waitForSelector('[data-salvo]');
+    confere(dt.length === 1 && dt[0].m === 'POST' && dt[0].corpo.tipo === 'OUTROS' && JSON.stringify(dt[0].corpo.familias) === '["LIGAÇÃO DE ÁGUA"]', 'login fora do cadastro é criado no primeiro Confirmar (POST)');
+    await fam('LIGAÇÃO DE ÁGUA').click(); await page.waitForSelector('[data-servicos]');
+    confere(await page.locator('[data-servicos] [data-acao="todos"]').count() === 0, 'família de um serviço só não mostra "marcar todos"');
+    await serv('LIGACAO DE AGUA').locator('input').click(); await acao('confirmar').click(); await salvou();
     const dt2 = gravados.filter(x => x.nome === T);
-    confere(dt2.length === 2 && dt2[1].m === 'PATCH' && dt2[1].corpo.familias === null, 'desmarcar tudo: PATCH com familias = null, e ele volta a "falta marcar"');
-    confere(await login(T).innerText().then(t => /falta marcar/.test(t)), '...na lista também');
-    await fam('LIGAÇÃO DE ÁGUA').click(); await page.waitForSelector('[data-salvo]');
+    confere(dt2.length === 2 && dt2[1].m === 'PATCH' && dt2[1].corpo.familias === null, 'confirmar sem nenhum serviço = não faz a família: familias volta a null');
+    confere(await login(T).innerText().then(t => /falta marcar/.test(t)), '...e o login volta a "falta marcar"');
+    await fam('LIGAÇÃO DE ÁGUA').click(); await acao('confirmar').click(); await salvou();
 
     // a busca acha pelo nome da pessoa; o parado aparece pedindo
     await page.locator('[data-escala] input[placeholder^="procurar"]').fill('ailson'); await page.waitForTimeout(150);
@@ -134,13 +170,13 @@ const PISTAS = { ate: '2026-12-09', dias: 15, logins: [
 
     // gravação que falha: volta ao que estava e diz
     falhar = true;
-    await login(M).click(); await page.waitForTimeout(150); await fam('HIDRÔMETRO').click(); await page.waitForTimeout(900);
+    await login(M).click(); await page.waitForTimeout(150); await fam('HIDRÔMETRO').click(); await acao('confirmar').click(); await page.waitForTimeout(900);
     confere(/Não gravou SAN INT - REPOSICAO - MARCOS/.test(await txt()) && await on('HIDRÔMETRO') === '0', 'gravação que falha: a marca volta e a tela diz que não gravou');
     falhar = false;
 
     // fechar e ver o Sugerir obedecer
     await page.keyboard.press('Escape'); await page.waitForTimeout(300);
-    confere(await page.locator('[data-escala]').count() === 0, 'Esc fecha, sem perguntar nada');
+    confere(await page.locator('[data-escala]').count() === 0, 'Esc fecha a janela');
     await page.locator('button', { hasText: /^Sugerir$/ }).click(); await page.waitForTimeout(500);
     await page.locator('div', { hasText: /^GUSTAVO$/ }).first().click().catch(() => {}); await page.waitForTimeout(300);
     const corpo = await page.locator('body').innerText();

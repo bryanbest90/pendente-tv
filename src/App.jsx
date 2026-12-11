@@ -3188,7 +3188,8 @@ async function criarEquipe(nome,campos,sess){
 // janela e pelo Sugerir.
 const loginMarcado=eq=>Array.isArray(eq?.familias);
 const atendePorFamilia=(eq,familia,tss)=>{
-  if((eq.tss_bloqueado||[]).includes(tss)) return false;
+  const t=norm(tss);
+  if((eq.tss_bloqueado||[]).some(x=>norm(x)===t)) return false;
   if((eq.tss_extra||[]).includes(tss)) return true;
   return (eq.familias||[]).some(f=>norm(f)===norm(familia));
 };
@@ -3199,15 +3200,26 @@ function EscalaLoginsModal({equipes,candidatos,famDeTss,atende,sess,onClose,onSa
   const [sel,setSel]=useState(null);                  // o login escolhido na lista
   const [busca,setBusca]=useState("");
   const [verParados,setVerParados]=useState(false);
-  const [verServicos,setVerServicos]=useState(false);
+  const [tssHist,setTssHist]=useState([]);            // todo serviço que a carteira já teve (v_tss_familia)
+  const [famAberta,setFamAberta]=useState(null);      // a família cujos serviços estão sendo escolhidos
+  const [marc,setMarc]=useState(()=>new Set());       // norm(serviço) marcado nessa janelinha
   const [gravando,setGravando]=useState(0);
   const [salvo,setSalvo]=useState(null);              // último login gravado, para o "salvo ✓"
   const [erro,setErro]=useState("");
   const fila=useRef(Promise.resolve());               // um pedido de cada vez, na ordem dos cliques
   const criados=useRef(new Set());
   useEffect(()=>{let vivo=true;fetchEscalaPistas(sess).then(p=>{if(vivo)setPistas(p);});return()=>{vivo=false;};},[sess]);
-  useEffect(()=>{const t=e=>{if(e.key==="Escape")onClose();};window.addEventListener("keydown",t);
-    return()=>window.removeEventListener("keydown",t);},[onClose]);
+  const famRef=useRef(null);famRef.current=famAberta;
+  useEffect(()=>{const t=e=>{if(e.key!=="Escape")return;if(famRef.current)setFamAberta(null);else onClose();};
+    window.addEventListener("keydown",t);return()=>window.removeEventListener("keydown",t);},[onClose]);
+  // Os serviços de cada família, inclusive os que não têm nada aberto hoje:
+  // sem isso só daria para desmarcar o que está na carteira neste momento.
+  // São umas centenas de linhas (uma por serviço). Falhando, a lista fica
+  // só com o que está aberto e o que os logins levaram para a rua.
+  useEffect(()=>{let vivo=true;(async()=>{try{
+    const r=await fetch(SUPABASE_URL+"/rest/v1/v_tss_familia?select=tss&order=tss.asc",{headers:authHeaders(await tokenFresco(sess))});
+    if(r.ok){const d=await r.json();if(vivo&&Array.isArray(d))setTssHist(d.map(x=>String(x.tss||"").trim()).filter(Boolean));}
+  }catch{}})();return()=>{vivo=false;};},[sess]);
 
   const semColuna=equipes.length>0&&!("familias" in equipes[0]);
   const famDe=useCallback(tss=>famDeTss.get(norm(tss))||null,[famDeTss]);
@@ -3236,22 +3248,36 @@ function EscalaLoginsModal({equipes,candidatos,famDeTss,atende,sess,onClose,onSa
   const temFam=(s,f)=>(s.familias||[]).some(x=>norm(x)===norm(f));
 
   // as famílias que viram botão: as que têm serviço aberto (da maior para a
-  // menor) e as que algum login já tem marcada; e os serviços de cada uma
-  const {familias,tssDaFam}=useMemo(()=>{
-    const n=new Map(),t=new Map();
-    const poe=(f,tss)=>{if(!f)return;if(!t.has(f))t.set(f,new Set());if(tss)t.get(f).add(tss);};
-    for(const c of candidatos){const f=String(c.r["Família"]||"").trim();if(!f)continue;n.set(f,(n.get(f)||0)+1);poe(f,c.tss);}
+  // menor) e as que algum login já tem marcada
+  const familias=useMemo(()=>{
+    const n=new Map();
+    for(const c of candidatos){const f=String(c.r["Família"]||"").trim();if(f)n.set(f,(n.get(f)||0)+1);}
     for(const l of linhas) for(const f of est(l).familias||[]) if(![...n.keys()].some(x=>norm(x)===norm(f))) n.set(f,0);
-    for(const p of pistas?.logins||[]) for(const tss of Object.keys(p.tss||{})){const f=famDe(tss);if(n.has(f))poe(f,tss);}
-    return {familias:[...n.entries()].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])).map(([f,q])=>({f,q})),tssDaFam:t};
-  },[candidatos,pistas,famDe,linhas,est]);
+    return [...n.entries()].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])).map(([f,q])=>({f,q}));
+  },[candidatos,linhas,est]);
+  // os serviços de cada família: norm(família) → [{k: norm(serviço), nome, abertos}].
+  // A grafia que fica é a da carteira; depois a do resumo do dia, depois a do histórico.
+  const tssDaFam=useMemo(()=>{
+    const m=new Map();
+    const poe=(f,tss,aberto)=>{if(!f||!tss)return;const kf=norm(f),k=norm(tss);
+      if(!m.has(kf))m.set(kf,new Map());const o=m.get(kf).get(k)||{k,nome:tss,abertos:0};o.abertos+=aberto;m.get(kf).set(k,o);};
+    for(const c of candidatos) poe(String(c.r["Família"]||"").trim(),c.tss,1);
+    for(const p of pistas?.logins||[]) for(const tss of Object.keys(p.tss||{})) poe(famDe(tss),tss,0);
+    for(const tss of tssHist) poe(famDe(tss),tss,0);
+    const o=new Map();
+    for(const [kf,mm] of m) o.set(kf,[...mm.values()].sort((a,b)=>b.abertos-a.abertos||a.nome.localeCompare(b.nome)));
+    return o;
+  },[candidatos,pistas,tssHist,famDe]);
+  const servicosDa=f=>tssDaFam.get(norm(f))||[];
+  const bloqDa=(s,f)=>{const ks=new Set(servicosDa(f).map(x=>x.k));return s.bloq.filter(t=>ks.has(norm(t)));};
 
-  /* CADA CLIQUE JÁ GRAVA. Não há botão Salvar: a tela anterior tinha
+  /* NÃO HÁ BOTÃO SALVAR NA JANELA: o que grava é o "Confirmar" da
+     janelinha de serviços (e o "Tirar esta família"). A grade tinha
      "mudança ainda não salva", "Salvar (3)" e "Fechar sem salvar?", e
      era mais uma coisa para entender. Os pedidos vão em fila, um de
-     cada vez, na ordem dos cliques — dois cliques rápidos no mesmo
-     login não podem chegar ao banco trocados. Falhando, o login volta
-     ao que estava gravado e a tela diz o motivo. */
+     cada vez, na ordem — dois seguidos no mesmo login não podem chegar
+     ao banco trocados. Falhando, o login volta ao que estava gravado e
+     a tela diz o motivo. */
   const mexer=(l,novo)=>{
     if(semColuna||!sess) return;
     setErro("");setSalvo(null);
@@ -3275,13 +3301,30 @@ function EscalaLoginsModal({equipes,candidatos,famDeTss,atende,sess,onClose,onSa
       setGravando(n=>n-1);
     });
   };
-  const virarFamilia=(l,f)=>{
-    const s=est(l),da=t=>famDe(t)===f;
-    if(temFam(s,f)) mexer(l,{familias:s.familias.filter(x=>norm(x)!==norm(f)),bloq:s.bloq.filter(t=>!da(t))});
-    else mexer(l,{familias:[...(s.familias||[]),f]});
+  /* CLICAR NA FAMÍLIA ABRE OS SERVIÇOS DELA. (Bryan, 11/12/2026: "assim
+     ficará muito generalizado... ao selecionar uma família, deve abrir
+     um modal com as tss, porque nem sempre uma equipe faz todas as tss
+     da família".) Família nova abre com tudo marcado; a já marcada abre
+     como está. O que fica gravado é a família + os serviços DESMARCADOS
+     (`tss_bloqueado`) — então serviço novo que a Sabesp criar dentro da
+     família entra sozinho para quem faz a família, em vez de ficar sem
+     ninguém. */
+  const abrirFamilia=(l,f)=>{
+    const s=est(l),todos=servicosDa(f);
+    const fora=new Set(temFam(s,f)?s.bloq.map(norm):[]);
+    setMarc(new Set(todos.filter(x=>!fora.has(x.k)).map(x=>x.k)));
+    setFamAberta(f);
   };
-  const virarServico=(l,tss)=>{const s=est(l);
-    mexer(l,{bloq:s.bloq.includes(tss)?s.bloq.filter(t=>t!==tss):[...s.bloq,tss]});};
+  const tirarFamilia=(l,f)=>{const s=est(l),meus=new Set(bloqDa(s,f));
+    mexer(l,{familias:(s.familias||[]).filter(x=>norm(x)!==norm(f)),bloq:s.bloq.filter(t=>!meus.has(t))});setFamAberta(null);};
+  const confirmarFamilia=(l,f)=>{
+    const s=est(l),todos=servicosDa(f);
+    if(todos.length&&!todos.some(x=>marc.has(x.k))) return tirarFamilia(l,f);   // nada marcado = não faz a família
+    const meus=new Set(bloqDa(s,f));
+    mexer(l,{familias:temFam(s,f)?s.familias:[...(s.familias||[]),f],
+      bloq:[...s.bloq.filter(t=>!meus.has(t)),...todos.filter(x=>!marc.has(x.k)).map(x=>x.nome)]});
+    setFamAberta(null);
+  };
 
   /* A MÁXIMA: serviço aberto que nenhum login faz.
      LOGIN PARADO E NÃO MARCADO NÃO CONTA. Está no cadastro, ativo, com
@@ -3290,10 +3333,11 @@ function EscalaLoginsModal({equipes,candidatos,famDeTss,atende,sess,onClose,onSa
      morto. Marcou aqui (ou foi para a rua), conta. */
   const semLogin=useMemo(()=>{
     const eqs=linhas.filter(l=>l.eq?.ativa!==false&&!(l.parado&&est(l).familias===null)).map(comoEquipe);
-    const sem=new Map();let total=0;
+    const sem=new Map();let total=0;                      // família → {n, tss: serviço → n}
     for(const c of candidatos){
       if(eqs.some(e=>atende(e,c))) continue;
-      const f=String(c.r["Família"]||"").trim();sem.set(f,(sem.get(f)||0)+1);total++;
+      const f=String(c.r["Família"]||"").trim();const o=sem.get(f)||{n:0,tss:new Map()};
+      o.n++;o.tss.set(c.tss,(o.tss.get(c.tss)||0)+1);sem.set(f,o);total++;
     }
     return {porFam:sem,total};
   },[linhas,est,comoEquipe,candidatos,atende]);
@@ -3308,8 +3352,8 @@ function EscalaLoginsModal({equipes,candidatos,famDeTss,atende,sess,onClose,onSa
   const sA=atual?est(atual):null;
   const dm=d=>d?fmtDiaShort(String(d).slice(0,10)):"";
   const resumoDe=l=>{const s=est(l);if(s.familias===null) return null;
-    return s.familias.map(f=>{const nb=s.bloq.filter(t=>famDe(t)===f).length;return nb?`${f} (menos ${nb})`:f;}).join(" · ");};
-  const escolher=nome=>{setSel(nome);setVerServicos(false);setSalvo(null);};
+    return s.familias.map(f=>{const tot=servicosDa(f).length,nb=bloqDa(s,f).length;return nb?`${f} (${tot-nb} de ${tot})`:f;}).join(" · ");};
+  const escolher=nome=>{setSel(nome);setFamAberta(null);setSalvo(null);};
   const trava=semColuna||!sess;
   const rot={fontSize:11,fontWeight:700,letterSpacing:"0.08em",color:C.textDim,textTransform:"uppercase"};
 
@@ -3319,7 +3363,7 @@ function EscalaLoginsModal({equipes,candidatos,famDeTss,atende,sess,onClose,onSa
       <div style={{padding:"14px 18px",borderBottom:`1px solid ${C.border}`,display:"flex",gap:12,alignItems:"center"}}>
         <div style={{flex:1,minWidth:0}}>
           <div style={{fontSize:16,fontWeight:700,color:C.text}}>Logins e serviços</div>
-          <div style={{fontSize:12.5,color:C.textMuted,marginTop:2}}>Escolha o login e marque o que ele faz. Cada clique já fica salvo.</div>
+          <div style={{fontSize:12.5,color:C.textMuted,marginTop:2}}>Escolha o login, clique na família e marque os serviços que ele faz.</div>
         </div>
         <button onClick={onClose} style={{fontSize:12.5,fontWeight:700,padding:"7px 16px",borderRadius:RAIO,cursor:"pointer",
           border:`1px solid ${C.border}`,background:C.cardAlt,color:C.text}}>✕ Fechar</button>
@@ -3328,8 +3372,11 @@ function EscalaLoginsModal({equipes,candidatos,famDeTss,atende,sess,onClose,onSa
         {erro||<>O banco ainda não tem a coluna nova: rode o <code>sql/escala_logins.sql</code> no Supabase. Dá para olhar, mas não para marcar.</>}</div>}
       {candidatos.length>0&&<div data-sem-login={semLogin.total} style={{padding:"8px 18px",borderBottom:`1px solid ${C.border}`,fontSize:12.5,
         color:semLogin.total?C.red:C.green}}>
-        {semLogin.total?<><b>Sem nenhum login que faça:</b> {[...semLogin.porFam.entries()].sort((a,b)=>b[1]-a[1])
-          .map(([f,n])=>`${f} (${n} serviço${n===1?"":"s"})`).join(" · ")}</>
+        {semLogin.total?<><b>Sem nenhum login que faça:</b> {[...semLogin.porFam.entries()].sort((a,b)=>b[1].n-a[1].n)
+          // família inteira sem login: o nome dela. Só alguns serviços dela: o nome de cada um —
+          // senão a faixa acusa uma família que tem login marcado e ninguém entende por quê.
+          .map(([f,o])=>o.n===(familias.find(x=>x.f===f)?.q||0)?`${f} (${o.n} serviço${o.n===1?"":"s"})`
+            :`${f}: ${[...o.tss.entries()].sort((a,b)=>b[1]-a[1]).map(([t,n])=>`${t} (${n})`).join(", ")}`).join(" · ")}</>
           :"Todo serviço aberto tem pelo menos um login que faz."}</div>}
       <div style={{flex:1,minHeight:0,display:"grid",gridTemplateColumns:"340px minmax(0,1fr)"}}>
         {/* 1 · o login */}
@@ -3372,8 +3419,8 @@ function EscalaLoginsModal({equipes,candidatos,famDeTss,atende,sess,onClose,onSa
             </div>
             <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(250px,1fr))",gap:8,marginTop:14}}>
               {familias.map(({f})=>{const on=temFam(sA,f),h=atual.porFam.get(f);
-                const fez=h?(atual.recente>0?h.r:h.n):0;
-                return <button key={f} data-fam={f} data-on={on?"1":"0"} disabled={trava} onClick={()=>virarFamilia(atual,f)}
+                const fez=h?(atual.recente>0?h.r:h.n):0,tot=servicosDa(f).length,nb=on?bloqDa(sA,f).length:0;
+                return <button key={f} data-fam={f} data-on={on?"1":"0"} disabled={trava} onClick={()=>abrirFamilia(atual,f)}
                   style={{display:"flex",gap:10,alignItems:"center",textAlign:"left",padding:"10px 12px",borderRadius:RAIO,
                     cursor:trava?"default":"pointer",fontFamily:"inherit",opacity:trava?.6:1,
                     border:`1.5px solid ${on?C.accent:C.border}`,background:on?C.sideActive:C.cardAlt,color:C.text}}>
@@ -3381,6 +3428,8 @@ function EscalaLoginsModal({equipes,candidatos,famDeTss,atende,sess,onClose,onSa
                     fontSize:13,fontWeight:700,color:"#fff",background:on?C.accent:"transparent",border:`1.5px solid ${on?C.accent:C.textDim}`}}>{on?"✓":""}</span>
                   <span style={{minWidth:0}}>
                     <span style={{display:"block",fontSize:13.5,fontWeight:600}}>{f}</span>
+                    {on&&<span style={{display:"block",fontSize:11.5,color:nb?C.amber:C.accent,marginTop:1}}>
+                      {nb?`${tot-nb} de ${tot} serviços`:"todos os serviços"}</span>}
                     {fez>0&&<span style={{display:"block",fontSize:11.5,color:C.textMuted,marginTop:1}}>
                       fez {fez} {atual.recente>0?"nos últimos 5 dias":"em 15 dias"}</span>}
                   </span>
@@ -3389,29 +3438,53 @@ function EscalaLoginsModal({equipes,candidatos,famDeTss,atende,sess,onClose,onSa
             {!familias.length&&<div style={{marginTop:14,fontSize:12.5,color:C.textDim}}>Não há serviço aberto na carteira para listar as famílias.</div>}
             {sA.familias===null&&atual.eq?.tipo&&atual.eq.tipo!=="OUTROS"&&<div style={{marginTop:14,fontSize:12,color:C.textDim}}>
               Enquanto nada for marcado, este login segue o cadastro antigo ({(atual.eq.tipos?.length?atual.eq.tipos:[atual.eq.tipo]).join(", ")}).</div>}
-            {sA.familias!==null&&(()=>{
-              const comLista=sA.familias.map(f=>({f,lista:[...(tssDaFam.get(familias.find(x=>norm(x.f)===norm(f))?.f||f)||[])].sort()})).filter(x=>x.lista.length>1);
-              if(!comLista.length) return null;
-              const aberto=verServicos||sA.bloq.some(t=>sA.familias.some(f=>norm(famDe(t)||"")===norm(f)));
-              return <div style={{marginTop:18}}>
-                {!aberto?<span data-ver-servicos="1" onClick={()=>setVerServicos(true)} style={{cursor:"pointer",fontSize:12.5,color:C.accent,
-                  textDecoration:"underline",textUnderlineOffset:3}}>Não faz algum serviço dessas famílias? Escolher um por um</span>
-                :<>
-                  <div style={{fontSize:12.5,color:C.textMuted,marginBottom:8}}>Desmarque o serviço que este login <b>não</b> faz:</div>
-                  {comLista.map(({f,lista})=><div key={f} style={{marginBottom:10}}>
-                    <div style={{...rot,marginBottom:4}}>{f}</div>
-                    {lista.map(tss=>{const faz=!sA.bloq.includes(tss);
-                      return <label key={tss} data-tss={tss} data-faz={faz?"1":"0"} style={{display:"flex",gap:8,alignItems:"center",padding:"3px 0",
-                        fontSize:13,color:faz?C.text:C.textDim,cursor:trava?"default":"pointer"}}>
-                        <input type="checkbox" checked={faz} disabled={trava} onChange={()=>virarServico(atual,tss)} style={{accentColor:C.accent}}/>
-                        <span style={{textDecoration:faz?"none":"line-through"}}>{tss}</span></label>;})}
-                  </div>)}
-                </>}
-              </div>;})()}
           </>}
         </div>
       </div>
     </div>
+    {atual&&famAberta&&(()=>{
+      const f=famAberta,todos=servicosDa(f),ja=temFam(sA,f),nm=todos.filter(x=>marc.has(x.k)).length;
+      const feito=new Map(Object.entries(atual.pista?.tss||{}).map(([t,v])=>[norm(t),Array.isArray(v)?v:[v,0]]));
+      const fezDe=k=>{const v=feito.get(k);return v?(atual.recente>0?v[1]:v[0]):0;};
+      const tem=todos.some(x=>fezDe(x.k)>0);
+      const virar=k=>setMarc(m=>{const o=new Set(m);o.has(k)?o.delete(k):o.add(k);return o;});
+      const lk={cursor:"pointer",color:C.accent,textDecoration:"underline",textUnderlineOffset:3};
+      const bt=(txt,fn,cor,cheio,dt)=><button data-acao={dt} onClick={fn} style={{fontSize:12.5,fontWeight:700,padding:"7px 16px",borderRadius:RAIO,
+        cursor:"pointer",fontFamily:"inherit",border:`1px solid ${cheio?cor:A(cor,"55")}`,background:cheio?cor:"transparent",color:cheio?"#fff":cor}}>{txt}</button>;
+      return <div style={{position:"fixed",inset:0,zIndex:1200,background:"rgba(0,0,0,0.55)",display:"flex",alignItems:"center",justifyContent:"center"}}>
+        <div data-servicos={f} style={{width:"min(560px,94vw)",maxHeight:"86vh",background:C.bg,border:`1px solid ${C.border}`,borderRadius:14,
+          boxShadow:"0 24px 80px rgba(0,0,0,0.6)",display:"flex",flexDirection:"column",overflow:"hidden"}}>
+          <div style={{padding:"14px 18px 10px",borderBottom:`1px solid ${C.border}`}}>
+            <div style={{fontSize:16,fontWeight:700,color:C.text}}>{f}</div>
+            <div style={{fontSize:12.5,color:C.textMuted,marginTop:2,overflowWrap:"anywhere"}}>{atual.nome}</div>
+            <div style={{fontSize:12.5,color:C.text,marginTop:10}}>Marque os serviços que este login faz:</div>
+            {todos.length>1&&<div style={{fontSize:12,marginTop:6,display:"flex",gap:14,flexWrap:"wrap"}}>
+              <span data-acao="todos" style={lk} onClick={()=>setMarc(new Set(todos.map(x=>x.k)))}>marcar todos</span>
+              <span data-acao="nenhum" style={lk} onClick={()=>setMarc(new Set())}>desmarcar todos</span>
+              {tem&&<span data-acao="fez" style={lk} onClick={()=>setMarc(new Set(todos.filter(x=>fezDe(x.k)>0).map(x=>x.k)))}>só os que ele fez</span>}
+            </div>}
+          </div>
+          <div style={{flex:1,overflowY:"auto",padding:"8px 18px"}}>
+            {todos.map(x=>{const on=marc.has(x.k),fz=fezDe(x.k);
+              return <label key={x.k} data-tss={x.nome} data-faz={on?"1":"0"} style={{display:"flex",gap:10,alignItems:"center",padding:"6px 0",
+                fontSize:13.5,color:on?C.text:C.textDim,cursor:"pointer",borderBottom:`1px solid ${C.border}`}}>
+                <input type="checkbox" checked={on} onChange={()=>virar(x.k)} style={{accentColor:C.accent,width:16,height:16,flex:"0 0 auto"}}/>
+                <span style={{flex:1,minWidth:0,overflowWrap:"anywhere"}}>{x.nome}</span>
+                <span style={{fontSize:11.5,color:C.textMuted,whiteSpace:"nowrap",textAlign:"right"}}>
+                  {x.abertos>0&&<>{x.abertos} aberto{x.abertos===1?"":"s"}</>}{x.abertos>0&&fz>0?" · ":""}{fz>0&&<>fez {fz}</>}</span>
+              </label>;})}
+            {!todos.length&&<div style={{padding:"10px 0",fontSize:12.5,color:C.textDim}}>
+              Não conheço os serviços desta família. Confirmando, o login passa a fazer a família inteira.</div>}
+          </div>
+          <div style={{padding:"12px 18px",borderTop:`1px solid ${C.border}`,display:"flex",gap:8,alignItems:"center"}}>
+            {ja&&bt("Tirar esta família",()=>tirarFamilia(atual,f),C.red,false,"tirar")}
+            <span style={{flex:1}}/>
+            {bt("Cancelar",()=>setFamAberta(null),C.textMuted,false,"cancelar")}
+            {bt(todos.length?(nm?`Confirmar (${nm} de ${todos.length})`:(ja?"Confirmar: não faz nenhum":"Nenhum marcado")):"Confirmar",
+              ()=>(todos.length&&!nm&&!ja)?setFamAberta(null):confirmarFamilia(atual,f),C.accent,true,"confirmar")}
+          </div>
+        </div>
+      </div>;})()}
   </div>;
 }
 

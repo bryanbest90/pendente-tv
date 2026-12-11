@@ -87,8 +87,12 @@ deles como estimativa.
 
   **A janela foi refeita no mesmo dia**: a primeira versão (uma grade)
   ele achou confusa. Agora é a ideia dele — lista de logins, e as
-  famílias do login escolhido em botões; cada clique grava. **Falta
-  ele dizer se esta ficou clara.** Oferecido: um "marcar todos de uma
+  famílias do login escolhido em botões. Ele gostou ("ficou mais
+  simples") e já marcou a maioria dos logins. **Terceira volta, mesmo
+  dia:** clicar na família abre os serviços dela para marcar um por
+  um (pedido dele: família inteira "fica muito generalizado"). Os
+  logins que ele já marcou estão com a família inteira; falta ele
+  abrir cada um e desmarcar o que a equipe não faz. Oferecido: um "marcar todos de uma
   vez pelo que fizeram", se marcar um por um cansar.
 
   **Passo 2, não começado: o Sugerir que itinera TUDO, por
@@ -345,10 +349,11 @@ poupa a recontagem inteira na conversa seguinte.
 
 <!-- RETRATO AUTOMATICO - nao edite daqui para baixo, o script reescreve -->
 
-_Retrato de 11/12/2026 08:01, escrito por `scripts/onde_paramos.sh`._
+_Retrato de 11/12/2026 09:04, escrito por `scripts/onde_paramos.sh`._
 
 ### Últimos 12 commits
 
+- `d5345a5` Itinerário: "Logins e serviços" refeita em dois passos — escolhe o login, marca a família — _11/12_
 - `35de41a` Itinerário: janela "Logins e serviços" — o que cada login faz, por família — _11/12_
 - `58928e6` Mapa: a aba abre direto na janela, e fechar volta para o Pendente — _10/12_
 - `225bbb3` Mapa: abre numa janela do tamanho da tela — _10/12_
@@ -360,7 +365,6 @@ _Retrato de 11/12/2026 08:01, escrito por `scripts/onde_paramos.sh`._
 - `6e501d1` Guarda no repositório o teste que compara o visual antes e depois — _10/12_
 - `ef9570a` Visual novo, só para quem tem perfis.visual_novo — _10/12_
 - `6ae697d` Relatório do período: coluna Total (executados + improdutivas) nas duas tabelas — _10/12_
-- `246a047` Produção: o botão do relatório não espera mais as séries do gráfico — _10/12_
 
 ### Arquivos de SQL, do mais novo para o mais velho
 
@@ -387,14 +391,14 @@ mexido e ainda não rodado no Supabase é o que costuma faltar.
 
 - `src/App.jsx` — 44 commits
 - `CLAUDE.md` — 38 commits
-- `ONDE_PARAMOS.md` — 29 commits
-- `src/convias.js` — 8 commits
+- `ONDE_PARAMOS.md` — 30 commits
+- `src/convias.js` — 7 commits
 - `sql/admin_acesso.sql` — 4 commits
-- `sql/convias_coleta.sql` — 3 commits
 - `sql/mapa_padrao.sql` — 2 commits
 - `sql/historico_ponto.sql` — 2 commits
 - `sql/fechar_escrita.sql` — 2 commits
 - `sql/fechar_anonimo.sql` — 2 commits
 - `sql/exec_abas.sql` — 2 commits
 - `sql/diag_convias.sql` — 2 commits
+- `sql/diag_cadastro.sql` — 2 commits
 

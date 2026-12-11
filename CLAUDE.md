@@ -1964,8 +1964,7 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   "frente"** que o cadastro antigo deduzia (VAZAMENTO, MOTO, OBRAS...).
   Foi a palavra dele, e é a que a equipe já lê em todas as telas. O
   que a família não separa (asfalto e passeio estão os dois em
-  REPOSIÇÃO) resolve-se desmarcando o serviço dentro da família
-  ("Não faz algum serviço dessas famílias? Escolher um por um"):
+  REPOSIÇÃO) resolve-se na janelinha de serviços (abaixo):
   `tss_bloqueado` tira um serviço de dentro da família marcada. O
   `tss_extra` (um serviço sem a família) continua valendo no Sugerir,
   mas a janela não o edita mais — saiu na simplificação. As duas
@@ -1982,12 +1981,44 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   ele dá a ideia da tela, a primeira versão é a ideia dele; a minha
   variação vai como proposta, não no lugar.**
 
-  **CADA CLIQUE JÁ GRAVA; não há botão Salvar.** Os pedidos vão em
-  fila, um de cada vez, na ordem dos cliques; falhando, a marca volta
-  e a tela diz que não gravou. Só `familias` e `tss_bloqueado` são
-  gravados — `ativa`, `tss_extra` e o resto do cadastro não são
-  tocados por esta janela. Desmarcar a última família grava `familias`
-  nulo (volta a "falta marcar"), não lista vazia.
+  **CLICAR NA FAMÍLIA ABRE OS SERVIÇOS DELA, e é ali que se marca.**
+  *(Bryan, 11/12/2026, depois de marcar a maioria dos logins: "assim
+  ficará muito generalizado... ao selecionar uma família, deve abrir
+  um modal com as tss, porque nem sempre uma equipe faz todas as tss
+  da família".)* Família nova abre com tudo marcado; a já marcada abre
+  como está gravada. Há "marcar todos", "desmarcar todos" e "só os que
+  ele fez"; cada serviço diz quantos há abertos e quantos o login fez.
+  O botão da família passa a dizer "todos os serviços" ou "3 de 7
+  serviços", e a lista de logins "REPOSIÇÃO (1 de 3)".
+
+  **O que fica gravado é a família + os serviços DESMARCADOS
+  (`tss_bloqueado`), não a lista dos marcados — de propósito.** Serviço
+  novo que a Sabesp criar dentro da família entra sozinho para quem
+  faz a família; com lista de marcados ele ficaria sem ninguém até
+  alguém lembrar. Se ele preferir o contrário (serviço novo acusado na
+  faixa "sem login" até ser marcado), é trocar para lista de marcados.
+  O bloqueado casa pelo nome NORMALIZADO (`norm`), porque a lista de
+  serviços junta três grafias: carteira, Resumo do Dia e histórico.
+
+  **A lista de serviços da família inclui os que não têm nada aberto
+  hoje** (`v_tss_familia`, lida pela janela) — só com a carteira do
+  momento não daria para desmarcar um serviço que hoje está zerado, e
+  ele entraria para o login no dia em que aparecesse. Sem a view no
+  banco a lista cai para o que está aberto + o que foi para a rua em
+  15 dias, calada.
+
+  **A faixa "sem login" diz o SERVIÇO quando só parte da família ficou
+  sem ninguém** ("DESOBSTRUÇÃO: DESOBSTRUIR REDE DE ESGOTO (7)"), e o
+  nome da família só quando ela inteira está sem login. Dizendo só a
+  família, a faixa acusaria uma família que tem login marcado.
+
+  **NÃO HÁ BOTÃO SALVAR NA JANELA: grava o "Confirmar" da janelinha**
+  (e o "Tirar esta família"). Os pedidos vão em fila, um de cada vez,
+  na ordem; falhando, a marca volta e a tela diz que não gravou. Só
+  `familias` e `tss_bloqueado` são gravados — `ativa`, `tss_extra` e o
+  resto do cadastro não são tocados. Confirmar sem nenhum serviço é
+  tirar a família; tirada a última, `familias` volta a nulo ("falta
+  marcar"), não lista vazia.
 
   **`familias` NULO = login ainda não marcado, e ele continua valendo
   pelo cadastro antigo (frentes).** Os dois convivem (`atende`,
@@ -2031,7 +2062,7 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   máxima é a conta do "sem login" na janela: serviço aberto que nenhum
   login marcado faz é serviço que não entra em itinerário nenhum.
 
-  Conferido num navegador (`scripts/teste_visual/teste_escala.js`, 32
+  Conferido num navegador (`scripts/teste_visual/teste_escala.js`, 38
   verificações, mais os dois cenários de banco sem a coluna e sem a
   função) e o SQL num Postgres local com um login que trocou de mão.
   **Com os logins de verdade eu não vi**: quantos são, e se os nomes
