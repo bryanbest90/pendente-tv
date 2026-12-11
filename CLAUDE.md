@@ -2659,6 +2659,36 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   `authenticated` E `public`; tem de voltar uma linha, a leitura da
   `pendente_meta`.
 
+- **TABELA SÓ COM A REGRA DE QUEM GRAVA É TABELA QUE SÓ O IMPORTAR
+  LÊ — e o banco não avisa.** *(Bryan, 11/12/2026: "no meu login a aba
+  carteira está carregando os dados, no login do walber não".)* A
+  `em_rua` nunca teve regra de leitura para a conta logada: só as do
+  anônimo e a `em_rua_importador` (`FOR ALL`, que inclui ler). Até
+  04/12 o site lia com a chave anônima e ninguém notava; quando as
+  leituras passaram a ir com o token de quem entrou, a tabela ficou
+  legível só por quem tem Importar. O `fechar_logado.sql` não pegou,
+  porque ele TROCOU as regras em que qualquer conta lia — e aqui não
+  havia regra para trocar. Uma semana assim, e o Walber vendo
+  "EM RUA: não importado", Equipes 0 e Na rua 0.
+
+  **Regra por linha que não deixa passar não é erro: é 200 com a lista
+  vazia.** Na tela é igual a "o robô não rodou". Por isso a prova foi
+  ler COMO a conta dele (`sql/diag_carteira.sql`: 0 linhas para ele,
+  310 para a conta com Importar), não olhar a tela nem o arquivo do
+  repositório.
+
+  O conserto é o `sql/em_rua_ler.sql`: uma regra só de leitura com
+  `conta_liberada()`. Ele confere antes de valer (conta com Carteira e
+  sem Importar lê tudo; conta sem caixinha lê zero) e foi sabotado
+  duas vezes no teste local — regra aberta a todos e regra só de quem
+  importa —, recusado nas duas sem mudar nada.
+
+  **A pergunta a fazer a cada tabela que o site lê: "quem NÃO tem
+  Importar lê isto por qual regra?"** A conferência do fim daquele
+  arquivo lista as tabelas em que a resposta é "nenhuma". **As três
+  regras do anônimo na `em_rua` continuam lá, dormentes** (ver acima,
+  "arma descarregada") — não mexi sem ele pedir.
+
 ## PostgREST
 
 - **Leitura SEM `Range` também é bug quando pode passar de mil.** O

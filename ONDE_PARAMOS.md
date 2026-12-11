@@ -80,18 +80,15 @@ deles como estimativa.
 
 ## O que está aberto
 
-- **CARTEIRA NÃO TRAZ DADO NO LOGIN DO WALBER (11/12/2026, 14:58) —
-  causa NÃO achada.** No do Bryan traz. Daqui não vejo o banco nem a
-  tela dele. O que li no site: a aba faz quatro leituras
-  (`pendente_diario_os`, `em_rua`, `v_tss_familia`, `execucao`) e
-  todas desistem caladas quando o banco recusa ou devolve vazio.
-  Suspeita, sem prova: alguma dessas tabelas não tem a regra de
-  leitura para "conta liberada" e o Bryan lê pela regra de quem tem
-  Importar. **Falta ele rodar o `sql/diag_carteira.sql`** (só mede:
-  lê cada fonte vestindo a conta do Walber e uma com Importar, e
-  lista as regras vivas) e mandar o resultado. Não escrever conserto
-  antes disso. Depois do conserto, vale fazer a aba DIZER quando uma
-  leitura falha, em vez de mostrar vazio.
+- **CARTEIRA DO WALBER SEM "NA RUA" (11/12/2026) — causa ACHADA,
+  conserto esperando ele rodar.** Medido pelo `sql/diag_carteira.sql`:
+  a `em_rua` devolve 0 linhas para o Walber e 310 para conta com
+  Importar; a tabela não tinha regra de leitura para conta logada. O
+  resto da aba ele lê normal. **Falta ele rodar o
+  `sql/em_rua_ler.sql`** e mandar o resultado: a lista "OUTRA" do fim
+  diz se há mais tabela no mesmo caso (ouvidoria é candidata — quem
+  não tem Importar vê as ouvidorias?). Sem resposta: tirar as três
+  regras dormentes do anônimo na `em_rua`.
 
 - **ITINERÁRIO, começado em 11/12/2026.** Passo 1 no ar: a janela
   "Logins e serviços" (botão na aba Itinerário). **Falta ele rodar o
@@ -386,10 +383,11 @@ poupa a recontagem inteira na conversa seguinte.
 
 <!-- RETRATO AUTOMATICO - nao edite daqui para baixo, o script reescreve -->
 
-_Retrato de 11/12/2026 15:01, escrito por `scripts/onde_paramos.sh`._
+_Retrato de 11/12/2026 15:05, escrito por `scripts/onde_paramos.sh`._
 
 ### Últimos 12 commits
 
+- `a2b1cca` Diagnóstico da aba Carteira: por que traz dado num login e não em outro — _11/12_
 - `c6cd067` Itinerário: uma tela só para quem faz o quê — sai o botão Frentes — _11/12_
 - `def92e0` Mapa: ponto fora do prazo do mesmo tamanho do ponto no prazo — _11/12_
 - `56302ba` Itinerário: serviço solto vai para o login mais perto, e a lista sai em grupos — _11/12_
@@ -401,7 +399,6 @@ _Retrato de 11/12/2026 15:01, escrito por `scripts/onde_paramos.sh`._
 - `58928e6` Mapa: a aba abre direto na janela, e fechar volta para o Pendente — _10/12_
 - `225bbb3` Mapa: abre numa janela do tamanho da tela — _10/12_
 - `59bcc92` Mapa: ruas e nomes de rua aparecem ao aproximar — _10/12_
-- `cc6fe78` Toda conta criada nasce vendo o Pendente e o Mapa — _10/12_
 
 ### Arquivos de SQL, do mais novo para o mais velho
 
@@ -409,6 +406,7 @@ A data é a do último commit que mexeu no arquivo. Arquivo novo ou
 mexido e ainda não rodado no Supabase é o que costuma faltar.
 
 - `sql/escala_logins.sql` — 11/12/2026
+- `sql/diag_carteira.sql` — 11/12/2026
 - `sql/visual_novo.sql` — 10/12/2026
 - `sql/mapa_padrao.sql` — 10/12/2026
 - `sql/idg_periodo.sql` — 10/12/2026
@@ -422,13 +420,12 @@ mexido e ainda não rodado no Supabase é o que costuma faltar.
 - `sql/fechar_logado.sql` — 09/12/2026
 - `sql/fechar_funcoes.sql` — 09/12/2026
 - `sql/diag_convias.sql` — 09/12/2026
-- `sql/diag_cadastro.sql` — 09/12/2026
 
 ### Mexido nos últimos 7 dias
 
 - `src/App.jsx` — 44 commits
 - `CLAUDE.md` — 41 commits
-- `ONDE_PARAMOS.md` — 36 commits
+- `ONDE_PARAMOS.md` — 37 commits
 - `sql/admin_acesso.sql` — 4 commits
 - `scripts/teste_visual/teste_sugerir.js` — 4 commits
 - `scripts/teste_visual/teste_escala.js` — 4 commits
