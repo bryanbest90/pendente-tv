@@ -2683,6 +2683,23 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   duas vezes no teste local — regra aberta a todos e regra só de quem
   importa —, recusado nas duas sem mudar nada.
 
+  **RODADO em 11/12/2026, 15:45:** a `em_rua_ler` está no banco. A
+  lista "OUTRA" voltou só com tabelas fechadas pela caixinha da
+  própria aba (`tem_analise()`, `tem_convias()`, `pode_cadastro`,
+  `eh_admin()`) e a `anon_grants_backup` — nenhuma outra TABELA no
+  caso da `em_rua`, para LEITURA.
+
+  **A REGRA DELE, que passa a ser a régua de toda permissão:** *(Bryan,
+  11/12/2026: "se a aba tiver habilitada para o usuário, ele tem
+  acesso a 'tudo' menos a importar dados".)* Quem tem a caixinha da
+  aba lê e grava tudo o que a aba faz; o que fica só com Importar são
+  os botões de subir arquivo, as rotinas que apagam a carteira e o
+  disparo das ouvidorias do e-mail. **Qualquer regra de banco nova se
+  confere contra isso: "quem tem só a caixinha desta aba consegue?"**
+  O `sql/diag_abas.sql` faz essa conferência de uma vez — lê cada
+  fonte do site vestindo uma conta sem Importar, e lista as regras
+  vivas de gravação, as rotinas, as views e as pastas de fotos.
+
   **A pergunta a fazer a cada tabela que o site lê: "quem NÃO tem
   Importar lê isto por qual regra?"** A conferência do fim daquele
   arquivo lista as tabelas em que a resposta é "nenhuma". **As três
