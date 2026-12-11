@@ -4,6 +4,7 @@ import { tempo } from "./prazo.js";
 import { XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Area, AreaChart, ComposedChart, Bar as RBar, Line as RLine } from "recharts";
 
 import { SUPABASE_URL, SUPABASE_KEY, HEADERS, authHeaders, usarSessao } from "./supabase.js";
+import { distribuir, ordenarRota } from "./itinerarioDistribuir.js";
 
 /* O `xlsx` PESA ~870 KB e é usado em quatro cliques: três importações
    de planilha e a exportação das Etiquetas. Como `import` estático, no
@@ -2693,10 +2694,11 @@ async function salvarCanteiro(id,campos,sess){
   if(!r.ok) throw new Error(`${r.status} ${await r.text()}`);
   return (await r.json())[0]||null;
 }
+// Lido até o fim: com todo serviço itinerado o dia passa fácil de mil
+// linhas, e o PostgREST cortaria em mil sem avisar. A ordem termina na
+// chave da tabela (dia, numero_os, tss).
 async function fetchItinerario(dia){
-  const r=await fetch(SUPABASE_URL+`/rest/v1/itinerario?dia=eq.${dia}&select=*&order=equipe.asc,ordem.asc`,{headers:HEADERS});
-  if(!r.ok) return [];
-  return r.json();
+  return lerAteOFim(SUPABASE_URL+`/rest/v1/itinerario?dia=eq.${dia}&select=*&order=equipe.asc,ordem.asc,numero_os.asc,tss.asc`);
 }
 async function salvarItinerario(dia,linhas,sess){
   const cab=authHeaders(await tokenFresco(sess));
@@ -3723,7 +3725,64 @@ function ItinerarioView({rawRows,notas,sess}){
     return out;
   };
 
+  /* ── O SUGERIR NOVO: ITINERA TUDO, POR PROXIMIDADE ──
+     Vale assim que existir UM login marcado em "Logins e serviços"; sem
+     nenhum (ou sem a coluna no banco) roda o de sempre, logo abaixo.
+     A conta está no src/itinerarioDistribuir.js. O que é decidido aqui:
+       · SÓ LOGIN MARCADO RECEBE. O não marcado ainda está no cadastro
+         antigo, pelo NOME — e login parado com frente antiga receberia
+         serviço que ninguém vai fazer. Ele fica de fora e a tela diz
+         quantos são.
+       · O QUE ENTRA: as `prontas` — sem impedimento (LAJE, GEOINFRA,
+         CONVIAS), sem agendamento para outro dia e sem etapa anterior
+         aberta na mesma OS. O resto continua de fora, com o motivo.
+       · NÃO HÁ TETO. O "cabe no dia" do cadastro vira só o PESO do
+         login na divisão; a reserva (%) não se aplica.
+       · CANTEIRO: o login só recebe dos municípios do canteiro dele, e
+         a rota sai de lá.
+       · PRAZO NÃO DECIDE QUEM RECEBE, só a ordem: primeiro o agendado
+         para o dia, a ouvidoria e o que VENCE até o fim do dia (o que
+         ainda dá para salvar — a mesma régua do Sugerir antigo); depois
+         o resto, sempre pelo mais perto. */
+  const modoNovo=ativas.some(loginMarcado);
+  const marcados=useMemo(()=>ativas.filter(loginMarcado),[ativas]);
+  const podeFazer=(e,c)=>atende(e,c)&&atendeCanteiro(canteiroDe(e),c);
+  // serviço pronto que nenhum login marcado faz: é o que a máxima acusa
+  const semLoginN=modoNovo?prontas.filter(c=>!marcados.some(e=>podeFazer(e,c))).length:0;
+  const sugerirTudo=()=>{
+    const servicos=prontas.map(c=>({id:chave(c),lat:c.coord?.lat??null,lon:c.coord?.lon??null,setor:c.setor,bairro:String(c.r["Bairro"]||"").trim(),
+      elig:marcados.map((e,i)=>podeFazer(e,c)?i:-1).filter(i=>i>=0)}));
+    const logins=marcados.map(e=>({peso:e.os_por_dia||4,fixos:daEquipe(e.nome).map(p=>p.lat!=null?{lat:p.lat,lon:p.lon}:null)}));
+    const {dono,semLogin}=distribuir(servicos,logins);
+    const ateOFim=(new Date(dia+"T23:59:59").getTime()-Date.now())/60000;
+    const primeiro=c=>c.agendado===dia||c.tags.includes("OUVIDORIA")
+      ||(/\d/.test(String(c.r["Tempo Residual"]||""))&&c.min>=0&&c.min<=ateOFim);
+    const porLogin=marcados.map(()=>[]);
+    for(const c of prontas){const i=dono.get(chave(c));if(i!=null) porLogin[i].push(c);}
+    const novas=[...plano];let quantos=0,comServico=0;
+    marcados.forEach((eq,i)=>{
+      if(!porLogin[i].length) return;
+      comServico++;
+      const k=canteiroDe(eq),partida=(k&&k.lat!=null&&k.lon!=null)?{lat:k.lat,lon:k.lon}:null;
+      const jaTem=daEquipe(eq.nome).length;
+      const rota=ordenarRota(porLogin[i].map(c=>({c,lat:c.coord?.lat??null,lon:c.coord?.lon??null})),partida,x=>primeiro(x.c));
+      rota.forEach(({c},j)=>{quantos++;novas.push({dia,equipe:eq.nome,numero_os:c.os,tss:c.tss,ordem:jaTem+j,origem:"sugerido",
+        endereco:[String(c.r["Endereço"]||"").trim(),c.r["Número"]].filter(Boolean).join(", "),
+        bairro:c.r["Bairro"]||null,lat:c.coord?.lat??null,lon:c.coord?.lon??null,familia:c.r["Família"]||null,
+        autor_email:sess?.perfil?.email||null});});
+    });
+    setPlano(novas);
+    const naoMarc=ativas.length-marcados.length;
+    const fora=[semLogin.length?`${semLogin.length} sem nenhum login que faça (veja em Logins e serviços)`:"",
+      emEspera.length?`${emEspera.length} esperando a etapa anterior da mesma OS`:"",
+      travadas.length?`${travadas.length} travados ou agendados para outro dia`:""].filter(Boolean);
+    setAviso((quantos?`${quantos} serviços distribuídos entre ${comServico} logins — confira e salve`:"Nada novo para distribuir")
+      +(fora.length?` · Ficaram de fora: ${fora.join("; ")}`:"")
+      +(naoMarc?` · ${naoMarc} login(s) ainda sem marcação não receberam nada`:""));
+  };
+
   const sugerir=()=>{
+    if(modoNovo) return sugerirTudo();
     const usados=new Set(noPlano);
     const novas=[...plano];
     // grupo de trabalho = mesma cobertura de serviço saindo do mesmo canteiro
@@ -3827,14 +3886,19 @@ function ItinerarioView({rawRows,notas,sess}){
     const l=daEquipe(eq.nome);
     const k=canteiroDe(eq);
     // Rota do dia saindo do canteiro. O Google aceita poucos pontos
-    // intermediários, então só entra quem tem coordenada.
-    const pts=l.filter(p=>p.lat!=null).map(p=>`${p.lat},${p.lon}`);
+    // intermediários, então só entra quem tem coordenada — e só as
+    // PRIMEIRAS PARADAS: sem teto no dia a lista passa de 30, e o link
+    // do Maps tem limite de tamanho (2.048 caracteres) e de pontos. O
+    // link de cada parada, logo abaixo, continua indo em todas.
+    const MAX_ROTA=10;
+    const todos=l.filter(p=>p.lat!=null).map(p=>`${p.lat},${p.lon}`);
+    const pts=todos.slice(0,MAX_ROTA);
     const rota=(pts.length&&k&&k.lat!=null)
       ? `https://www.google.com/maps/dir/?api=1&origin=${k.lat},${k.lon}&destination=${pts[pts.length-1]}`
         +(pts.length>1?`&waypoints=${pts.slice(0,-1).join("|")}`:"")+"&travelmode=driving"
       : null;
     const txt=[`*${eq.nome}* — ${fmtDiaShort(dia)}`+(k?`\nSaída: ${k.nome}`:""),
-      ...(rota?[`Rota do dia: ${rota}`]:[]),
+      ...(rota?[(todos.length>MAX_ROTA?`Rota das ${MAX_ROTA} primeiras paradas: `:"Rota do dia: ")+rota]:[]),
       ...l.map((p,i)=>{
       const link=p.lat?`https://www.google.com/maps/search/?api=1&query=${p.lat},${p.lon}`
         :`https://www.google.com/maps/search/?api=1&query=`+encodeURIComponent(`${p.endereco}, ${p.bairro||""}, SAO PAULO`);
@@ -3865,14 +3929,16 @@ function ItinerarioView({rawRows,notas,sess}){
       <span style={{fontSize:12,color:C.textDim}}>{plano.length} serviços em {new Set(plano.map(p=>p.equipe)).size} equipes ·
         {" "}{prontas.length} livres ·{" "}
         {emEspera.length>0&&<><span style={{color:COR_NOTA}} title="Etapa posterior de uma OS que ainda tem etapa aberta">{emEspera.length} em espera</span> · </>}
-        <span style={{color:C.amber}}>{travadas.length} travadas</span></span>
+        <span style={{color:C.amber}}>{travadas.length} travadas</span>
+        {semLoginN>0&&<> · <span data-sem-login-dia={semLoginN} style={{color:C.red,fontWeight:700}}
+          title="Serviço livre que nenhum login marcado faz. Marque em Logins e serviços.">{semLoginN} sem login que faça</span></>}</span>
       <div style={{flex:1}}/>
-      <label title="Parte do dia guardada para as prioridades que a Sabesp manda no meio do dia"
+      {!modoNovo&&<label title="Parte do dia guardada para as prioridades que a Sabesp manda no meio do dia"
         style={{display:"flex",alignItems:"center",gap:5,fontSize:12,color:C.textDim}}>Reserva
         <input type="number" min={0} max={80} step={5} value={reserva}
           onChange={e=>setReserva(Math.max(0,Math.min(80,+e.target.value||0)))}
           style={{width:50,fontSize:12,fontFamily:FONTE_UI,color:C.amber,background:"transparent",
-            border:`1px solid ${C.border}`,borderRadius:RAIO,padding:"3px 6px"}}/>%</label>
+            border:`1px solid ${C.border}`,borderRadius:RAIO,padding:"3px 6px"}}/>%</label>}
       {bt("Logins e serviços",()=>setVendoEscala(true),C.accent)}
       {bt("Frentes",()=>setVendoFrentes(true),C.textMuted)}
       {bt(canteiros.some(k=>k.lat==null)?"Canteiros ⚠":"Canteiros",()=>setVendoCanteiros(true),
@@ -3889,7 +3955,26 @@ function ItinerarioView({rawRows,notas,sess}){
         <div style={{padding:"10px 14px",borderBottom:`1px solid ${C.border}`,fontSize:10,letterSpacing:"0.18em",
           textTransform:"uppercase",color:C.textDim}}>Equipes</div>
         {ativas.length===0&&<div style={{padding:14,fontSize:12.5,color:C.textDim}}>Nenhuma equipe ativa cadastrada.</div>}
-        {[...TIPOS_ORD,"OUTROS"]
+        {/* No Sugerir novo a lista não é mais por frente (que saía do nome do
+            login): é por quem TEM serviço no dia, quem não tem e quem ainda
+            falta marcar. Sem teto, o número é só quantos ele tem. */}
+        {modoNovo&&[["COM SERVIÇO NO DIA",e=>daEquipe(e.nome).length>0],
+          ["SEM SERVIÇO NO DIA",e=>!daEquipe(e.nome).length&&loginMarcado(e)],
+          ["FALTA MARCAR",e=>!daEquipe(e.nome).length&&!loginMarcado(e)]].map(([tit,cabe])=>{
+          const lista=ativas.filter(cabe).sort((a,b)=>a.nome.localeCompare(b.nome));
+          if(!lista.length) return null;
+          return <div key={tit} data-grupo={tit}>
+            <div style={{padding:"6px 14px",fontSize:10.5,letterSpacing:"0.08em",color:C.textDim,background:C.headerBg}}>{tit} · {lista.length}</div>
+            {lista.map(e=>{const n=daEquipe(e.nome).length;
+              return <div key={e.nome} data-equipe={e.nome} onClick={()=>setSel(e.nome)}
+                style={{padding:"8px 14px",cursor:"pointer",display:"flex",gap:8,alignItems:"center",
+                  background:sel===e.nome?C.sideActive:"transparent",borderLeft:`2px solid ${sel===e.nome?C.accent:"transparent"}`}}>
+                <span style={{flex:1,minWidth:0,fontSize:12.5,color:sel===e.nome?C.text:C.textMuted,overflow:"hidden",
+                  textOverflow:"ellipsis",whiteSpace:"nowrap"}} title={e.nome}>{e.nome.replace(/^.*?-\s*/,"")}</span>
+                <span style={{...numStyle,fontSize:11.5,color:n?C.text:C.textDim}}>{n||""}</span>
+              </div>;})}
+          </div>;})}
+        {!modoNovo&&[...TIPOS_ORD,"OUTROS"]
           .filter(t=>ativas.some(e=>e.tipo===t)).map(t=><div key={t}>
           <div style={{padding:"6px 14px",fontSize:10.5,letterSpacing:"0.1em",color:C.textDim,background:C.headerBg}}>{t}</div>
           {ativas.filter(e=>e.tipo===t).map(e=>{const n=daEquipe(e.nome).length;const cap=capacidade(e);const cheio=n>=cap;
@@ -3909,7 +3994,8 @@ function ItinerarioView({rawRows,notas,sess}){
           <div style={{padding:"10px 14px",borderBottom:`1px solid ${C.border}`,display:"flex",alignItems:"center",gap:10}}>
             <div style={{flex:1,minWidth:0}}>
               <div style={{fontSize:13.5,fontWeight:700,color:C.text}}>{equipeSel?equipeSel.nome:"Escolha uma equipe"}</div>
-              {equipeSel&&<div style={{fontSize:11.5,color:C.textDim}}>{equipeSel.tipo} · cabe {capacidade(equipeSel)} no dia{canteiroDe(equipeSel)?" · sai de "+canteiroDe(equipeSel).nome:""}{equipeSel.lider?" · "+equipeSel.lider:""}</div>}
+              {equipeSel&&<div style={{fontSize:11.5,color:C.textDim}}>{loginMarcado(equipeSel)?"faz: "+equipeSel.familias.join(" · ")
+                :modoNovo?"falta marcar o que este login faz (Logins e serviços)":equipeSel.tipo+" · cabe "+capacidade(equipeSel)+" no dia"}{canteiroDe(equipeSel)?" · sai de "+canteiroDe(equipeSel).nome:""}{equipeSel.lider?" · "+equipeSel.lider:""}</div>}
             </div>
             {equipeSel&&bt("Cadastro",()=>setEditando(equipeSel),C.accent)}
             {equipeSel&&daEquipe(equipeSel.nome).length>0&&bt("Copiar para o WhatsApp",()=>copiar(equipeSel),C.green)}

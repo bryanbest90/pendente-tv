@@ -95,17 +95,21 @@ deles como estimativa.
   abrir cada um e desmarcar o que a equipe não faz. Oferecido: um "marcar todos de uma
   vez pelo que fizeram", se marcar um por um cansar.
 
-  **Passo 2, não começado: o Sugerir que itinera TUDO, por
-  proximidade.** Perguntas que mudam o que será feito, ainda sem
-  resposta:
-  1. Família com mais serviço do que cabe num dia: o login recebe a
-     lista inteira em ordem de visita e faz o que der, ou continua
-     existindo um teto por dia?
-  2. Entram os travados (LAJE, GEOINFRA, CONVIAS), os agendados para
-     outro dia e a reposição cujo vazamento ainda está aberto?
-  3. De onde cada login parte: do canteiro (como hoje) ou de onde ele
-     trabalhou ontem?
-  4. O prazo ainda manda em alguma coisa, ou só a proximidade?
+  **Passo 2, NO AR em 11/12/2026: o Sugerir itinera tudo, por
+  proximidade** (regras no CLAUDE.md, "A MÁXIMA"). Ele não respondeu
+  às quatro perguntas uma a uma; mandou seguir, e as regras são a
+  minha proposta. **Falta ele clicar em Sugerir com a carteira de
+  verdade e dizer o que achou** — é a primeira vez que a divisão roda
+  com dado real. O que perguntar/olhar na volta dele:
+  - os números por login fazem sentido, ou algum ficou com lista
+    absurda? (o ajuste é o `aperto` no `src/itinerarioDistribuir.js`)
+  - quantos "sem login que faça" e quantos logins "falta marcar";
+  - ele confirma a ordem da rota (vence no dia primeiro, vencido não
+    fura a fila)? Eu tinha proposto o contrário e corrigi na entrega;
+  - quer ver a divisão no MAPA (cada login de uma cor)? Hoje só há a
+    lista por login.
+  Ainda sem resposta: tirar o botão Frentes; gravar marcados em vez de
+  desmarcados (serviço novo da família entra sozinho, hoje).
 
 - **RUAS NO MAPA e MAPA EM JANELA, no ar em 10/12/2026 — falta o
   Bryan olhar com a carteira de verdade.** Não precisa rodar nada. A
@@ -349,10 +353,11 @@ poupa a recontagem inteira na conversa seguinte.
 
 <!-- RETRATO AUTOMATICO - nao edite daqui para baixo, o script reescreve -->
 
-_Retrato de 11/12/2026 09:04, escrito por `scripts/onde_paramos.sh`._
+_Retrato de 11/12/2026 10:22, escrito por `scripts/onde_paramos.sh`._
 
 ### Últimos 12 commits
 
+- `6362fd9` Itinerário: clicar na família abre os serviços dela para marcar um por um — _11/12_
 - `d5345a5` Itinerário: "Logins e serviços" refeita em dois passos — escolhe o login, marca a família — _11/12_
 - `35de41a` Itinerário: janela "Logins e serviços" — o que cada login faz, por família — _11/12_
 - `58928e6` Mapa: a aba abre direto na janela, e fechar volta para o Pendente — _10/12_
@@ -364,7 +369,6 @@ _Retrato de 11/12/2026 09:04, escrito por `scripts/onde_paramos.sh`._
 - `9a946eb` Visual novo: tema no canto de cima à direita, unidades acima do menu — _10/12_
 - `6e501d1` Guarda no repositório o teste que compara o visual antes e depois — _10/12_
 - `ef9570a` Visual novo, só para quem tem perfis.visual_novo — _10/12_
-- `6ae697d` Relatório do período: coluna Total (executados + improdutivas) nas duas tabelas — _10/12_
 
 ### Arquivos de SQL, do mais novo para o mais velho
 
@@ -389,16 +393,16 @@ mexido e ainda não rodado no Supabase é o que costuma faltar.
 
 ### Mexido nos últimos 7 dias
 
-- `src/App.jsx` — 44 commits
-- `CLAUDE.md` — 38 commits
-- `ONDE_PARAMOS.md` — 30 commits
-- `src/convias.js` — 7 commits
+- `src/App.jsx` — 43 commits
+- `CLAUDE.md` — 37 commits
+- `ONDE_PARAMOS.md` — 31 commits
+- `src/convias.js` — 6 commits
 - `sql/admin_acesso.sql` — 4 commits
+- `scripts/teste_visual/teste_escala.js` — 3 commits
 - `sql/mapa_padrao.sql` — 2 commits
 - `sql/historico_ponto.sql` — 2 commits
 - `sql/fechar_escrita.sql` — 2 commits
 - `sql/fechar_anonimo.sql` — 2 commits
 - `sql/exec_abas.sql` — 2 commits
 - `sql/diag_convias.sql` — 2 commits
-- `sql/diag_cadastro.sql` — 2 commits
 

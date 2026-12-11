@@ -2051,16 +2051,81 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   e é criado no primeiro clique (`tipo` OUTROS). Em 01/12 só 57 das 89 turmas
   do resumo estavam no cadastro.
 
-- **A MÁXIMA: TODO SERVIÇO TEM DE ESTAR ITINERADO.** *(Bryan,
-  11/12/2026: "se tem 50 serviços da família vazamento e 10 equipes,
-  separar por proximidade (SEMPRE) e não necessariamente tem que ser 5
-  para cada equipe... a máxima é que todos os serviços tem que estar
-  itinerados".)* **O Sugerir de hoje NÃO faz isso** — ele enche cada
-  equipe até o `os_por_dia`, segura o atrasado por cota e deixa o
-  resto na lista. Refazê-lo é o passo seguinte, e as perguntas que ele
-  tem de responder estão no `ONDE_PARAMOS.md`. O que já existe desta
-  máxima é a conta do "sem login" na janela: serviço aberto que nenhum
-  login marcado faz é serviço que não entra em itinerário nenhum.
+- **A MÁXIMA: TODO SERVIÇO TEM DE ESTAR ITINERADO, DIVIDIDO POR
+  PROXIMIDADE.** *(Bryan, 11/12/2026: "se tem 50 serviços da família
+  vazamento e 10 equipes, separar por proximidade (SEMPRE) e não
+  necessariamente tem que ser 5 para cada equipe, se uma equipe está
+  num bairro que tem 8 serviços, compensa mais ou colocar tudo para
+  ela, ou dividir para duas equipes... a máxima é que todos os
+  serviços tem que estar itinerados".)*
+
+  **O SUGERIR NOVO FAZ ISSO, e vale assim que existir UM login marcado**
+  (`modoNovo`); sem nenhum marcado, ou sem a coluna no banco, roda o
+  Sugerir de sempre — o desfazer está no site. A conta mora no
+  `src/itinerarioDistribuir.js`, fora da tela, para poder rodar
+  sozinha (`node scripts/teste_distribuir.mjs`).
+
+  **As regras foram PROPOSTA MINHA, que ele mandou seguir sem discutir
+  uma a uma** ("qual o próximo passo?") — então cada uma está aberta a
+  ele mudar vendo:
+  - **Sem teto.** Serviço que algum login marcado faz sempre sai com
+    dono. O "cabe no dia" do cadastro vira só o PESO do login na
+    divisão (quem faz 12 por dia aguenta região maior), e a Reserva (%)
+    some da tela no modo novo.
+  - **Só login MARCADO e ativo recebe.** O não marcado ainda vale pelo
+    nome, e login parado com frente antiga receberia serviço que
+    ninguém vai fazer. A tela diz quantos ficaram de fora, e a lista
+    de equipes passa a ter três blocos: com serviço no dia, sem
+    serviço, falta marcar.
+  - **Fica de fora, com o motivo:** impedimento na nota (LAJE,
+    GEOINFRA, CONVIAS), agendado para outro dia, e a etapa que espera
+    a anterior da mesma OS. E o que nenhum login marcado faz aparece
+    em vermelho na linha de cima ("N sem login que faça").
+  - **Canteiro:** o login só recebe dos municípios do canteiro dele, e
+    a rota sai de lá.
+  - **Prazo não decide QUEM recebe, só a ordem da rota:** primeiro o
+    agendado para o dia, a ouvidoria e o que VENCE até o fim do dia do
+    itinerário; depois o resto. Dentro de cada grupo, sempre o mais
+    perto. **O vencido NÃO fura a fila** — é a régua do Sugerir antigo
+    ("primeiro o que ainda dá para salvar"), e eu tinha dito a ele o
+    contrário ("o vencido primeiro") antes de reler o código; avisei
+    na entrega.
+
+  **A divisão, em palavras:** cada login ganha um ponto no mapa; cada
+  serviço vai para o login que o faz e está mais perto, mas login com
+  mais do que a parte dele "fica mais longe" e o serviço da beirada
+  escorre para o vizinho; o ponto é refeito no meio do que ele recebeu
+  e a conta repete até parar. A "parte" só evita um login com 40 e o
+  vizinho com 2 — **não é meta, e os números saem desiguais de
+  propósito.** Serviço sem ponto no mapa vai com quem ficou com o
+  setor dele, e fica no fim da rota.
+
+  **O que a marcação por serviço custa, e não é defeito:** se o login
+  do bairro desmarcou um serviço, esse serviço atravessa o polo até
+  quem faz. Está no teste (o cavalete).
+
+  **O aperto (`aperto`, 1,5) foi escolhido medindo** num polo de
+  mentira, seis sorteios: sem ele um login chegava a 41 serviços com
+  o vizinho em 4; com ele o maior fica perto de 25, e o tamanho médio
+  da região de cada login NÃO piora (1,8 a 2,4 km nos dois casos).
+
+  **Sugerir de novo só acrescenta** o que ainda não está no dia, no
+  fim da rota de cada login; para refazer tudo é Limpar e Sugerir.
+
+  **O que mudou em volta, por causa do volume:** o itinerário do dia é
+  lido até o fim (`lerAteOFim` — passa de mil linhas, e o PostgREST
+  cortaria calado); e o "Rota do dia" do WhatsApp leva só as 10
+  primeiras paradas (o link do Maps tem limite de 2.048 caracteres),
+  dizendo isso no texto. O link de cada parada continua em todas.
+
+  **O QUE EU NÃO VI: a divisão com a carteira e os logins de verdade,
+  nem num mapa.** O teste do navegador são dois bairros a 12 km e três
+  logins (`scripts/teste_visual/teste_sugerir.js`, sabotado para
+  provar que acusa: ignorando a distância, falha em três conferências).
+  O polo de mentira eu vi desenhado, e as regiões saem inteiras, com
+  um ou outro login pegando dois pedaços quando há poucos logins para
+  a família. Na tela ele só tem a lista por login, com o bairro — ver
+  a divisão no MAPA é o passo natural seguinte, e não existe.
 
   Conferido num navegador (`scripts/teste_visual/teste_escala.js`, 38
   verificações, mais os dois cenários de banco sem a coluna e sem a
