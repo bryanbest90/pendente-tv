@@ -2788,7 +2788,7 @@ async function salvarEquipe(nome,campos,sess){
    153 TSS na mão em 59 equipes ninguém faz duas vezes — por isso a
    frente é a base e a TSS é o remendo.
    ───────────────────────────────────────────────────────── */
-function EquipeModal({equipe,equipes,canteiros,tssTipo,sess,onClose,onSalvou}){
+function EquipeModal({equipe,equipes,canteiros,tssTipo,sess,onClose,onSalvou,modoNovo,aoAbrirServicos}){
   const [tipos,setTipos]=useState(()=>Array.isArray(equipe.tipos)&&equipe.tipos.length
     ?[...equipe.tipos]:(equipe.tipo&&equipe.tipo!=="OUTROS"?[equipe.tipo]:[]));
   const [extra,setExtra]=useState(()=>[...(equipe.tss_extra||[])]);
@@ -2842,6 +2842,16 @@ function EquipeModal({equipe,equipes,canteiros,tssTipo,sess,onClose,onSalvou}){
   const gravar=async()=>{
     setIndo(true);setErro("");
     try{
+      // MODO NOVO: o que o login faz é marcado em "Logins e serviços", e
+      // este cadastro NÃO toca nisso. `tss_bloqueado` é a mesma coluna dos
+      // serviços desmarcados lá: gravá-la daqui, pela conta das frentes,
+      // desfaria calado o que foi marcado. Só vai o que é da equipe.
+      if(modoNovo){
+        const campos={os_por_dia:Math.max(1,+osDia||1),canteiro_id:cant||null,
+          lider:lider.trim()||null,whatsapp:zap.trim()||null,ativa,atualizado_em:new Date().toISOString()};
+        const eq=await salvarEquipe(equipe.nome,campos,sess);
+        onSalvou([{...equipe,...(eq||{}),...campos}]);setIndo(false);return;
+      }
       // A cobertura é o que se copia. Quanto cabe no dia, canteiro,
       // líder e whatsapp são de cada equipe e ficam de fora da cópia.
       const cobertura={tipos,tss_extra:extra,tss_bloqueado:bloq,
@@ -2867,12 +2877,15 @@ function EquipeModal({equipe,equipes,canteiros,tssTipo,sess,onClose,onSalvou}){
       width:"100%",maxWidth:620,maxHeight:"90vh",padding:20,display:"flex",flexDirection:"column",gap:14,overflow:"hidden"}}>
       <div>
         <div style={{fontSize:15,fontWeight:700,color:C.text}}>{equipe.nome}</div>
-        <div style={{fontSize:12.5,color:C.textDim,marginTop:4,lineHeight:1.5}}>
-          O Sugerir só oferece a esta equipe o que estiver marcado aqui. {nCobertas} serviços atendidos hoje.</div>
+        {modoNovo?<div data-cadastro-novo="1" style={{fontSize:12.5,color:C.textDim,marginTop:4,lineHeight:1.5}}>
+          Aqui fica o que é da equipe: de onde sai, quanto aguenta no dia, líder e whatsapp.</div>
+        :<div style={{fontSize:12.5,color:C.textDim,marginTop:4,lineHeight:1.5}}>
+          O Sugerir só oferece a esta equipe o que estiver marcado aqui. {nCobertas} serviços atendidos hoje.</div>}
       </div>
 
       <div style={{display:"flex",gap:10,flexWrap:"wrap",alignItems:"center",fontSize:12.5,color:C.textMuted}}>
-        <label style={{display:"flex",alignItems:"center",gap:6}}>Cabe no dia
+        <label title={modoNovo?"Não é limite: é o peso do login na divisão. Quem aguenta mais fica com região maior.":""}
+          style={{display:"flex",alignItems:"center",gap:6}}>Cabe no dia
           <input type="number" min={1} max={30} value={osDia} onChange={e=>setOsDia(e.target.value)} style={{...campo,width:64}}/></label>
         <label style={{display:"flex",alignItems:"center",gap:6}}>Sai de
           <select value={cant} onChange={e=>setCant(e.target.value)} style={campo}>
@@ -2887,7 +2900,19 @@ function EquipeModal({equipe,equipes,canteiros,tssTipo,sess,onClose,onSalvou}){
         <input value={zap} onChange={e=>setZap(e.target.value)} placeholder="whatsapp" style={{...campo,flex:1,minWidth:140}}/>
       </div>
 
-      <div>
+      {modoNovo&&<div data-faz="1" style={{display:"flex",alignItems:"center",gap:10,flexWrap:"wrap",padding:"10px 12px",
+        borderRadius:RAIO,border:`1px solid ${C.border}`,background:C.cardAlt}}>
+        <div style={{flex:1,minWidth:200,fontSize:12.5,lineHeight:1.5,color:C.textMuted}}>
+          <span style={{color:C.textDim}}>O que este login faz: </span>
+          {Array.isArray(equipe.familias)&&equipe.familias.length
+            ?<b style={{color:C.text}}>{equipe.familias.join(" · ")}</b>
+            :<b style={{color:C.amber}}>sem família marcada — não recebe serviço do Sugerir</b>}
+        </div>
+        <button onClick={aoAbrirServicos} style={{fontSize:12.5,fontWeight:700,padding:"6px 12px",borderRadius:RAIO,cursor:"pointer",
+          border:`1px solid ${A(C.accent,"55")}`,background:A(C.accent,"14"),color:C.accent}}>Mudar em Logins e serviços</button>
+      </div>}
+
+      {!modoNovo&&<div>
         <div style={{fontSize:11.5,color:C.textDim,marginBottom:7}}>Frentes que esta equipe atende</div>
         <div style={{display:"flex",flexWrap:"wrap",gap:6}}>
           {TIPOS_ORD.map(t=>{const on=tipos.includes(t);
@@ -2897,9 +2922,9 @@ function EquipeModal({equipe,equipes,canteiros,tssTipo,sess,onClose,onSalvou}){
         </div>
         {!tipos.length&&<div style={{fontSize:11.5,color:C.amber,marginTop:7}}>
           Sem frente marcada a equipe fica de fora do Sugerir e só recebe serviço na mão.</div>}
-      </div>
+      </div>}
 
-      <div style={{display:"flex",flexDirection:"column",minHeight:0,flex:1}}>
+      {!modoNovo&&<div style={{display:"flex",flexDirection:"column",minHeight:0,flex:1}}>
         <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:7}}>
           <div style={{fontSize:11.5,color:C.textDim,flex:1}}>Serviços — desmarque o que ela não faz, ou busque para acrescentar de outra frente</div>
           <input value={busca} onChange={e=>setBusca(e.target.value)} placeholder="buscar TSS" style={{...campo,width:180,padding:"5px 8px",fontSize:12}}/>
@@ -2921,9 +2946,9 @@ function EquipeModal({equipe,equipes,canteiros,tssTipo,sess,onClose,onSalvou}){
           {extra.length>0&&bloq.length>0&&" · "}
           {bloq.length>0&&<>{bloq.length} TSS da frente desmarcada(s)</>}
         </div>}
-      </div>
+      </div>}
 
-      {tipos.length>0&&<div>
+      {!modoNovo&&tipos.length>0&&<div>
         <div onClick={()=>setMostrarCopia(v=>!v)} style={{cursor:"pointer",fontSize:11.5,color:C.accent,userSelect:"none"}}>
           {mostrarCopia?"▾":"▸"} Aplicar esta cobertura a outras equipes{copia.length?` — ${copia.length} marcada(s)`:""}</div>
         {mostrarCopia&&<div style={{marginTop:7}}>
@@ -3204,10 +3229,10 @@ const atendePorFamilia=(eq,familia,tss)=>{
 let _rede=null;
 const redeDeRuas=()=>_rede||(_rede=import("./data/ruasGrafo.json").then(m=>criarRede(m.default||m)).catch(e=>{_rede=null;throw e;}));
 
-function EscalaLoginsModal({equipes,candidatos,famDeTss,atende,sess,onClose,onSalvou}){
+function EscalaLoginsModal({equipes,candidatos,famDeTss,atende,sess,onClose,onSalvou,inicial}){
   const [pistas,setPistas]=useState(undefined);       // undefined = carregando · null = sem a função
   const [loc,setLoc]=useState({});                    // nome → {familias,bloq}: o que foi clicado aqui (já a caminho do banco)
-  const [sel,setSel]=useState(null);                  // o login escolhido na lista
+  const [sel,setSel]=useState(inicial||null);         // o login escolhido na lista (vindo do Cadastro, já abre nele)
   const [busca,setBusca]=useState("");
   const [verParados,setVerParados]=useState(false);
   const [tssHist,setTssHist]=useState([]);            // todo serviço que a carteira já teve (v_tss_familia)
@@ -4015,7 +4040,11 @@ function ItinerarioView({rawRows,notas,sess}){
           style={{width:50,fontSize:12,fontFamily:FONTE_UI,color:C.amber,background:"transparent",
             border:`1px solid ${C.border}`,borderRadius:RAIO,padding:"3px 6px"}}/>%</label>}
       {bt("Logins e serviços",()=>setVendoEscala(true),C.accent)}
-      {bt("Frentes",()=>setVendoFrentes(true),C.textMuted)}
+      {/* No modo novo o que cada login faz vem de "Logins e serviços"; a
+          frente de cada serviço não decide mais nada, e duas telas para a
+          mesma coisa confundem (Bryan, 11/12/2026). Fica para o banco em
+          que ninguém foi marcado, onde o Sugerir antigo ainda roda. */}
+      {!modoNovo&&bt("Frentes",()=>setVendoFrentes(true),C.textMuted)}
       {bt(canteiros.some(k=>k.lat==null)?"Canteiros ⚠":"Canteiros",()=>setVendoCanteiros(true),
         canteiros.some(k=>k.lat==null)?C.amber:C.textMuted)}
       {bt(sugerindo?"Sugerindo…":"Sugerir",sugerir,C.accent,!sugerindo)}
@@ -4150,6 +4179,7 @@ function ItinerarioView({rawRows,notas,sess}){
       </div>
     </div>
     {vendoEscala&&<EscalaLoginsModal equipes={equipes} candidatos={candidatos} famDeTss={famDeTss} atende={atende} sess={sess}
+      inicial={typeof vendoEscala==="string"?vendoEscala:null}
       onClose={()=>setVendoEscala(false)}
       onSalvou={lista=>{
         const m=new Map(lista.map(e=>[e.nome,e]));
@@ -4162,6 +4192,7 @@ function ItinerarioView({rawRows,notas,sess}){
       onClose={()=>setVendoFrentes(false)}
       onSalvou={(tss,tipo)=>setTssTipo(m=>({...m,[tss]:{...(m[tss]||{tipo:tipo||"OUTROS",conf:0}),manual:tipo}}))}/>}
     {editando&&<EquipeModal equipe={editando} equipes={ativas} canteiros={canteiros} tssTipo={tssTipoEf} sess={sess}
+      modoNovo={modoNovo} aoAbrirServicos={()=>{const n=editando.nome;setEditando(null);setVendoEscala(n);}}
       onClose={()=>setEditando(null)}
       onSalvou={lista=>{
         const m=new Map(lista.map(e=>[e.nome,e]));

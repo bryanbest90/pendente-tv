@@ -31,11 +31,12 @@ for (let i = 0; i < 4; i++) poe(3400 + i, 'TROCAR HIDROMETRO', 'HIDRÔMETRO', 'R
   const { page, erros, rows } = await abrir(b);
   const modelo = { ...rows[0] }; rows.length = 0;
   for (const l of LINHAS) rows.push({ ...modelo, 'Número OS': l.os, TSS: l.tss, 'Família': l.fam, PDE: '', 'Endereço': ' ' + l.rua, 'Número': l.num, SF: l.sf, Bairro: l.sf === '259' ? 'ALFA' : 'BETA', 'Tempo Residual': l.resid, 'Data de Competência': '' });
-  const posts = [];
+  const posts = [], patches = [];
   await page.route(u => /supabase\.co\/rest\/v1\/(equipe|v_tss_familia|rpc\/escala_pistas|tss_tipo|canteiro|itinerario|coord_rua|coord_manual)/.test(u.href), async route => {
     const u = new URL(route.request().url()), m = route.request().method();
     const j = (o, st = 200) => route.fulfill({ status: st, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(o) });
     if (m === 'OPTIONS') return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' } });
+    if (u.pathname.endsWith('/equipe') && m === 'PATCH') { const corpo = JSON.parse(route.request().postData()); patches.push(corpo); const nome = decodeURIComponent((u.search.match(/nome=eq\.([^&]+)/) || [])[1] || ''); return j([{ ...(EQUIPES.find(e => e.nome === nome) || {}), ...corpo }]); }
     if (u.pathname.endsWith('/equipe')) return j(EQUIPES);
     if (u.pathname.endsWith('/coord_manual')) return j(COORD);
     if (u.pathname.endsWith('/itinerario')) { if (m === 'POST') { posts.push(JSON.parse(route.request().postData())); return j([], 201); } return j([]); }
@@ -50,6 +51,7 @@ for (let i = 0; i < 4; i++) poe(3400 + i, 'TROCAR HIDROMETRO', 'HIDRÔMETRO', 'R
 
   if (antigo) {
     confere(await page.locator('label', { hasText: 'Reserva' }).count() === 1, 'sem login marcado: a Reserva continua na tela (Sugerir de sempre)');
+    confere(await page.locator('button', { hasText: /^Frentes$/ }).count() === 1, '...e o botão Frentes também (é o cadastro que vale nesse banco)');
     await page.locator('button', { hasText: /^Sugerir$/ }).click(); await page.waitForTimeout(500);
     const t = await corpo();
     confere(/serviços distribuídos — confira antes de salvar/.test(t) && !/distribuídos entre/.test(t), '...e o Sugerir que roda é o antigo');
@@ -139,6 +141,27 @@ for (let i = 0; i < 4; i++) poe(3400 + i, 'TROCAR HIDROMETRO', 'HIDRÔMETRO', 'R
     const te = await corpo();
     confere(/sem família marcada: não recebe do Sugerir/.test(te) && /Nenhuma OS livre que esta equipe atenda/.test(te) && await page.locator('[data-rota-maps]').count() === 0, 'o login sem família diz isso, e não tem serviço "livre para ele"');
     await page.screenshot({ path: '/home/claude/e2e/out/sugerir_2.png' });
+
+    // ── uma tela só para "quem faz o quê" (Bryan, 11/12/2026) ──
+    confere(await page.locator('button', { hasText: /^Frentes$/ }).count() === 0, 'com login marcado, o botão Frentes não aparece mais');
+    await page.locator(`[data-equipe="${naoFaz}"]`).click(); await page.waitForTimeout(200);
+    await page.locator('button', { hasText: /^Cadastro$/ }).last().click(); await page.waitForTimeout(300);
+    const tc = await corpo();
+    await page.screenshot({ path: '/home/claude/e2e/out/cadastro_novo.png' });
+    confere(await page.locator('[data-cadastro-novo]').count() === 1 && !/Frentes que esta equipe atende/.test(tc) && !/Aplicar esta cobertura/.test(tc) && !/buscar TSS/.test(await page.content()), 'o Cadastro do login não tem mais frentes, serviços nem "aplicar a outras"');
+    confere(/O que este login faz:/.test(tc) && await page.locator('[data-faz] b').innerText().then(x => x.length > 3), '...mostra o que foi marcado em Logins e serviços');
+    confere(await page.locator('label', { hasText: 'Cabe no dia' }).count() === 1 && await page.locator('input[placeholder="líder"]').count() === 1 && /Sai de/.test(tc), '...e continua com canteiro, cabe no dia, líder e whatsapp');
+    await page.locator('input[placeholder="líder"]').fill('FULANO');
+    patches.length = 0;
+    await page.locator('button', { hasText: /^Salvar$/ }).last().click(); await page.waitForTimeout(500);
+    const pc = patches[0] || {};
+    console.log('   o Cadastro gravou:', Object.keys(pc).join(', '));
+    confere(patches.length === 1 && pc.lider === 'FULANO', 'Salvar o Cadastro grava o líder');
+    confere(!['tss_bloqueado', 'tss_extra', 'tipos', 'tipo', 'familias'].some(k => k in pc), '...e NÃO toca no que o login faz (nem nos serviços desmarcados em Logins e serviços)');
+    await page.locator('button', { hasText: /^Cadastro$/ }).last().click(); await page.waitForTimeout(300);
+    await page.locator('button', { hasText: 'Mudar em Logins e serviços' }).click(); await page.waitForTimeout(500);
+    confere(await page.locator('[data-cadastro-novo]').count() === 0 && await page.locator(`[data-atual="${naoFaz}"]`).count() === 1, 'o botão do Cadastro abre Logins e serviços já nesse login');
+    await page.screenshot({ path: '/home/claude/e2e/out/sugerir_3.png' });
   }
   console.log('erros de página:', JSON.stringify(erros));
   console.log(falhas.length ? '=== ' + falhas.length + ' FALHA(S) ===' : '=== PASSOU ===');

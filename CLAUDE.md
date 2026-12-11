@@ -2041,11 +2041,37 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   para esta equipe", nem na conta do "sem login". `familias` nulo e
   lista vazia são a mesma coisa (`loginMarcado` exige ao menos uma). O
   cadastro antigo só roda no banco em que ninguém foi marcado.
-  **Não trazer a convivência de volta.** As frentes (`tipos`,
-  `tss_tipo`, botão Frentes, a parte de frentes do modal Cadastro)
-  ficaram sem função no modo novo e podem sair quando ele disser —
-  **mas a ETAPA (`etapaDaTss`) fica**: ela sai do nome do serviço, não
-  da frente, e é o que segura a reposição atrás do vazamento.
+  **Não trazer a convivência de volta.**
+
+  **UMA TELA SÓ PARA "QUEM FAZ O QUÊ": no modo novo o botão Frentes
+  não aparece, e o Cadastro do login perdeu a parte de frentes e
+  serviços.** *(Bryan, 11/12/2026: "esse 'Logins e Serviços' nem
+  precisava, concorda?" — e ele tinha razão em boa parte: o Cadastro
+  antigo já deixava marcar frentes e tirar ou pôr serviço um a um.
+  Mostrei os dois caminhos, ficar só com a nova ou voltar para a
+  antiga; ele respondeu "vá pelo melhor caminho", e fui pela nova,
+  porque é onde está o que ele marcou e é dali que o Sugerir lê.)*
+  **A lição é minha: antes de fazer tela nova, olhar se a que existe
+  já faz, e dizer isso a ele.** O que a nova tem a mais é pouco:
+  família em vez de frente, quem está usando o login, os logins fora
+  do cadastro, e "sem marcação não recebe".
+
+  O Cadastro (botão em cima da lista do login) ficou com o que é da
+  equipe: canteiro, cabe no dia, líder, whatsapp e ativa. Mostra o que
+  o login faz e um botão que abre "Logins e serviços" já nele.
+  **E NÃO GRAVA MAIS `tipos`, `tss_extra` nem `tss_bloqueado` no modo
+  novo — isso era um defeito esperando para acontecer:** o
+  `tss_bloqueado` é a MESMA coluna dos serviços desmarcados na janela
+  nova, e o Cadastro antigo a regravava pela conta das frentes a cada
+  Salvar (e ainda copiava para outras equipes no "aplicar esta
+  cobertura"). Bastava alguém trocar o canteiro de um login para os
+  serviços desmarcados dele poderem mudar calados.
+
+  **O código das frentes NÃO foi apagado, só escondido:** continua
+  valendo no banco em que ninguém foi marcado (é o desfazer do Sugerir
+  novo), e o botão Frentes volta sozinho lá. **A ETAPA (`etapaDaTss`)
+  fica nos dois modos**: ela sai do nome do serviço, não da frente, e
+  é o que segura a reposição atrás do vazamento.
 
   **De onde veio o serviço dos dois encarregados eu NÃO SEI ao certo.**
   O Sugerir novo já não dava nada a login sem família; o antigo dava,

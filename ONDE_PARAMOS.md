@@ -109,8 +109,10 @@ deles como estimativa.
   - os números por login (o ajuste é o `aperto`);
   - os canteiros têm ponto no mapa? Sem isso a rota sai da primeira
     parada, não do canteiro (botão Canteiros mostra ⚠).
-  Ainda sem resposta: tirar o botão Frentes (ficou sem função);
-  gravar marcados em vez de desmarcados; ver a divisão no MAPA.
+  Ainda sem resposta: gravar marcados em vez de desmarcados; ver a
+  divisão no MAPA. **O botão Frentes saiu em 11/12** (ele mandou ir
+  "pelo melhor caminho": fica só "Logins e serviços"; o Cadastro do
+  login ficou com canteiro, cabe no dia, líder e whatsapp).
 
   **Terceira volta do Sugerir, mesmo dia: GRUPOS E SOLTOS.** Ele
   mandou dois links do Maps — a rota de 10 paradas que saiu (6 juntas,
@@ -371,10 +373,11 @@ poupa a recontagem inteira na conversa seguinte.
 
 <!-- RETRATO AUTOMATICO - nao edite daqui para baixo, o script reescreve -->
 
-_Retrato de 11/12/2026 13:52, escrito por `scripts/onde_paramos.sh`._
+_Retrato de 11/12/2026 14:45, escrito por `scripts/onde_paramos.sh`._
 
 ### Últimos 12 commits
 
+- `def92e0` Mapa: ponto fora do prazo do mesmo tamanho do ponto no prazo — _11/12_
 - `56302ba` Itinerário: serviço solto vai para o login mais perto, e a lista sai em grupos — _11/12_
 - `146fad9` Itinerário: distância pela rua, rota só por proximidade e link pronto do Maps — _11/12_
 - `714885e` Itinerário: o Sugerir passa a itinerar tudo, dividindo por proximidade — _11/12_
@@ -386,7 +389,6 @@ _Retrato de 11/12/2026 13:52, escrito por `scripts/onde_paramos.sh`._
 - `59bcc92` Mapa: ruas e nomes de rua aparecem ao aproximar — _10/12_
 - `cc6fe78` Toda conta criada nasce vendo o Pendente e o Mapa — _10/12_
 - `d436edb` Convite já nasce com o Mapa marcado; sql/mapa_padrao.sql — _10/12_
-- `a68a690` Visual novo para todos, com letras do sistema; IDG num pedido só; tema na linha do título — _10/12_
 
 ### Arquivos de SQL, do mais novo para o mais velho
 
@@ -412,15 +414,15 @@ mexido e ainda não rodado no Supabase é o que costuma faltar.
 ### Mexido nos últimos 7 dias
 
 - `src/App.jsx` — 44 commits
-- `CLAUDE.md` — 39 commits
-- `ONDE_PARAMOS.md` — 34 commits
-- `src/convias.js` — 5 commits
+- `CLAUDE.md` — 40 commits
+- `ONDE_PARAMOS.md` — 35 commits
+- `src/convias.js` — 4 commits
 - `sql/admin_acesso.sql` — 4 commits
 - `scripts/teste_visual/teste_escala.js` — 4 commits
 - `src/itinerarioDistribuir.js` — 3 commits
 - `scripts/teste_visual/teste_sugerir.js` — 3 commits
+- `scripts/teste_visual/teste_mapa_grande.js` — 3 commits
 - `sql/mapa_padrao.sql` — 2 commits
 - `sql/historico_ponto.sql` — 2 commits
 - `sql/fechar_escrita.sql` — 2 commits
-- `sql/fechar_anonimo.sql` — 2 commits
 
