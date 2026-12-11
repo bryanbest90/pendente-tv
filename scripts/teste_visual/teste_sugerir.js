@@ -93,13 +93,18 @@ for (let i = 0; i < 4; i++) poe(3400 + i, 'TROCAR HIDROMETRO', 'HIDRÔMETRO', 'R
     const rf = rotaDe(faz).filter(p => p.lat != null).map(p => +p.numero_os);
     const longe = dono(3000) === faz ? 3103 : 3004, onde = rf.indexOf(longe);
     console.log('   rota de quem faz cavalete:', rf.join(' '), '| o de longe é o', longe);
-    confere(onde === 0 || onde === rf.length - 1, 'o serviço que está longe fica numa PONTA da rota, nunca no meio — mesmo vencendo no dia');
+    confere(onde === rf.length - 1, 'o serviço que está longe fica por ÚLTIMO, nunca no meio da rota — mesmo vencendo no dia');
+    confere(de.get(String(longe)).origem === 'solto', '...e sai marcado como SOLTO: está na lista do login, mas fora do grupo dele');
+    // (o 3105 também pode sair solto: neste cenário de mentira ele cai numa rua que dá 5 km de volta até os vizinhos)
+    const fora = plano.filter(p => p.origem !== 'sugerido');
+    confere(fora.length >= 1 && fora.every(p => p.origem === 'solto' && [longe, 3105].includes(+p.numero_os)), 'fora dele (e do 3105) nada é separado: cada bairro é um grupo inteiro');
+    confere(new RegExp(fora.length + ' ficaram fora do grupo principal do login \\(0 em outros grupos, ' + fora.length + ' soltos\\)').test(t), 'a mensagem do Sugerir diz quantos ficaram fora do grupo');
     const blocos = rf.map(os => os >= 3100 ? 'B' : 'A').join('').replace(/(.)\1+/g, '$1');
     confere(blocos.length <= 2, 'a rota não vai a um bairro, atravessa para o outro e volta (' + blocos + ')');
     const ordens = [V1, V2, D1].map(e => rotaDe(e).map(p => p.ordem));
     confere(ordens.every(o => o.every((x, i) => x === i)), 'a ordem de cada login é 0,1,2… sem buraco');
-    const fimB = rotaDe(dB).slice(-2).map(p => +p.numero_os).sort();
-    confere(fimB[0] === 3200 && fimB[1] === 3201, 'os sem ponto no mapa ficam no fim da rota');
+    const fimB = rotaDe(dB).filter(p => p.origem === 'sugerido').slice(-2).map(p => +p.numero_os).sort();
+    confere(fimB[0] === 3200 && fimB[1] === 3201, 'os sem ponto no mapa ficam no fim do grupo principal');
 
     await page.locator('button', { hasText: /^Sugerir$/ }).click(); await page.waitForTimeout(1500);
     confere(/Nada novo para distribuir/.test(await corpo()), 'Sugerir de novo não duplica nada');
@@ -120,7 +125,16 @@ for (let i = 0; i < 4; i++) poe(3400 + i, 'TROCAR HIDROMETRO', 'HIDRÔMETRO', 'R
     confere(links.every(l => l.href.length < 2048), 'nenhum link passa do limite do Maps (2.048 caracteres)');
     await page.locator(`[data-equipe="${dB}"]`).click(); await page.waitForTimeout(300);
     const lb = await page.locator('[data-rota-maps] a').evaluateAll(as => as.map(a => a.href));
-    confere(lb.length === 1 && /RUA SEM PONTO, \d, BETA, SAO PAULO, SP/.test(q(lb[0]).get('destination')), 'parada sem ponto no mapa entra pelo endereço escrito');
+    confere(/RUA SEM PONTO, \d, BETA, SAO PAULO, SP/.test(q(lb[0]).get('destination')), 'parada sem ponto no mapa entra pelo endereço escrito');
+    // o login que tem o solto: a rota do grupo NÃO passa por ele, e ele tem o link dele
+    await page.locator(`[data-equipe="${faz}"]`).click(); await page.waitForTimeout(300);
+    const lf = await page.locator('[data-rota-maps] a').evaluateAll(as => as.map(a => ({ txt: a.innerText, href: a.href, ped: a.dataset.pedaco })));
+    const ps = de.get(String(longe)), noGrupo = lf.filter(l => l.ped === 'principal'), doSolto = lf.filter(l => l.ped === 'solto');
+    console.log('   links de quem tem o solto:', lf.map(l => l.txt).join(' | '));
+    confere(noGrupo.length >= 1 && doSolto.length === 1, 'o login com um solto tem a rota do grupo e, à parte, o link do solto');
+    confere(noGrupo.every(l => !l.href.includes(`${ps.lat},${ps.lon}`)), 'a rota do grupo NÃO inclui o solto (era isso que esticava a rota)');
+    confere(doSolto[0].href.includes(`${ps.lat},${ps.lon}`) && /^soltos · paradas? \d+/.test(doSolto[0].txt), 'o link dos soltos leva ao ponto dele');
+    confere(await page.locator('[data-divisa="solto"]').innerText().then(x => /SOLTOS · \d serviços? longe dos outros/.test(x)), 'na lista, uma faixa separa os soltos do grupo');
     await page.locator(`[data-equipe="${E}"]`).click(); await page.waitForTimeout(300);
     const te = await corpo();
     confere(/sem família marcada: não recebe do Sugerir/.test(te) && /Nenhuma OS livre que esta equipe atenda/.test(te) && await page.locator('[data-rota-maps]').count() === 0, 'o login sem família diz isso, e não tem serviço "livre para ele"');

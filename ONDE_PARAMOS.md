@@ -112,6 +112,19 @@ deles como estimativa.
   Ainda sem resposta: tirar o botão Frentes (ficou sem função);
   gravar marcados em vez de desmarcados; ver a divisão no MAPA.
 
+  **Terceira volta do Sugerir, mesmo dia: GRUPOS E SOLTOS.** Ele
+  mandou dois links do Maps — a rota de 10 paradas que saiu (6 juntas,
+  4 espalhadas) e a dele, só com as 6. Escolheu: solto vai para o
+  login que tem serviço mais perto, mesmo ficando com mais. No ar: a
+  troca pelo vizinho, e a lista de cada login em grupo principal +
+  outros grupos + soltos, cada pedaço com o link dele. **Falta ele
+  dizer (depois de F5, Limpar, Sugerir):**
+  - quantos ficaram soltos / em outros grupos (a mensagem do Sugerir
+    diz) — se for muito, conversar antes de mexer na régua;
+  - se o corte de 2 km pela rua está bom (no exemplo dele a parada 9
+    fica no grupo, e ele a tinha tirado);
+  - se o Salvar aceitou (o pedaço vai na coluna `origem`).
+
 - **RUAS NO MAPA e MAPA EM JANELA, no ar em 10/12/2026 — falta o
   Bryan olhar com a carteira de verdade.** Não precisa rodar nada. A
   aba Mapa abre direto na janela e fechar volta para o Pendente
@@ -354,10 +367,11 @@ poupa a recontagem inteira na conversa seguinte.
 
 <!-- RETRATO AUTOMATICO - nao edite daqui para baixo, o script reescreve -->
 
-_Retrato de 11/12/2026 10:58, escrito por `scripts/onde_paramos.sh`._
+_Retrato de 11/12/2026 11:29, escrito por `scripts/onde_paramos.sh`._
 
 ### Últimos 12 commits
 
+- `146fad9` Itinerário: distância pela rua, rota só por proximidade e link pronto do Maps — _11/12_
 - `714885e` Itinerário: o Sugerir passa a itinerar tudo, dividindo por proximidade — _11/12_
 - `6362fd9` Itinerário: clicar na família abre os serviços dela para marcar um por um — _11/12_
 - `d5345a5` Itinerário: "Logins e serviços" refeita em dois passos — escolhe o login, marca a família — _11/12_
@@ -369,7 +383,6 @@ _Retrato de 11/12/2026 10:58, escrito por `scripts/onde_paramos.sh`._
 - `d436edb` Convite já nasce com o Mapa marcado; sql/mapa_padrao.sql — _10/12_
 - `a68a690` Visual novo para todos, com letras do sistema; IDG num pedido só; tema na linha do título — _10/12_
 - `9a946eb` Visual novo: tema no canto de cima à direita, unidades acima do menu — _10/12_
-- `6e501d1` Guarda no repositório o teste que compara o visual antes e depois — _10/12_
 
 ### Arquivos de SQL, do mais novo para o mais velho
 
@@ -394,16 +407,16 @@ mexido e ainda não rodado no Supabase é o que costuma faltar.
 
 ### Mexido nos últimos 7 dias
 
-- `src/App.jsx` — 44 commits
-- `CLAUDE.md` — 38 commits
-- `ONDE_PARAMOS.md` — 32 commits
+- `src/App.jsx` — 45 commits
+- `CLAUDE.md` — 39 commits
+- `ONDE_PARAMOS.md` — 33 commits
 - `src/convias.js` — 6 commits
 - `sql/admin_acesso.sql` — 4 commits
-- `scripts/teste_visual/teste_escala.js` — 3 commits
+- `scripts/teste_visual/teste_escala.js` — 4 commits
+- `src/itinerarioDistribuir.js` — 2 commits
 - `sql/mapa_padrao.sql` — 2 commits
 - `sql/historico_ponto.sql` — 2 commits
 - `sql/fechar_escrita.sql` — 2 commits
 - `sql/fechar_anonimo.sql` — 2 commits
 - `sql/exec_abas.sql` — 2 commits
-- `sql/diag_convias.sql` — 2 commits
 

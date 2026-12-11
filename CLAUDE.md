@@ -2158,8 +2158,55 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   o vizinho em 4; com ele o maior fica perto de 25, e o tamanho médio
   da região de cada login NÃO piora (1,8 a 2,4 km nos dois casos).
 
+  **SERVIÇO SOLTO VAI PARA O LOGIN QUE TEM SERVIÇO MAIS PERTO DELE,
+  mesmo que esse login fique com mais.** *(Bryan, 11/12/2026, com dois
+  links do Maps: a rota de 10 paradas que eu montei — 6 juntas e 4
+  espalhadas — e a dele, só com as 6: "ficou muito melhor do que jogar
+  essa quantidade nessa distância". Perguntei para onde vão os soltos;
+  ele escolheu "login mais perto".)* Medido pela rua no exemplo dele:
+  as 10 davam 16 km, as 6 dão 5.
+
+  São duas peças, e nenhuma olha quantos serviços cada login tem:
+
+  1. **Troca pelo vizinho, no fim do `distribuir`.** A divisão olha o
+     ponto de cada login e a parte de cada um; depois dela, cada
+     serviço é conferido contra os vizinhos: se os mais próximos dele
+     estão na lista de OUTRO login que também o faz, e bem mais perto
+     (30%), ele muda de lista. **"Os vizinhos" são a média dos TRÊS
+     mais próximos de cada lista, não o mais próximo só.** Com um só,
+     o teste pegou o bairro ALFA sendo puxado, um a um, para a lista
+     do login que estava a 12 km — por causa de UM cavalete perdido
+     ali, que o login do bairro não faz. Com três, um perdido não puxa
+     ninguém.
+  2. **A lista do login sai em GRUPOS, não num caminho só**
+     (`gruposDaRota`): o grupo principal (o maior, saindo do
+     canteiro), depois os outros grupos, e por último os SOLTOS. O
+     corte é o trecho de rota que passa da régua: **2 km pela rua, ou
+     o dobro do trecho comum daquele login, o que for maior** — numa
+     região espalhada, 2 km entre paradas é o normal e não separa
+     nada. Quem fica solto é quem nenhum outro login tem serviço mais
+     perto: continua na lista deste, **fora da rota do grupo**.
+
+  **O pedaço de cada linha mora no `itinerario.origem`** (`sugerido`,
+  `grupo2`, `grupo3`…, `solto`; o que é posto à mão continua `mao`).
+  Não ganhou coluna: a tela, os links do Maps e o texto do WhatsApp
+  leem dali (`pedacoDe`). **Cada pedaço tem o link dele** — um link
+  costurando o grupo com os soltos é a rota de 16 km que ele recusou;
+  só o grupo principal sai do canteiro. Na lista, uma faixa âmbar
+  separa os pedaços. **A coluna é texto livre no arquivo que cria a
+  tabela; no banco vivo eu não conferi** — se houver uma trava de
+  valores, o Salvar dá erro na tela.
+
+  **No exemplo dele o corte NÃO sai igual ao dele:** ficam juntas as 6
+  que ele deixou mais a parada 9, e soltas a 7, a 8 e a 10. A 9 está a
+  1,6 km do grupo — a mesma distância que há entre duas paradas que
+  ele manteve. Regra de distância não separa as duas; se ele quiser a
+  9 fora, o ajuste é a régua (o `2` do `salto`, no `gruposDaRota`).
+
   **Sugerir de novo só acrescenta** o que ainda não está no dia, no
-  fim da rota de cada login; para refazer tudo é Limpar e Sugerir.
+  fim da lista de cada login — depois dos soltos, como um trecho novo
+  do grupo principal. Para a lista sair agrupada direito é Limpar e
+  Sugerir.
 
   **O que mudou em volta, por causa do volume:** o itinerário do dia é
   lido até o fim (`lerAteOFim` — passa de mil linhas, e o PostgREST
@@ -2173,7 +2220,8 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   paradas + destino por link (3 no navegador do celular; lá o link
   abre o aplicativo) e 2.048 caracteres, então rota longa vira vários
   links de 10 paradas, cada um saindo de onde o anterior terminou. Sai
-  do canteiro; sem canteiro com ponto, da primeira parada. Parada com
+  do canteiro; sem canteiro com ponto, da primeira parada. (Com os
+  grupos, isso vale DENTRO de cada pedaço — ver acima.) Parada com
   ponto vai pela coordenada (é a casa certa, mas o Maps mostra números
   em vez do nome da rua); sem ponto, pelo endereço escrito.
 
@@ -2182,8 +2230,14 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   ter sido esta versão (ver acima). O teste do navegador são dois
   bairros a 12 km e três logins, já com a malha de verdade
   (`scripts/teste_visual/teste_sugerir.js`): bairro inteiro com um
-  login, o serviço de longe numa PONTA da rota mesmo vencendo no dia,
-  login sem família sem nada, e os links do Maps.
+  login, o serviço de longe SOLTO no fim da lista mesmo vencendo no
+  dia e fora da rota do grupo, login sem família sem nada, e os links
+  do Maps. **Quantos serviços ficam fora do grupo principal na
+  carteira dele eu não sei:** no polo de mentira (900 serviços
+  sorteados por igual, que não é como vazamento acontece) foram 41%,
+  dos quais 101 soltos — número alto demais para ser bom sinal se
+  repetir na de verdade. Se repetir, o que falta não é régua, é login
+  para a família, ou a régua está curta.
   O polo de mentira eu vi desenhado, e as regiões saem inteiras, com
   um ou outro login pegando dois pedaços quando há poucos logins para
   a família. Na tela ele só tem a lista por login, com o bairro — ver

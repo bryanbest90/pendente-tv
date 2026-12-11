@@ -4,7 +4,7 @@ import { tempo } from "./prazo.js";
 import { XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Area, AreaChart, ComposedChart, Bar as RBar, Line as RLine } from "recharts";
 
 import { SUPABASE_URL, SUPABASE_KEY, HEADERS, authHeaders, usarSessao } from "./supabase.js";
-import { distribuir, ordenarRota } from "./itinerarioDistribuir.js";
+import { distribuir, gruposDaRota } from "./itinerarioDistribuir.js";
 import { criarRede } from "./itinerarioRede.js";
 
 /* O `xlsx` PESA ~870 KB e é usado em quatro cliques: três importações
@@ -3787,17 +3787,24 @@ function ItinerarioView({rawRows,notas,sess}){
       const {dono,semLogin}=distribuir(servicos,logins,dist?{dist}:{});
       const porLogin=marcados.map(()=>[]);
       for(const x of servicos){const i=dono.get(x.id);if(i!=null) porLogin[i].push(x);}
-      const novas=[...plano];let quantos=0,comServico=0;
+      const novas=[...plano];let quantos=0,comServico=0,nSoltos=0,nOutros=0;
       marcados.forEach((eq,i)=>{
         if(!porLogin[i].length) return;
         comServico++;
-        const jaTem=daEquipe(eq.nome).length;
-        // só proximidade: sai do canteiro, sempre ao mais perto, e a rota é passada a limpo
-        const rota=ordenarRota(porLogin[i],partidas[i],dist);
-        rota.forEach(({c},j)=>{quantos++;novas.push({dia,equipe:eq.nome,numero_os:c.os,tss:c.tss,ordem:jaTem+j,origem:"sugerido",
+        let ordem=daEquipe(eq.nome).length;
+        const poe=(x,origem)=>{const c=x.c;quantos++;novas.push({dia,equipe:eq.nome,numero_os:c.os,tss:c.tss,ordem:ordem++,origem,
           endereco:[String(c.r["Endereço"]||"").trim(),c.r["Número"]].filter(Boolean).join(", "),
           bairro:c.r["Bairro"]||null,lat:c.coord?.lat??null,lon:c.coord?.lon??null,familia:c.r["Família"]||null,
-          autor_email:sess?.perfil?.email||null});});
+          autor_email:sess?.perfil?.email||null});};
+        // A lista sai EM GRUPOS, não num caminho só: o grupo principal (o
+        // maior, saindo do canteiro), depois os outros grupos, e por último
+        // os soltos. O pedaço de cada linha fica no `origem` — é o que a
+        // tela e o link do Maps leem para separar.
+        const {grupos,soltos,sem}=gruposDaRota(porLogin[i],partidas[i],dist);
+        (grupos[0]||[]).forEach(x=>poe(x,"sugerido"));
+        sem.forEach(x=>poe(x,"sugerido"));                     // sem ponto no mapa: no fim do grupo principal
+        grupos.slice(1).forEach((g,k)=>{nOutros+=g.length;g.forEach(x=>poe(x,"grupo"+(k+2)));});
+        soltos.forEach(x=>poe(x,"solto"));nSoltos+=soltos.length;
       });
       setPlano(novas);
       const semFam=ativas.length-marcados.length;
@@ -3805,6 +3812,7 @@ function ItinerarioView({rawRows,notas,sess}){
         emEspera.length?`${emEspera.length} esperando a etapa anterior da mesma OS`:"",
         travadas.length?`${travadas.length} travados ou agendados para outro dia`:""].filter(Boolean);
       setAviso((quantos?`${quantos} serviços distribuídos entre ${comServico} logins, ${pelaRua?"pela distância de rua":"EM LINHA RETA (a malha de ruas não carregou — recarregue a página e sugira de novo)"} — confira e salve`:"Nada novo para distribuir")
+        +(nOutros||nSoltos?` · ${nOutros+nSoltos} ficaram fora do grupo principal do login (${nOutros} em outros grupos, ${nSoltos} soltos): aparecem separados, no fim da lista`:"")
         +(fora.length?` · Ficaram de fora: ${fora.join("; ")}`:"")
         +(semFam?` · ${semFam} login(s) sem família marcada não recebem nada`:""));
     }catch(e){ setAviso("Erro ao sugerir: "+(e?.message||e)); }
@@ -3919,6 +3927,9 @@ function ItinerarioView({rawRows,notas,sess}){
      sem canteiro com ponto no mapa, sai da primeira parada. Parada com
      ponto vai pela coordenada (é a casa certa); sem ponto, pelo endereço. */
   const PARADAS_POR_LINK=10;
+  // de que pedaço da lista é a linha: o grupo principal, outro grupo, ou solto
+  const pedacoDe=p=>/^grupo\d+$/.test(p?.origem||"")?p.origem:(p?.origem==="solto"?"solto":"principal");
+  const nomeDoPedaco=k=>k==="principal"?"":k==="solto"?"soltos":"grupo "+k.slice(5);
   const linksDaRota=eq=>{
     const l=daEquipe(eq.nome),k=canteiroDe(eq);
     const ponto=p=>{
@@ -3926,16 +3937,31 @@ function ItinerarioView({rawRows,notas,sess}){
       const c=porChave.get(String(p.numero_os)+"§"+String(p.tss));
       return encodeURIComponent([p.endereco,p.bairro,String(c?.r?.["Município"]||"").trim()||"São Paulo","SP"].filter(Boolean).join(", "));
     };
-    const pts=l.map(ponto),out=[];
-    let origem=(k&&k.lat!=null&&k.lon!=null)?`${k.lat},${k.lon}`:null,i=0,de=1;
-    if(!origem){ if(pts.length<2) return out; origem=pts[0];i=1; }
-    while(i<pts.length){
-      const bloco=pts.slice(i,i+PARADAS_POR_LINK);
-      out.push({de,ate:i+bloco.length,url:`https://www.google.com/maps/dir/?api=1&origin=${origem}&destination=${bloco[bloco.length-1]}`
-        +(bloco.length>1?`&waypoints=${bloco.slice(0,-1).join("%7C")}`:"")+"&travelmode=driving"});
-      origem=bloco[bloco.length-1];i+=bloco.length;de=i+1;
+    // CADA PEDAÇO TEM A ROTA DELE. Um link só, costurando o grupo com os
+    // soltos, é a rota de 16 km que ele recusou. Só o grupo principal sai
+    // do canteiro; os outros saem da primeira parada deles.
+    const out=[];let a=0;
+    while(a<l.length){
+      const ped=pedacoDe(l[a]);let b=a;while(b<l.length&&pedacoDe(l[b])===ped) b++;
+      const pts=l.slice(a,b).map(ponto);
+      let origem=(ped==="principal"&&k&&k.lat!=null&&k.lon!=null)?`${k.lat},${k.lon}`:null,i=0,de=a+1;
+      if(!origem){
+        if(pts.length<2){ out.push({pedaco:ped,de:a+1,ate:a+1,url:"https://www.google.com/maps/search/?api=1&query="+pts[0]});a=b;continue; }
+        origem=pts[0];i=1;
+      }
+      while(i<pts.length){
+        const bloco=pts.slice(i,i+PARADAS_POR_LINK);
+        out.push({pedaco:ped,de,ate:a+i+bloco.length,url:`https://www.google.com/maps/dir/?api=1&origin=${origem}&destination=${bloco[bloco.length-1]}`
+          +(bloco.length>1?`&waypoints=${bloco.slice(0,-1).join("%7C")}`:"")+"&travelmode=driving"});
+        origem=bloco[bloco.length-1];i+=bloco.length;de=a+i+1;
+      }
+      a=b;
     }
     return out;
+  };
+  const rotuloDaRota=(r,todas)=>{
+    const n=nomeDoPedaco(r.pedaco),faixa=r.de===r.ate?`parada ${r.de}`:`paradas ${r.de} a ${r.ate}`;
+    return n?`${n} · ${faixa}`:(todas.length>1?faixa:"abrir a rota");
   };
   // Texto para mandar ao líder: a rota pronta em cima, e embaixo cada
   // parada com o link dela (com coordenada abre no ponto, sem coordenada
@@ -3945,12 +3971,14 @@ function ItinerarioView({rawRows,notas,sess}){
     const k=canteiroDe(eq);
     const rotas=linksDaRota(eq);
     const txt=[`*${eq.nome}* — ${fmtDiaShort(dia)}`+(k?`\nSaída: ${k.nome}`:""),
-      ...rotas.map(r=>(rotas.length>1?`Rota, paradas ${r.de} a ${r.ate}: `:"Rota do dia: ")+r.url),
+      ...rotas.map(r=>(rotas.length>1?`Rota (${rotuloDaRota(r,rotas)}): `:"Rota do dia: ")+r.url),
       ...l.map((p,i)=>{
+      const ped=pedacoDe(p),virou=ped!=="principal"&&ped!==pedacoDe(l[i-1]);
+      const cab=virou?(ped==="solto"?"— SOLTOS (longe dos outros, por último) —\n":`— ${nomeDoPedaco(ped).toUpperCase()} (longe do grupo principal) —\n`):"";
       const link=p.lat?`https://www.google.com/maps/search/?api=1&query=${p.lat},${p.lon}`
         :`https://www.google.com/maps/search/?api=1&query=`+encodeURIComponent(`${p.endereco}, ${p.bairro||""}, SAO PAULO`);
       const c=porChave.get(String(p.numero_os)+"§"+String(p.tss));
-      return `${i+1}. OS ${p.numero_os} — ${p.tss}\n${p.endereco}${p.bairro?" — "+p.bairro:""}\n${link}${c?.nota?"\n⚠ "+c.nota:""}`;
+      return `${cab}${i+1}. OS ${p.numero_os} — ${p.tss}\n${p.endereco}${p.bairro?" — "+p.bairro:""}\n${link}${c?.nota?"\n⚠ "+c.nota:""}`;
     })].join("\n\n");
     navigator.clipboard?.writeText(txt).then(()=>setAviso(`Itinerário de ${eq.nome} copiado`),()=>setAviso("Não consegui copiar"));
   };
@@ -4049,16 +4077,24 @@ function ItinerarioView({rawRows,notas,sess}){
           </div>
           {equipeSel&&(()=>{const rotas=linksDaRota(equipeSel);if(!rotas.length) return null;
             return <div data-rota-maps={rotas.length} style={{padding:"8px 14px",borderBottom:`1px solid ${C.border}`,display:"flex",gap:8,alignItems:"center",flexWrap:"wrap",fontSize:12,color:C.textDim}}>
-              <span>Rota no Google Maps{rotas.length>1?" (10 paradas por link)":""}:</span>
-              {rotas.map(r=><a key={r.de} href={r.url} target="_blank" rel="noreferrer"
-                style={{fontSize:12,fontWeight:700,padding:"4px 12px",borderRadius:RAIO,textDecoration:"none",
-                  border:`1px solid ${A(C.accent,"55")}`,background:A(C.accent,"14"),color:C.accent}}>
-                {rotas.length>1?`paradas ${r.de} a ${r.ate}`:"abrir a rota"}</a>)}
+              <span>Rota no Google Maps:</span>
+              {rotas.map(r=>{const cor=r.pedaco==="principal"?C.accent:C.amber;
+                return <a key={r.de} href={r.url} target="_blank" rel="noreferrer" data-pedaco={r.pedaco}
+                  style={{fontSize:12,fontWeight:700,padding:"4px 12px",borderRadius:RAIO,textDecoration:"none",
+                    border:`1px solid ${A(cor,"55")}`,background:A(cor,"14"),color:cor}}>
+                  {rotuloDaRota(r,rotas)}</a>;})}
             </div>;})()}
           {equipeSel&&<table style={{width:"100%",borderCollapse:"collapse"}}>
-            <tbody>{daEquipe(equipeSel.nome).map((p,i)=>{
+            <tbody>{daEquipe(equipeSel.nome).map((p,i,l)=>{
               const c=porChave.get(String(p.numero_os)+"§"+String(p.tss));
-              return <tr key={p.numero_os+p.tss}>
+              const ped=pedacoDe(p),virou=ped!=="principal"&&ped!==pedacoDe(l[i-1]);
+              const quantosNoPedaco=virou?l.filter(x=>pedacoDe(x)===ped).length:0;
+              return <React.Fragment key={p.numero_os+p.tss}>
+              {virou&&<tr data-divisa={ped}><td colSpan={5} style={{padding:"7px 12px",fontSize:11,letterSpacing:"0.06em",fontWeight:700,
+                color:C.amber,background:A(C.amber,"10"),borderBottom:`1px solid ${C.border}`}}>
+                {ped==="solto"?`SOLTOS · ${quantosNoPedaco} serviço${quantosNoPedaco===1?"":"s"} longe dos outros — nenhum outro login tem serviço mais perto. Ficam por último, fora da rota do grupo.`
+                  :`${nomeDoPedaco(ped).toUpperCase()} · ${quantosNoPedaco} serviços juntos, longe do grupo de cima. Têm a rota deles.`}</td></tr>}
+              <tr>
                 <td style={{...td,...numStyle,width:28,color:C.textDim}}>{i+1}</td>
                 <td style={{...td,...numStyle,color:C.accent,fontWeight:600,whiteSpace:"nowrap"}}>{p.numero_os}</td>
                 <td style={td}>{p.tss}
@@ -4074,7 +4110,7 @@ function ItinerarioView({rawRows,notas,sess}){
                   <span onClick={()=>mover(p,-1)} style={{cursor:"pointer",padding:"0 4px"}}>↑</span>
                   <span onClick={()=>mover(p,1)} style={{cursor:"pointer",padding:"0 4px"}}>↓</span>
                   <span onClick={()=>tirar(p)} title="Tirar do itinerário" style={{cursor:"pointer",padding:"0 4px",color:C.red}}>✕</span>
-                </td></tr>;})}
+                </td></tr></React.Fragment>;})}
               {daEquipe(equipeSel.nome).length===0&&<tr><td style={{...td,color:C.textDim}} colSpan={5}>Nada no dia ainda. Use Sugerir, ou acrescente da lista abaixo.</td></tr>}
             </tbody></table>}
         </div>

@@ -144,6 +144,49 @@ export function distribuir(servicos, logins, { voltas = 25, aperto = 1.5, dist =
     if (!melhor || r.soma < melhor.soma - 1e-9) melhor = r;
   }
   const de = melhor.de, feitas = melhor.feitas;
+
+  /* ── CADA SERVIÇO COM O VIZINHO DELE ──
+     (Bryan, 11/12/2026, mostrando uma rota de 10 paradas em que 6 estavam
+     juntas e 4 soltas em volta: "ficou muito melhor do que jogar essa
+     quantidade nessa distância". Perguntado para onde vão os soltos:
+     "para o login que tem serviço mais perto dele, mesmo que esse login
+     fique com mais".)
+     A divisão de cima olha o PONTO de cada login e a parte de cada um.
+     Aqui o que manda são os vizinhos: se os serviços mais próximos deste
+     estão na lista de OUTRO login que também o faz — e bem mais perto
+     (30%) que os mais próximos da própria lista —, ele muda de lista. Não
+     olha quantos cada um tem. Um por vez, e o seguinte já vê a mudança:
+     senão dois vizinhos de listas diferentes trocariam de lugar para
+     sempre.
+
+     "OS vizinhos" são os TRÊS mais próximos de cada lista (a média), não
+     o mais próximo só. Com um só, um serviço perdido no bairro de outro
+     login — o cavalete que o login do bairro não faz — puxava os vizinhos
+     um a um para a lista de quem está a 12 km. Aconteceu no teste. Com
+     três, um perdido não puxa ninguém: os outros dois dele estão longe. */
+  const grupo = logins.map(l => (l.fixos || []).filter(p => p && p.lat != null));
+  for (const s of noMapa) grupo[de.get(s.id)].push(s);
+  const maisPerto = (s, i) => {
+    let a = Infinity, b = Infinity, c = Infinity, n = 0;
+    for (const o of grupo[i]) if (o !== s) { const x = dist(s, o); n++; if (x < a) { c = b; b = a; a = x; } else if (x < b) { c = b; b = x; } else if (x < c) c = x; }
+    return n === 0 ? Infinity : n === 1 ? a : n === 2 ? (a + b) / 2 : (a + b + c) / 3;
+  };
+  let mudaram = 0;
+  for (let passada = 0; passada < 6; passada++) {
+    let agora = 0;
+    for (const s of noMapa) {
+      if (s.elig.length < 2) continue;
+      const meu = de.get(s.id), dMeu = maisPerto(s, meu);
+      let bi = -1, bd = Infinity;
+      for (const i of s.elig) if (i !== meu) { const d = maisPerto(s, i); if (d < bd) { bd = d; bi = i; } }
+      // sozinho na lista: só sai se houver vizinho a menos de 1 km — senão é ele a região desse login
+      if (bi >= 0 && (dMeu === Infinity ? bd <= 1 : bd < 0.7 * dMeu)) {
+        grupo[meu].splice(grupo[meu].indexOf(s), 1); grupo[bi].push(s); de.set(s.id, bi); agora++;
+      }
+    }
+    mudaram += agora;
+    if (!agora) break;
+  }
   for (const [id, i] of de) dono.set(id, i);
 
   // ── serviço sem ponto no mapa: vai com quem já tem mais do mesmo setor,
@@ -160,7 +203,7 @@ export function distribuir(servicos, logins, { voltas = 25, aperto = 1.5, dist =
     if (bi < 0) { let f = Infinity; for (const i of s.elig) { const r = carga[i] / Math.max(0.1, parte[i]); if (r < f) { f = r; bi = i; } } }
     dono.set(s.id, bi); carga[bi]++;
   }
-  return { dono, semLogin, voltas: feitas, parte };
+  return { dono, semLogin, voltas: feitas, parte, mudaram };
 }
 
 /* A ORDEM DE VISITA — só proximidade.
@@ -198,6 +241,71 @@ export function ordenarRota(lista, partida, dist = km) {
     }
   }
   return [...rota, ...sem];
+}
+
+/* OS GRUPOS DA ROTA.
+   Mesmo com cada serviço indo para quem tem o vizinho mais perto, a lista
+   de um login não é sempre um bairro só: sobra o serviço solto que não é
+   vizinho de ninguém, e às vezes um segundo punhado de serviços longe do
+   primeiro. Todos continuam com o login (todo serviço tem de estar
+   itinerado), mas a rota NÃO costura tudo num caminho só: no exemplo do
+   Bryan, 6 paradas juntas davam 5 km; com 4 soltas em volta, 16.
+   A lista sai em pedaços: o GRUPO PRINCIPAL primeiro, depois os outros
+   grupos, e por último os SOLTOS (os que ficaram sozinhos).
+
+   Como se corta: ordena a rota inteira e olha os trechos entre uma parada
+   e a seguinte. SALTO é o trecho com mais de 2 km E mais que o dobro de
+   um trecho curto típico dessa rota (o do primeiro quarto, em ordem de
+   tamanho). Os saltos cortam a rota em pedaços; o menor sai, a rota é
+   refeita sem ele, e repete enquanto houver salto — o que sobra é um
+   grupo. O que saiu passa pela mesma conta, e vira o grupo seguinte.
+
+   A RÉGUA DO SALTO É TIRADA UMA VEZ, DA ROTA INTEIRA DO LOGIN. Tirada de
+   novo a cada volta ela encolhe, e a rota acaba descascada até sobrar
+   meia dúzia de vizinhos de porta. E é "o dobro do trecho típico", não
+   só os 2 km, para a lista da zona rural — onde tudo fica a 3 km de
+   tudo — não virar uma pilha de soltos.
+
+   No exemplo dele a régua dá 2 km e ficam juntas as 6 que ele deixou
+   mais a 9ª, que está a 1,6 km do grupo — a mesma distância que a 6ª
+   está da 5ª. As outras três saem como soltas.
+
+   devolve {grupos:[[…],[…]], soltos:[…], sem:[…], salto}: cada grupo na
+   ordem de visita (o primeiro sai da `partida`), os soltos do mais perto
+   do fim do último grupo para o mais distante, os sem ponto no mapa, e a
+   régua usada (km). */
+function descascar(lista, partida, dist, lim) {
+  let grupo = lista, rota = ordenarRota(grupo, partida, dist); const fora = [];
+  for (let v = 0; v < 80 && rota.length >= 2; v++) {
+    const pedacos = [[rota[0]]];
+    for (let i = 1; i < rota.length; i++) { if (dist(rota[i - 1], rota[i]) > lim) pedacos.push([]); pedacos[pedacos.length - 1].push(rota[i]); }
+    if (pedacos.length < 2) break;
+    let menor = pedacos[0]; for (const b of pedacos) if (b.length <= menor.length) menor = b;     // empate: o mais do fim da rota
+    fora.push(...menor);
+    const tira = new Set(menor); grupo = grupo.filter(c => !tira.has(c));
+    rota = ordenarRota(grupo, partida, dist);
+  }
+  return { rota, fora };
+}
+export function gruposDaRota(lista, partida, dist = km) {
+  const com = lista.filter(c => c.lat != null), sem = lista.filter(c => c.lat == null);
+  if (com.length < 3) return { grupos: com.length ? [ordenarRota(com, partida, dist)] : [], soltos: [], sem, salto: 2 };
+  const toda = ordenarRota(com, partida, dist);
+  const trechos = toda.slice(1).map((c, i) => dist(toda[i], c)).sort((a, b) => a - b);
+  const salto = Math.max(2, 2 * trechos[Math.floor((trechos.length - 1) / 4)]);
+  const grupos = [], soltos = []; let resto = com;
+  while (resto.length) {
+    const { rota, fora } = descascar(resto, null, dist, salto);
+    if (rota.length > 1 || !grupos.length) grupos.push(rota); else soltos.push(...rota);
+    resto = fora;
+  }
+  // o principal é o MAIOR (a conta de cima acha primeiro o maior pedaço da
+  // primeira passada, que nem sempre termina sendo o maior grupo) — e é ele
+  // que sai da partida
+  grupos.sort((a, b) => b.length - a.length);
+  if (partida && grupos[0].length > 1) grupos[0] = ordenarRota(grupos[0], partida, dist);
+  const fim = grupos[grupos.length - 1].slice(-1)[0];
+  return { grupos, soltos: soltos.length > 1 ? ordenarRota(soltos, fim, dist) : soltos, sem, salto };
 }
 
 /* Quanto mede a rota, em km (da partida ao último, na ordem dada). */
