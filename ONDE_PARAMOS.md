@@ -96,20 +96,21 @@ deles como estimativa.
   vez pelo que fizeram", se marcar um por um cansar.
 
   **Passo 2, NO AR em 11/12/2026: o Sugerir itinera tudo, por
-  proximidade** (regras no CLAUDE.md, "A MÁXIMA"). Ele não respondeu
-  às quatro perguntas uma a uma; mandou seguir, e as regras são a
-  minha proposta. **Falta ele clicar em Sugerir com a carteira de
-  verdade e dizer o que achou** — é a primeira vez que a divisão roda
-  com dado real. O que perguntar/olhar na volta dele:
-  - os números por login fazem sentido, ou algum ficou com lista
-    absurda? (o ajuste é o `aperto` no `src/itinerarioDistribuir.js`)
-  - quantos "sem login que faça" e quantos logins "falta marcar";
-  - ele confirma a ordem da rota (vence no dia primeiro, vencido não
-    fura a fila)? Eu tinha proposto o contrário e corrigi na entrega;
-  - quer ver a divisão no MAPA (cada login de uma cor)? Hoje só há a
-    lista por login.
-  Ainda sem resposta: tirar o botão Frentes; gravar marcados em vez de
-  desmarcados (serviço novo da família entra sozinho, hoje).
+  proximidade** (regras no CLAUDE.md, "A MÁXIMA"). **Ele olhou a
+  primeira versão e reprovou** (rota que ia, atravessava a represa e
+  voltava; serviço para login sem família). Refeito no mesmo dia:
+  distância PELA RUA, ordem só por proximidade, login sem família não
+  recebe nada, e a rota sai pronta no Google Maps. **Falta ele
+  recarregar a página (F5), Limpar, Sugerir de novo e dizer:**
+  - a rota de um login faz sentido no Maps agora?
+  - os dois encarregados continuam recebendo? (se sim, NÃO era a
+    versão antiga da página, e o defeito está em outro lugar)
+  - quanto tempo o "Medindo as distâncias" leva na máquina dele;
+  - os números por login (o ajuste é o `aperto`);
+  - os canteiros têm ponto no mapa? Sem isso a rota sai da primeira
+    parada, não do canteiro (botão Canteiros mostra ⚠).
+  Ainda sem resposta: tirar o botão Frentes (ficou sem função);
+  gravar marcados em vez de desmarcados; ver a divisão no MAPA.
 
 - **RUAS NO MAPA e MAPA EM JANELA, no ar em 10/12/2026 — falta o
   Bryan olhar com a carteira de verdade.** Não precisa rodar nada. A
@@ -353,10 +354,11 @@ poupa a recontagem inteira na conversa seguinte.
 
 <!-- RETRATO AUTOMATICO - nao edite daqui para baixo, o script reescreve -->
 
-_Retrato de 11/12/2026 10:22, escrito por `scripts/onde_paramos.sh`._
+_Retrato de 11/12/2026 10:58, escrito por `scripts/onde_paramos.sh`._
 
 ### Últimos 12 commits
 
+- `714885e` Itinerário: o Sugerir passa a itinerar tudo, dividindo por proximidade — _11/12_
 - `6362fd9` Itinerário: clicar na família abre os serviços dela para marcar um por um — _11/12_
 - `d5345a5` Itinerário: "Logins e serviços" refeita em dois passos — escolhe o login, marca a família — _11/12_
 - `35de41a` Itinerário: janela "Logins e serviços" — o que cada login faz, por família — _11/12_
@@ -368,7 +370,6 @@ _Retrato de 11/12/2026 10:22, escrito por `scripts/onde_paramos.sh`._
 - `a68a690` Visual novo para todos, com letras do sistema; IDG num pedido só; tema na linha do título — _10/12_
 - `9a946eb` Visual novo: tema no canto de cima à direita, unidades acima do menu — _10/12_
 - `6e501d1` Guarda no repositório o teste que compara o visual antes e depois — _10/12_
-- `ef9570a` Visual novo, só para quem tem perfis.visual_novo — _10/12_
 
 ### Arquivos de SQL, do mais novo para o mais velho
 
@@ -393,9 +394,9 @@ mexido e ainda não rodado no Supabase é o que costuma faltar.
 
 ### Mexido nos últimos 7 dias
 
-- `src/App.jsx` — 43 commits
-- `CLAUDE.md` — 37 commits
-- `ONDE_PARAMOS.md` — 31 commits
+- `src/App.jsx` — 44 commits
+- `CLAUDE.md` — 38 commits
+- `ONDE_PARAMOS.md` — 32 commits
 - `src/convias.js` — 6 commits
 - `sql/admin_acesso.sql` — 4 commits
 - `scripts/teste_visual/teste_escala.js` — 3 commits

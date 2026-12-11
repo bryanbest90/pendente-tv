@@ -77,7 +77,7 @@ const PISTAS = { ate: '2026-12-09', dias: 15, logins: [
     confere(await page.locator('[data-escala] [data-login]').count() === 5, 'na lista: 4 do cadastro que foram para a rua + 1 fora do cadastro (o parado fica recolhido)');
     confere(/1 de 5 marcados/.test(t0), 'o contador diz quantos já foram marcados');
     confere(await login(M).innerText().then(t => /REPOSIÇÃO \(2 de 3\)/.test(t)), 'login já marcado mostra na lista o que faz: REPOSIÇÃO (2 de 3)');
-    confere(await login(G).innerText().then(t => /falta marcar/.test(t) && /AILSON DA SILVA ARAUJO/.test(t)), 'login não marcado diz "falta marcar" e mostra quem usa');
+    confere(await login(G).innerText().then(t => /sem família/.test(t) && /AILSON DA SILVA ARAUJO/.test(t)), 'login sem família diz "sem família" e mostra quem usa');
     confere((await sem()) >= 6 && /Sem nenhum login que faça:.*HIDRÔMETRO \(6 serviços\)/.test(t0), 'a faixa de cima diz que família está sem login');
 
     // clicar na família ABRE os serviços dela, e ainda não marca nada
@@ -155,7 +155,8 @@ const PISTAS = { ate: '2026-12-09', dias: 15, logins: [
     await serv('LIGACAO DE AGUA').locator('input').click(); await acao('confirmar').click(); await salvou();
     const dt2 = gravados.filter(x => x.nome === T);
     confere(dt2.length === 2 && dt2[1].m === 'PATCH' && dt2[1].corpo.familias === null, 'confirmar sem nenhum serviço = não faz a família: familias volta a null');
-    confere(await login(T).innerText().then(t => /falta marcar/.test(t)), '...e o login volta a "falta marcar"');
+    confere(await login(T).innerText().then(t => /sem família/.test(t)), '...e o login volta a "sem família"');
+    confere(await page.locator('[data-sem-familia]').innerText().then(t => /não recebe serviço nenhum do Sugerir/.test(t)), '...com o aviso de que assim ele não recebe serviço');
     await fam('LIGAÇÃO DE ÁGUA').click(); await acao('confirmar').click(); await salvou();
 
     // a busca acha pelo nome da pessoa; o parado aparece pedindo

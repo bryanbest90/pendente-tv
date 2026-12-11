@@ -1965,10 +1965,11 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   Foi a palavra dele, e é a que a equipe já lê em todas as telas. O
   que a família não separa (asfalto e passeio estão os dois em
   REPOSIÇÃO) resolve-se na janelinha de serviços (abaixo):
-  `tss_bloqueado` tira um serviço de dentro da família marcada. O
-  `tss_extra` (um serviço sem a família) continua valendo no Sugerir,
-  mas a janela não o edita mais — saiu na simplificação. As duas
-  colunas já existiam; a nova é a `equipe.familias`.
+  `tss_bloqueado` tira um serviço de dentro da família marcada. **O
+  `tss_extra` (um serviço sem a família) NÃO vale para login marcado**:
+  a janela não o mostra, e regra que ninguém vê na tela dá serviço a
+  login que parece não fazer aquilo. A coluna nova é a
+  `equipe.familias`.
 
   **A TELA É A IDEIA DELE, EM DOIS PASSOS: escolhe o login na lista,
   marca as famílias em botões. A GRADE FOI RECUSADA — não trazer de
@@ -2020,14 +2021,33 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   tirar a família; tirada a última, `familias` volta a nulo ("falta
   marcar"), não lista vazia.
 
-  **`familias` NULO = login ainda não marcado, e ele continua valendo
-  pelo cadastro antigo (frentes).** Os dois convivem (`atende`,
-  `grupoDe`, `loginMarcado`) até todos serem marcados: nenhum login
-  muda de serviço sozinho no dia em que a tela entra. Quando todos
-  estiverem marcados, as frentes (`tipos`, `tss_tipo`, botão Frentes,
-  modal Cadastro) podem sair — **mas a ETAPA (`etapaDaTss`) fica**: ela
-  sai do nome do serviço, não da frente, e é o que segura a reposição
-  atrás do vazamento.
+  **LOGIN SEM FAMÍLIA NÃO FAZ SERVIÇO NENHUM — deixar sem É a
+  marcação.** *(Bryan, 11/12/2026: "tem logins que eu deixei sem
+  famílias propositalmente, e o sistema está jogando serviço para
+  eles", ENCARREGADO - SIDNEI FERREIRA e ENCARREGADO PROGRAMACAO - YURI
+  MENDES.)* Eu tinha escrito e dito a ele o contrário ("o que você não
+  marcar segue o cadastro antigo"), pensando em não mudar nenhum login
+  sozinho. Para ele, não marcar é dizer que não faz. Então: havendo UM
+  login marcado no banco (`modoNovo`), o cadastro antigo de frentes
+  não vale mais para ninguém — nem no Sugerir, nem na lista "livres
+  para esta equipe", nem na conta do "sem login". `familias` nulo e
+  lista vazia são a mesma coisa (`loginMarcado` exige ao menos uma). O
+  cadastro antigo só roda no banco em que ninguém foi marcado.
+  **Não trazer a convivência de volta.** As frentes (`tipos`,
+  `tss_tipo`, botão Frentes, a parte de frentes do modal Cadastro)
+  ficaram sem função no modo novo e podem sair quando ele disser —
+  **mas a ETAPA (`etapaDaTss`) fica**: ela sai do nome do serviço, não
+  da frente, e é o que segura a reposição atrás do vazamento.
+
+  **De onde veio o serviço dos dois encarregados eu NÃO SEI ao certo.**
+  O Sugerir novo já não dava nada a login sem família; o antigo dava,
+  pela frente. O mais provável é que a página dele ainda estivesse na
+  versão antiga (o site não se atualiza sozinho: precisa de F5 depois
+  de uma publicação) — a mensagem dele chegou minutos depois da
+  publicação, e a rota do print tinha 3 paradas, cara de lista com
+  teto. O outro caminho possível, serviço solto no `tss_extra`, foi
+  fechado. **Quando ele reclamar de algo logo depois de uma
+  publicação, perguntar se recarregou a página antes de caçar defeito.**
 
   **O apoio vem do Resumo do Dia** (`escala_pistas`,
   `sql/escala_logins.sql`), e aparece como texto: na lista, quem está
@@ -2083,19 +2103,48 @@ foto diária e no histórico, que é o que alimenta o gráfico.
     em vermelho na linha de cima ("N sem login que faça").
   - **Canteiro:** o login só recebe dos municípios do canteiro dele, e
     a rota sai de lá.
-  - **Prazo não decide QUEM recebe, só a ordem da rota:** primeiro o
-    agendado para o dia, a ouvidoria e o que VENCE até o fim do dia do
-    itinerário; depois o resto. Dentro de cada grupo, sempre o mais
-    perto. **O vencido NÃO fura a fila** — é a régua do Sugerir antigo
-    ("primeiro o que ainda dá para salvar"), e eu tinha dito a ele o
-    contrário ("o vencido primeiro") antes de reler o código; avisei
-    na entrega.
+  - **Prazo não decide NADA: nem quem recebe, nem a ordem.** A primeira
+    versão punha na frente da rota o agendado, a ouvidoria e o que
+    vencia no dia. No primeiro itinerário de verdade ele mandou o
+    print: a equipe ia a um serviço, atravessava para longe e voltava
+    ao vizinho do primeiro. *("sem sentido, isso precisa melhorar
+    muito".)* **A ORDEM É SÓ PROXIMIDADE — não pôr prazo de volta na
+    rota.** Quem está vencendo aparece pelo Tempo Residual da linha.
 
-  **A divisão, em palavras:** cada login ganha um ponto no mapa; cada
-  serviço vai para o login que o faz e está mais perto, mas login com
-  mais do que a parte dele "fica mais longe" e o serviço da beirada
-  escorre para o vizinho; o ponto é refeito no meio do que ele recebeu
-  e a conta repete até parar. A "parte" só evita um login com 40 e o
+  **"PERTO" É PELA RUA, NÃO EM LINHA RETA** (`src/itinerarioRede.js`).
+  O polo é cortado pela represa: no print dele, a rota de três
+  paradas dava 14 km no Maps, quase tudo para ir a um serviço do outro
+  lado de um braço e voltar — em linha reta ele parecia vizinho. A distância é o caminho mais curto na malha de ruas do
+  OpenStreetMap (`src/data/ruasGrafo.json`, 870 KB, 23 mil nós; feita
+  pelo `scripts/ruas_grafo.cjs` a partir do mesmo `ruas_osm.json` do
+  Mapa — **rodar de novo só se a malha for baixada de novo**). O site
+  só baixa esse arquivo no primeiro Sugerir. Não olha mão de direção
+  nem trânsito: serve para "é perto ou é do outro lado", não para o
+  minuto. Medido no polo de verdade, com 400 serviços sorteados em
+  ruas: dividir e ordenar pela rua dá rotas **15 a 20% mais curtas**
+  (somadas, medidas pela rua) que em linha reta. A tabela de
+  distâncias de uma carteira de 900 leva ~2 s na minha máquina —
+  na dele deve ser mais; a tela mostra "Medindo as distâncias… N%".
+  **Sem a malha (arquivo que não carregou) cai para linha reta e a
+  mensagem DIZ, em maiúsculas** — plano B mudo esconde plano A
+  quebrado.
+
+  **A rota é passada a limpo depois do "sempre o mais perto"**
+  (`ordenarRota`): enquanto inverter um trecho encurtar o caminho,
+  inverte. Só "o mais perto" deixa para o fim o serviço que ficou para
+  trás. Sem canteiro com ponto no mapa, começa numa PONTA da região.
+
+  **A divisão, em palavras:** cada login ganha um ponto (um dos
+  serviços dele, o mais no meio dos outros — pela rua não existe
+  "ponto médio"); cada serviço vai para o login que o faz e está mais
+  perto, mas login com mais do que a parte dele "fica mais longe" e o
+  serviço da beirada escorre para o vizinho; o ponto é refeito e a
+  conta repete até parar. **São QUATRO rodadas, nascendo de jeitos
+  diferentes, e fica a mais apertada.** Com uma só, o teste do
+  navegador pegou os dois logins de vazamento nascendo no mesmo bairro
+  e parando numa divisão torta, cada um com metade de cada bairro —
+  porque o login de DESOBSTRUÇÃO, que não disputa nada com eles,
+  "empurrava" o ponto de um. Só quem disputa serviço se empurra. A "parte" só evita um login com 40 e o
   vizinho com 2 — **não é meta, e os números saem desiguais de
   propósito.** Serviço sem ponto no mapa vai com quem ficou com o
   setor dele, e fica no fim da rota.
@@ -2114,14 +2163,27 @@ foto diária e no histórico, que é o que alimenta o gráfico.
 
   **O que mudou em volta, por causa do volume:** o itinerário do dia é
   lido até o fim (`lerAteOFim` — passa de mil linhas, e o PostgREST
-  cortaria calado); e o "Rota do dia" do WhatsApp leva só as 10
-  primeiras paradas (o link do Maps tem limite de 2.048 caracteres),
-  dizendo isso no texto. O link de cada parada continua em todas.
+  cortaria calado).
+
+  **A ROTA SAI PRONTA NO GOOGLE MAPS** (`linksDaRota`). *(Bryan,
+  11/12/2026, com o print: "tem como montar a lista de serviços já
+  dessa forma? ao invés de endereço por endereço, tive que montar isso
+  manualmente".)* Em cima da lista do login há os botões da rota, e o
+  texto do WhatsApp leva os mesmos links. O Maps aceita origem + 9
+  paradas + destino por link (3 no navegador do celular; lá o link
+  abre o aplicativo) e 2.048 caracteres, então rota longa vira vários
+  links de 10 paradas, cada um saindo de onde o anterior terminou. Sai
+  do canteiro; sem canteiro com ponto, da primeira parada. Parada com
+  ponto vai pela coordenada (é a casa certa, mas o Maps mostra números
+  em vez do nome da rua); sem ponto, pelo endereço escrito.
 
   **O QUE EU NÃO VI: a divisão com a carteira e os logins de verdade,
-  nem num mapa.** O teste do navegador são dois bairros a 12 km e três
-  logins (`scripts/teste_visual/teste_sugerir.js`, sabotado para
-  provar que acusa: ignorando a distância, falha em três conferências).
+  nem num mapa.** O que ele viu na primeira vez foi ruim, e pode nem
+  ter sido esta versão (ver acima). O teste do navegador são dois
+  bairros a 12 km e três logins, já com a malha de verdade
+  (`scripts/teste_visual/teste_sugerir.js`): bairro inteiro com um
+  login, o serviço de longe numa PONTA da rota mesmo vencendo no dia,
+  login sem família sem nada, e os links do Maps.
   O polo de mentira eu vi desenhado, e as regiões saem inteiras, com
   um ou outro login pegando dois pedaços quando há poucos logins para
   a família. Na tela ele só tem a lista por login, com o bairro — ver

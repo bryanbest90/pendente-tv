@@ -1,24 +1,27 @@
 // O Sugerir novo da aba Itinerário: itinera TUDO o que algum login marcado faz,
-// dividindo por proximidade. Dois bairros a ~12 km um do outro, dois logins de
-// vazamento: cada um tem de ficar com um bairro inteiro.
+// dividindo por proximidade (pela rua). Dois bairros a ~12 km um do outro, dois
+// logins de vazamento: cada um tem de ficar com um bairro inteiro, e a rota não
+// pode ir a um bairro, atravessar para o outro e voltar.
 const { chromium } = require('/opt/npm-tools/node_modules/playwright');
 const { abrir } = require('/home/claude/e2e/e2e.js');
 const falhas = [];
 const confere = (ok, o) => { console.log((ok ? 'OK    ' : 'FALHA ') + o); if (!ok) falhas.push(o); };
 const antigo = process.argv.includes('--antigo');
 
-const V1 = 'SAN INT - A - V1', V2 = 'SAN INT - B - V2', D1 = 'SAN INT - C - D1', X = 'SAN INT - D - X', P = 'SAN INT - E - P';
+const V1 = 'SAN INT - A - V1', V2 = 'SAN INT - B - V2', D1 = 'SAN INT - C - D1', X = 'SAN INT - D - X', P = 'SAN INT - E - P', E = 'ENCARREGADO - F - SIDNEI';
 const eq = (nome, tipo, familias, mais = {}) => ({ nome, tipo, tipos: tipo === 'OUTROS' ? [] : [tipo], lider: null, os_por_dia: 5, ativa: true, tss_extra: [], tss_bloqueado: [], canteiro_id: null, familias: antigo ? null : familias, ...mais });
 // quem desmarcou o cavalete: o V1, ou (--troca) o V2 — numa das duas o login que não faz é justamente o do bairro
 const troca = process.argv.includes('--troca'), naoFaz = troca ? V2 : V1, faz = troca ? V1 : V2;
 const blq = n => ({ tss_bloqueado: !antigo && n === naoFaz ? ['CAVALETE VAZANDO'] : [] });
 const EQUIPES = [eq(V1, 'VAZAMENTO', ['VAZAMENTO DE ÁGUA'], blq(V1)), eq(V2, 'VAZAMENTO', ['VAZAMENTO DE ÁGUA'], blq(V2)),
-  eq(D1, 'DESOBSTRUÇÃO', ['DESOBSTRUÇÃO']), eq(X, 'VAZAMENTO', null), eq(P, 'VAZAMENTO', ['VAZAMENTO DE ÁGUA'], { ativa: false })];
+  eq(D1, 'DESOBSTRUÇÃO', ['DESOBSTRUÇÃO']), eq(X, 'VAZAMENTO', null), eq(P, 'VAZAMENTO', ['VAZAMENTO DE ÁGUA'], { ativa: false }),
+  // deixado SEM família de propósito — e com um serviço solto que sobrou do cadastro antigo
+  eq(E, 'VAZAMENTO', [], { tss_extra: ['VAZAMENTO DE AGUA NO LEITO'] })];
 const COORD = [];   // coord_manual: rua, numero, lat, lon
 const LINHAS = [];
 const poe = (os, tss, fam, rua, num, sf, resid, lat, lon) => { LINHAS.push({ os: String(os), tss, fam, rua, num: String(num), sf, resid }); if (lat != null) COORD.push({ rua, numero: num, lat, lon, criado_em: '2026-12-01T10:00:00Z', origem: 'mao', extensao_m: null }); };
-for (let i = 0; i < 10; i++) poe(3000 + i, i === 4 ? 'CAVALETE VAZANDO' : 'VAZAMENTO DE AGUA NO LEITO', 'VAZAMENTO DE ÁGUA', 'RUA ALFA', i + 1, '259', i === 9 ? '2h,0m' : '5d,0h,0m', -23.700 + i * 0.001, -46.700);
-for (let i = 0; i < 6; i++) poe(3100 + i, i === 3 ? 'CAVALETE VAZANDO' : 'VAZAMENTO DE AGUA NO LEITO', 'VAZAMENTO DE ÁGUA', 'RUA BETA', i + 1, '300', '5d,0h,0m', -23.800 + i * 0.001, -46.750);
+for (let i = 0; i < 14; i++) poe(3000 + i, i === 4 ? 'CAVALETE VAZANDO' : 'VAZAMENTO DE AGUA NO LEITO', 'VAZAMENTO DE ÁGUA', 'RUA ALFA', i + 1, '259', i === 9 || i === 4 ? '2h,0m' : '5d,0h,0m', -23.700 + i * 0.001, -46.700);
+for (let i = 0; i < 6; i++) poe(3100 + i, i === 3 ? 'CAVALETE VAZANDO' : 'VAZAMENTO DE AGUA NO LEITO', 'VAZAMENTO DE ÁGUA', 'RUA BETA', i + 1, '300', i === 3 ? '2h,0m' : '5d,0h,0m', -23.800 + i * 0.001, -46.750);
 for (let i = 0; i < 2; i++) poe(3200 + i, 'VAZAMENTO DE AGUA NO LEITO', 'VAZAMENTO DE ÁGUA', 'RUA SEM PONTO', i + 1, '300', '5d,0h,0m', null, null);
 for (let i = 0; i < 5; i++) poe(3300 + i, 'DESOBSTRUIR RAMAL DE ESGOTO', 'DESOBSTRUÇÃO', 'RUA ALFA', 20 + i, '259', '5d,0h,0m', -23.702 + i * 0.001, -46.701);
 for (let i = 0; i < 4; i++) poe(3400 + i, 'TROCAR HIDROMETRO', 'HIDRÔMETRO', 'RUA BETA', 30 + i, '300', '5d,0h,0m', -23.801 + i * 0.001, -46.751);
@@ -54,46 +57,73 @@ for (let i = 0; i < 4; i++) poe(3400 + i, 'TROCAR HIDROMETRO', 'HIDRÔMETRO', 'R
   } else {
     confere(await page.locator('[data-sem-login-dia]').getAttribute('data-sem-login-dia') === '4', 'antes de sugerir, a linha de cima acusa 4 serviços sem login que faça');
     confere(await page.locator('label', { hasText: 'Reserva' }).count() === 0, 'a Reserva sai da tela (não há teto)');
-    await page.locator('button', { hasText: /^Sugerir$/ }).click(); await page.waitForTimeout(600);
+    await page.locator('button', { hasText: /^Sugerir$/ }).click();
+    await page.waitForFunction(() => /serviços distribuídos entre/.test(document.body.innerText), null, { timeout: 60000 });
     const t = await corpo();
-    confere(/23 serviços distribuídos entre 3 logins/.test(t), 'distribui os 23 que algum login faz, entre os 3 logins marcados e ativos');
+    confere(/27 serviços distribuídos entre 3 logins, pela distância de rua/.test(t), 'distribui os 27 que algum login faz, entre os 3 logins com família — e medindo PELA RUA');
     confere(/4 sem nenhum login que faça/.test(t), '...diz que 4 ficaram sem login');
-    confere(/1 login\(s\) ainda sem marcação não receberam nada/.test(t), '...e que 1 login sem marcação ficou de fora');
+    confere(/2 login\(s\) sem família marcada não recebem nada/.test(t), '...e que 2 logins sem família ficaram de fora');
     const g = async tit => page.locator(`[data-grupo^="${tit}"]`).innerText().catch(() => '');
     confere(/· 3/.test(await g('COM SERVIÇO')) && /V1/.test(await g('COM SERVIÇO')) && /D1/.test(await g('COM SERVIÇO')), 'a lista mostra os 3 logins com serviço no dia');
-    confere(/X/.test(await g('FALTA MARCAR')) && !/ P\b/.test(t.split('EQUIPES')[1].split('Escolha')[0] || ''), 'o não marcado aparece em "falta marcar"; o inativo não aparece');
+    confere(/X/.test(await g('SEM FAMÍLIA')) && /SIDNEI/.test(await g('SEM FAMÍLIA')), 'os dois sem família aparecem no bloco "sem família marcada"');
     await page.screenshot({ path: '/home/claude/e2e/out/sugerir_1.png' });
 
     await page.locator('button', { hasText: /^Salvar$/ }).click(); await page.waitForTimeout(700);
     const plano = posts[0] || [];
     const de = new Map(plano.map(p => [p.numero_os, p]));
     const dono = os => de.get(String(os))?.equipe;
-    confere(plano.length === 23, 'Salvar grava as 23 linhas (' + plano.length + ')');
-    confere(!plano.some(p => p.equipe === X || p.equipe === P), 'nada para o login sem marcação nem para o inativo');
+    confere(plano.length === 27, 'Salvar grava as 27 linhas (' + plano.length + ')');
+    confere(!plano.some(p => p.equipe === X || p.equipe === P), 'nada para o login que nunca foi marcado nem para o inativo');
+    confere(!plano.some(p => p.equipe === E), 'NADA para o login deixado sem família de propósito — nem pelo serviço solto que sobrou do cadastro antigo');
     confere(![3400, 3401, 3402, 3403].some(os => de.has(String(os))), 'o hidrômetro, que ninguém faz, não entra');
     confere([3300, 3301, 3302, 3303, 3304].every(os => dono(os) === D1), 'a desobstrução vai toda para o login de desobstrução');
-    const alfa = [3000, 3001, 3002, 3003, 3005, 3006, 3007, 3008, 3009], beta = [3100, 3101, 3102, 3104, 3105];
+    const alfa = [3000, 3001, 3002, 3003, 3005, 3006, 3007, 3008, 3009, 3010, 3011, 3012, 3013], beta = [3100, 3101, 3102, 3104, 3105];
     const dA = dono(3000), dB = dono(3100);
     console.log('   bairro ALFA →', dA, '| bairro BETA →', dB, '| cavaletes →', dono(3004), dono(3103), '| sem ponto →', dono(3200), dono(3201));
     confere(dA && dB && dA !== dB && [V1, V2].includes(dA) && [V1, V2].includes(dB), 'os dois logins de vazamento ficam com bairros diferentes');
-    confere(alfa.every(os => dono(os) === dA), 'o bairro ALFA inteiro fica com um login só (9 serviços)');
+    confere(alfa.every(os => dono(os) === dA), 'o bairro ALFA inteiro fica com um login só (13 serviços)');
     confere(beta.every(os => dono(os) === dB), 'o bairro BETA inteiro fica com o outro (5 serviços) — sem dividir meio a meio');
     // há um cavalete em cada bairro: um deles está no bairro de quem desmarcou, e tem de atravessar
     confere(dono(3004) === faz && dono(3103) === faz, 'os dois cavaletes vão para quem faz (' + faz.slice(-2) + '), inclusive o que está no bairro do login que desmarcou esse serviço');
     confere(dono(3200) === dB && dono(3201) === dB, 'os dois sem ponto no mapa vão com quem ficou com o setor deles');
-    const rotaA = plano.filter(p => p.equipe === dA && alfa.includes(+p.numero_os)).sort((a, b) => a.ordem - b.ordem).map(p => +p.numero_os);
-    console.log('   rota do login do ALFA:', rotaA.join(' '));
-    confere(rotaA[0] === 3009, 'na rota, o que vence no dia vem primeiro (OS 3009)');
-    confere(rotaA.slice(1).every((os, i, a) => i === 0 || os < a[i - 1]), '...e o resto segue pelo mais perto, sem ir e voltar na rua');
-    const ordens = [V1, V2, D1].map(e => plano.filter(p => p.equipe === e).map(p => p.ordem).sort((a, b) => a - b));
-    confere(ordens.every(o => o.every((x, i) => x === i)), 'a ordem de cada login é 0,1,2… sem buraco');
-    const semPonto = plano.filter(p => p.equipe === dB).sort((a, b) => a.ordem - b.ordem).slice(-2).map(p => +p.numero_os).sort();
-    confere(semPonto[0] === 3200 && semPonto[1] === 3201, 'os sem ponto no mapa ficam no fim da rota');
 
-    await page.locator('button', { hasText: /^Sugerir$/ }).click(); await page.waitForTimeout(400);
+    // A ROTA: o login que faz cavalete tem o bairro dele e UM serviço lá longe, e esse
+    // serviço vence no dia. Não pode ficar no meio da rota (ir, atravessar e voltar).
+    const rotaDe = e => plano.filter(p => p.equipe === e).sort((a, b) => a.ordem - b.ordem);
+    const rf = rotaDe(faz).filter(p => p.lat != null).map(p => +p.numero_os);
+    const longe = dono(3000) === faz ? 3103 : 3004, onde = rf.indexOf(longe);
+    console.log('   rota de quem faz cavalete:', rf.join(' '), '| o de longe é o', longe);
+    confere(onde === 0 || onde === rf.length - 1, 'o serviço que está longe fica numa PONTA da rota, nunca no meio — mesmo vencendo no dia');
+    const blocos = rf.map(os => os >= 3100 ? 'B' : 'A').join('').replace(/(.)\1+/g, '$1');
+    confere(blocos.length <= 2, 'a rota não vai a um bairro, atravessa para o outro e volta (' + blocos + ')');
+    const ordens = [V1, V2, D1].map(e => rotaDe(e).map(p => p.ordem));
+    confere(ordens.every(o => o.every((x, i) => x === i)), 'a ordem de cada login é 0,1,2… sem buraco');
+    const fimB = rotaDe(dB).slice(-2).map(p => +p.numero_os).sort();
+    confere(fimB[0] === 3200 && fimB[1] === 3201, 'os sem ponto no mapa ficam no fim da rota');
+
+    await page.locator('button', { hasText: /^Sugerir$/ }).click(); await page.waitForTimeout(1500);
     confere(/Nada novo para distribuir/.test(await corpo()), 'Sugerir de novo não duplica nada');
+
+    // A ROTA PRONTA NO GOOGLE MAPS
     await page.locator(`[data-equipe="${dA}"]`).click(); await page.waitForTimeout(300);
     confere(/faz: VAZAMENTO DE ÁGUA/.test(await corpo()), 'o login escolhido diz o que faz, pela marcação');
+    const rA = rotaDe(dA), links = await page.locator('[data-rota-maps] a').evaluateAll(as => as.map(a => ({ txt: a.innerText, href: a.href })));
+    console.log('   links do Maps (' + rA.length + ' paradas):', links.map(l => l.txt).join(' | '));
+    confere(rA.length >= 13 && links.length === 2, 'rota de ' + rA.length + ' paradas vira 2 links (10 paradas por link)');
+    const q = h => new URL(h).searchParams, pt = p => `${p.lat},${p.lon}`;
+    const l1 = q(links[0].href), l2 = q(links[1].href);
+    confere(links[0].href.startsWith('https://www.google.com/maps/dir/?api=1') && l1.get('travelmode') === 'driving', 'é o link de rota do Google Maps, de carro');
+    confere(l1.get('origin') === pt(rA[0]) && l1.get('destination') === pt(rA[10]) && l1.get('waypoints').split('|').length === 9, 'sem canteiro, o 1º link sai da 1ª parada e leva 9 no meio + o destino (paradas 1 a 11)');
+    confere(l1.get('waypoints').split('|').every((w, i) => w === pt(rA[i + 1])), '...na ordem do itinerário');
+    confere(/paradas 1 a 11/.test(links[0].txt) && new RegExp('paradas 12 a ' + rA.length).test(links[1].txt), '...e os botões dizem quais paradas cada um cobre');
+    confere(l2.get('origin') === l1.get('destination') && l2.get('destination') === pt(rA[rA.length - 1]), 'o 2º link sai de onde o 1º terminou');
+    confere(links.every(l => l.href.length < 2048), 'nenhum link passa do limite do Maps (2.048 caracteres)');
+    await page.locator(`[data-equipe="${dB}"]`).click(); await page.waitForTimeout(300);
+    const lb = await page.locator('[data-rota-maps] a').evaluateAll(as => as.map(a => a.href));
+    confere(lb.length === 1 && /RUA SEM PONTO, \d, BETA, SAO PAULO, SP/.test(q(lb[0]).get('destination')), 'parada sem ponto no mapa entra pelo endereço escrito');
+    await page.locator(`[data-equipe="${E}"]`).click(); await page.waitForTimeout(300);
+    const te = await corpo();
+    confere(/sem família marcada: não recebe do Sugerir/.test(te) && /Nenhuma OS livre que esta equipe atenda/.test(te) && await page.locator('[data-rota-maps]').count() === 0, 'o login sem família diz isso, e não tem serviço "livre para ele"');
     await page.screenshot({ path: '/home/claude/e2e/out/sugerir_2.png' });
   }
   console.log('erros de página:', JSON.stringify(erros));

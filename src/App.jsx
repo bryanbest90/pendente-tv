@@ -5,6 +5,7 @@ import { XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Area, AreaCh
 
 import { SUPABASE_URL, SUPABASE_KEY, HEADERS, authHeaders, usarSessao } from "./supabase.js";
 import { distribuir, ordenarRota } from "./itinerarioDistribuir.js";
+import { criarRede } from "./itinerarioRede.js";
 
 /* O `xlsx` PESA ~870 KB e é usado em quatro cliques: três importações
    de planilha e a exportação das Etiquetas. Como `import` estático, no
@@ -3188,13 +3189,20 @@ async function criarEquipe(nome,campos,sess){
 }
 // O que o login atende, pela marcação nova. Uma regra só, usada pela
 // janela e pelo Sugerir.
-const loginMarcado=eq=>Array.isArray(eq?.familias);
+// MARCADO = tem pelo menos uma família. Lista vazia é o mesmo que nada:
+// login sem família não faz serviço nenhum.
+const loginMarcado=eq=>Array.isArray(eq?.familias)&&eq.familias.length>0;
+// Só a família e os serviços desmarcados dela. O `tss_extra` do cadastro
+// antigo NÃO vale aqui: a janela não o mostra, e regra que ninguém vê na
+// tela dá serviço a login que parece não fazer aquilo.
 const atendePorFamilia=(eq,familia,tss)=>{
   const t=norm(tss);
   if((eq.tss_bloqueado||[]).some(x=>norm(x)===t)) return false;
-  if((eq.tss_extra||[]).includes(tss)) return true;
   return (eq.familias||[]).some(f=>norm(f)===norm(familia));
 };
+// a malha de ruas, lida e montada uma vez só (é meio mega)
+let _rede=null;
+const redeDeRuas=()=>_rede||(_rede=import("./data/ruasGrafo.json").then(m=>criarRede(m.default||m)).catch(e=>{_rede=null;throw e;}));
 
 function EscalaLoginsModal({equipes,candidatos,famDeTss,atende,sess,onClose,onSalvou}){
   const [pistas,setPistas]=useState(undefined);       // undefined = carregando · null = sem a função
@@ -3397,7 +3405,7 @@ function EscalaLoginsModal({equipes,candidatos,famDeTss,atende,sess,onClose,onSa
                   border:`1px solid ${on?C.accent:"transparent"}`,background:on?C.sideActive:"transparent",opacity:l.parado?.6:1}}>
                 <div style={{fontSize:13,fontWeight:600,color:C.text,overflowWrap:"anywhere"}}>{l.nome}</div>
                 {l.pista?.lider&&<div style={{fontSize:11.5,color:C.textDim,marginTop:1}}>{l.pista.lider}</div>}
-                <div style={{fontSize:11.5,marginTop:2,fontWeight:600,color:r===null?C.amber:C.accent}}>{r===null?"falta marcar":r}</div>
+                <div style={{fontSize:11.5,marginTop:2,fontWeight:600,color:r===null?C.textDim:C.accent}}>{r===null?"sem família":r}</div>
               </div>;})}
             {!visiveis.length&&<div style={{padding:14,fontSize:12.5,color:C.textDim}}>{pistas===undefined?"Lendo os logins…":"Nenhum login com esse nome."}</div>}
             {parados.length>0&&!q&&<div onClick={()=>setVerParados(v=>!v)} style={{cursor:"pointer",padding:"10px 10px 4px",fontSize:12,color:C.textDim,
@@ -3438,8 +3446,8 @@ function EscalaLoginsModal({equipes,candidatos,famDeTss,atende,sess,onClose,onSa
                 </button>;})}
             </div>
             {!familias.length&&<div style={{marginTop:14,fontSize:12.5,color:C.textDim}}>Não há serviço aberto na carteira para listar as famílias.</div>}
-            {sA.familias===null&&atual.eq?.tipo&&atual.eq.tipo!=="OUTROS"&&<div style={{marginTop:14,fontSize:12,color:C.textDim}}>
-              Enquanto nada for marcado, este login segue o cadastro antigo ({(atual.eq.tipos?.length?atual.eq.tipos:[atual.eq.tipo]).join(", ")}).</div>}
+            {sA.familias===null&&<div data-sem-familia="1" style={{marginTop:14,fontSize:12,color:C.textDim}}>
+              Sem família marcada, este login não recebe serviço nenhum do Sugerir.</div>}
           </>}
         </div>
       </div>
@@ -3690,16 +3698,22 @@ function ItinerarioView({rawRows,notas,sess}){
   // marcada lá. O que ainda não foi marcado (`familias` nulo) continua
   // pelo cadastro antigo, de frentes — os dois convivem até ele marcar
   // todos, e nenhum login muda de serviço sozinho.
+  /* HAVENDO UM LOGIN MARCADO, LOGIN SEM FAMÍLIA NÃO FAZ NADA — nem pelo
+     cadastro antigo. (Bryan, 11/12/2026: "tem logins que eu deixei sem
+     famílias propositalmente, e o sistema está jogando serviço para
+     eles", ENCARREGADO e PROGRAMAÇÃO.) Deixar sem família É a marcação
+     dele. O cadastro antigo (frentes) só vale no banco em que ninguém
+     foi marcado ainda. */
+  const modoNovo=ativas.some(loginMarcado);
   const atende=(eq,c)=>{
     if(!eq) return false;
     if(loginMarcado(eq)) return atendePorFamilia(eq,c.r["Família"],c.tss);
+    if(modoNovo) return false;
     if((eq.tss_bloqueado||[]).includes(c.tss)) return false;
     return tiposDe(eq).includes(c.tipo)||(eq.tss_extra||[]).includes(c.tss);
   };
-  // o que junta logins num mesmo grupo de trabalho no Sugerir
-  const grupoDe=eq=>loginMarcado(eq)
-    ?[...eq.familias.map(f=>"F§"+norm(f)),...(eq.tss_extra||[]).map(t=>"T§"+t)]
-    :tiposDe(eq);
+  // o que junta logins num mesmo grupo de trabalho no Sugerir antigo
+  const grupoDe=eq=>loginMarcado(eq)?eq.familias.map(f=>"F§"+norm(f)):tiposDe(eq);
   const atendeCanteiro=(k,c)=>{
     if(!k||!Array.isArray(k.municipios)||!k.municipios.length) return true;
     return k.municipios.some(m=>semAcento(m)===semAcento(c.r["Município"]));
@@ -3740,45 +3754,61 @@ function ItinerarioView({rawRows,notas,sess}){
          login na divisão; a reserva (%) não se aplica.
        · CANTEIRO: o login só recebe dos municípios do canteiro dele, e
          a rota sai de lá.
-       · PRAZO NÃO DECIDE QUEM RECEBE, só a ordem: primeiro o agendado
-         para o dia, a ouvidoria e o que VENCE até o fim do dia (o que
-         ainda dá para salvar — a mesma régua do Sugerir antigo); depois
-         o resto, sempre pelo mais perto. */
-  const modoNovo=ativas.some(loginMarcado);
+       · PRAZO NÃO DECIDE NADA AQUI: nem quem recebe, nem a ordem. A
+         primeira versão punha na frente o que vencia no dia, e a rota
+         ia, atravessava e voltava. A ORDEM É SÓ PROXIMIDADE, e
+         proximidade é PELA RUA (src/itinerarioRede.js). */
   const marcados=useMemo(()=>ativas.filter(loginMarcado),[ativas]);
   const podeFazer=(e,c)=>atende(e,c)&&atendeCanteiro(canteiroDe(e),c);
   // serviço pronto que nenhum login marcado faz: é o que a máxima acusa
   const semLoginN=modoNovo?prontas.filter(c=>!marcados.some(e=>podeFazer(e,c))).length:0;
-  const sugerirTudo=()=>{
-    const servicos=prontas.map(c=>({id:chave(c),lat:c.coord?.lat??null,lon:c.coord?.lon??null,setor:c.setor,bairro:String(c.r["Bairro"]||"").trim(),
-      elig:marcados.map((e,i)=>podeFazer(e,c)?i:-1).filter(i=>i>=0)}));
-    const logins=marcados.map(e=>({peso:e.os_por_dia||4,fixos:daEquipe(e.nome).map(p=>p.lat!=null?{lat:p.lat,lon:p.lon}:null)}));
-    const {dono,semLogin}=distribuir(servicos,logins);
-    const ateOFim=(new Date(dia+"T23:59:59").getTime()-Date.now())/60000;
-    const primeiro=c=>c.agendado===dia||c.tags.includes("OUVIDORIA")
-      ||(/\d/.test(String(c.r["Tempo Residual"]||""))&&c.min>=0&&c.min<=ateOFim);
-    const porLogin=marcados.map(()=>[]);
-    for(const c of prontas){const i=dono.get(chave(c));if(i!=null) porLogin[i].push(c);}
-    const novas=[...plano];let quantos=0,comServico=0;
-    marcados.forEach((eq,i)=>{
-      if(!porLogin[i].length) return;
-      comServico++;
-      const k=canteiroDe(eq),partida=(k&&k.lat!=null&&k.lon!=null)?{lat:k.lat,lon:k.lon}:null;
-      const jaTem=daEquipe(eq.nome).length;
-      const rota=ordenarRota(porLogin[i].map(c=>({c,lat:c.coord?.lat??null,lon:c.coord?.lon??null})),partida,x=>primeiro(x.c));
-      rota.forEach(({c},j)=>{quantos++;novas.push({dia,equipe:eq.nome,numero_os:c.os,tss:c.tss,ordem:jaTem+j,origem:"sugerido",
-        endereco:[String(c.r["Endereço"]||"").trim(),c.r["Número"]].filter(Boolean).join(", "),
-        bairro:c.r["Bairro"]||null,lat:c.coord?.lat??null,lon:c.coord?.lon??null,familia:c.r["Família"]||null,
-        autor_email:sess?.perfil?.email||null});});
-    });
-    setPlano(novas);
-    const naoMarc=ativas.length-marcados.length;
-    const fora=[semLogin.length?`${semLogin.length} sem nenhum login que faça (veja em Logins e serviços)`:"",
-      emEspera.length?`${emEspera.length} esperando a etapa anterior da mesma OS`:"",
-      travadas.length?`${travadas.length} travados ou agendados para outro dia`:""].filter(Boolean);
-    setAviso((quantos?`${quantos} serviços distribuídos entre ${comServico} logins — confira e salve`:"Nada novo para distribuir")
-      +(fora.length?` · Ficaram de fora: ${fora.join("; ")}`:"")
-      +(naoMarc?` · ${naoMarc} login(s) ainda sem marcação não receberam nada`:""));
+  const [sugerindo,setSugerindo]=useState(false);
+  const sugerirTudo=async()=>{
+    if(sugerindo) return;
+    setSugerindo(true);
+    try{
+      const servicos=prontas.map(c=>({id:chave(c),c,lat:c.coord?.lat??null,lon:c.coord?.lon??null,setor:c.setor,bairro:String(c.r["Bairro"]||"").trim(),
+        elig:marcados.map((e,i)=>podeFazer(e,c)?i:-1).filter(i=>i>=0)}));
+      const logins=marcados.map(e=>({peso:e.os_por_dia||4,fixos:daEquipe(e.nome).map(p=>p.lat!=null?{lat:p.lat,lon:p.lon}:null)}));
+      const partidas=marcados.map(e=>{const k=canteiroDe(e);return (k&&k.lat!=null&&k.lon!=null)?{lat:k.lat,lon:k.lon}:null;});
+      // PERTO É PELA RUA. Todo ponto que entra na conta (serviço, o que já
+      // está no dia de cada login, canteiro) ganha um número na tabela de
+      // distâncias. Sem a malha (arquivo que não carregou), cai para linha
+      // reta e a tela DIZ — plano B mudo esconde plano A quebrado.
+      const pts=[...servicos.filter(x=>x.lat!=null),...logins.flatMap(l=>l.fixos.filter(Boolean)),...partidas.filter(Boolean)];
+      pts.forEach((p,i)=>{p.i=i;});
+      let dist,pelaRua=false;
+      try{
+        setAviso("Medindo as distâncias pelas ruas…");
+        const rede=await redeDeRuas();
+        const {K,T}=await rede.tabela(pts,f=>setAviso(`Medindo as distâncias pelas ruas… ${Math.round(f*100)}%`));
+        dist=(a,b)=>T[a.i*K+b.i];pelaRua=true;
+      }catch(e){ console.warn("malha de ruas:",e?.message||e); dist=undefined; }
+      const {dono,semLogin}=distribuir(servicos,logins,dist?{dist}:{});
+      const porLogin=marcados.map(()=>[]);
+      for(const x of servicos){const i=dono.get(x.id);if(i!=null) porLogin[i].push(x);}
+      const novas=[...plano];let quantos=0,comServico=0;
+      marcados.forEach((eq,i)=>{
+        if(!porLogin[i].length) return;
+        comServico++;
+        const jaTem=daEquipe(eq.nome).length;
+        // só proximidade: sai do canteiro, sempre ao mais perto, e a rota é passada a limpo
+        const rota=ordenarRota(porLogin[i],partidas[i],dist);
+        rota.forEach(({c},j)=>{quantos++;novas.push({dia,equipe:eq.nome,numero_os:c.os,tss:c.tss,ordem:jaTem+j,origem:"sugerido",
+          endereco:[String(c.r["Endereço"]||"").trim(),c.r["Número"]].filter(Boolean).join(", "),
+          bairro:c.r["Bairro"]||null,lat:c.coord?.lat??null,lon:c.coord?.lon??null,familia:c.r["Família"]||null,
+          autor_email:sess?.perfil?.email||null});});
+      });
+      setPlano(novas);
+      const semFam=ativas.length-marcados.length;
+      const fora=[semLogin.length?`${semLogin.length} sem nenhum login que faça (veja em Logins e serviços)`:"",
+        emEspera.length?`${emEspera.length} esperando a etapa anterior da mesma OS`:"",
+        travadas.length?`${travadas.length} travados ou agendados para outro dia`:""].filter(Boolean);
+      setAviso((quantos?`${quantos} serviços distribuídos entre ${comServico} logins, ${pelaRua?"pela distância de rua":"EM LINHA RETA (a malha de ruas não carregou — recarregue a página e sugira de novo)"} — confira e salve`:"Nada novo para distribuir")
+        +(fora.length?` · Ficaram de fora: ${fora.join("; ")}`:"")
+        +(semFam?` · ${semFam} login(s) sem família marcada não recebem nada`:""));
+    }catch(e){ setAviso("Erro ao sugerir: "+(e?.message||e)); }
+    setSugerindo(false);
   };
 
   const sugerir=()=>{
@@ -3880,25 +3910,42 @@ function ItinerarioView({rawRows,notas,sess}){
     }catch(e){setAviso("Erro ao salvar: "+(e.message||e));}
     setSalvando(false);
   };
-  // Texto para mandar ao líder. Link do mapa por parada: com
-  // coordenada abre no ponto, sem coordenada abre a busca por texto.
+  /* A ROTA NO GOOGLE MAPS, pronta. (Bryan, 11/12/2026, com o print de uma
+     rota de três paradas: "tem como montar a lista de serviços já dessa
+     forma? ao invés de endereço por endereço, tive que montar isso
+     manualmente".) O Maps aceita origem + 9 paradas + destino num link só
+     — e 2.048 caracteres —, então a rota longa vira vários links de 10
+     paradas, cada um saindo de onde o anterior terminou. Sai do canteiro;
+     sem canteiro com ponto no mapa, sai da primeira parada. Parada com
+     ponto vai pela coordenada (é a casa certa); sem ponto, pelo endereço. */
+  const PARADAS_POR_LINK=10;
+  const linksDaRota=eq=>{
+    const l=daEquipe(eq.nome),k=canteiroDe(eq);
+    const ponto=p=>{
+      if(p.lat!=null) return `${p.lat},${p.lon}`;
+      const c=porChave.get(String(p.numero_os)+"§"+String(p.tss));
+      return encodeURIComponent([p.endereco,p.bairro,String(c?.r?.["Município"]||"").trim()||"São Paulo","SP"].filter(Boolean).join(", "));
+    };
+    const pts=l.map(ponto),out=[];
+    let origem=(k&&k.lat!=null&&k.lon!=null)?`${k.lat},${k.lon}`:null,i=0,de=1;
+    if(!origem){ if(pts.length<2) return out; origem=pts[0];i=1; }
+    while(i<pts.length){
+      const bloco=pts.slice(i,i+PARADAS_POR_LINK);
+      out.push({de,ate:i+bloco.length,url:`https://www.google.com/maps/dir/?api=1&origin=${origem}&destination=${bloco[bloco.length-1]}`
+        +(bloco.length>1?`&waypoints=${bloco.slice(0,-1).join("%7C")}`:"")+"&travelmode=driving"});
+      origem=bloco[bloco.length-1];i+=bloco.length;de=i+1;
+    }
+    return out;
+  };
+  // Texto para mandar ao líder: a rota pronta em cima, e embaixo cada
+  // parada com o link dela (com coordenada abre no ponto, sem coordenada
+  // abre a busca por texto).
   const copiar=eq=>{
     const l=daEquipe(eq.nome);
     const k=canteiroDe(eq);
-    // Rota do dia saindo do canteiro. O Google aceita poucos pontos
-    // intermediários, então só entra quem tem coordenada — e só as
-    // PRIMEIRAS PARADAS: sem teto no dia a lista passa de 30, e o link
-    // do Maps tem limite de tamanho (2.048 caracteres) e de pontos. O
-    // link de cada parada, logo abaixo, continua indo em todas.
-    const MAX_ROTA=10;
-    const todos=l.filter(p=>p.lat!=null).map(p=>`${p.lat},${p.lon}`);
-    const pts=todos.slice(0,MAX_ROTA);
-    const rota=(pts.length&&k&&k.lat!=null)
-      ? `https://www.google.com/maps/dir/?api=1&origin=${k.lat},${k.lon}&destination=${pts[pts.length-1]}`
-        +(pts.length>1?`&waypoints=${pts.slice(0,-1).join("|")}`:"")+"&travelmode=driving"
-      : null;
+    const rotas=linksDaRota(eq);
     const txt=[`*${eq.nome}* — ${fmtDiaShort(dia)}`+(k?`\nSaída: ${k.nome}`:""),
-      ...(rota?[(todos.length>MAX_ROTA?`Rota das ${MAX_ROTA} primeiras paradas: `:"Rota do dia: ")+rota]:[]),
+      ...rotas.map(r=>(rotas.length>1?`Rota, paradas ${r.de} a ${r.ate}: `:"Rota do dia: ")+r.url),
       ...l.map((p,i)=>{
       const link=p.lat?`https://www.google.com/maps/search/?api=1&query=${p.lat},${p.lon}`
         :`https://www.google.com/maps/search/?api=1&query=`+encodeURIComponent(`${p.endereco}, ${p.bairro||""}, SAO PAULO`);
@@ -3943,7 +3990,7 @@ function ItinerarioView({rawRows,notas,sess}){
       {bt("Frentes",()=>setVendoFrentes(true),C.textMuted)}
       {bt(canteiros.some(k=>k.lat==null)?"Canteiros ⚠":"Canteiros",()=>setVendoCanteiros(true),
         canteiros.some(k=>k.lat==null)?C.amber:C.textMuted)}
-      {bt("Sugerir",sugerir,C.accent)}
+      {bt(sugerindo?"Sugerindo…":"Sugerir",sugerir,C.accent,!sugerindo)}
       {bt(salvando?"Salvando…":"Salvar",salvar,C.green,!salvando&&!!sess)}
       {bt("Limpar",()=>setPlano([]),C.red,plano.length>0)}
     </div>
@@ -3960,7 +4007,7 @@ function ItinerarioView({rawRows,notas,sess}){
             falta marcar. Sem teto, o número é só quantos ele tem. */}
         {modoNovo&&[["COM SERVIÇO NO DIA",e=>daEquipe(e.nome).length>0],
           ["SEM SERVIÇO NO DIA",e=>!daEquipe(e.nome).length&&loginMarcado(e)],
-          ["FALTA MARCAR",e=>!daEquipe(e.nome).length&&!loginMarcado(e)]].map(([tit,cabe])=>{
+          ["SEM FAMÍLIA MARCADA · não recebem",e=>!daEquipe(e.nome).length&&!loginMarcado(e)]].map(([tit,cabe])=>{
           const lista=ativas.filter(cabe).sort((a,b)=>a.nome.localeCompare(b.nome));
           if(!lista.length) return null;
           return <div key={tit} data-grupo={tit}>
@@ -3995,11 +4042,19 @@ function ItinerarioView({rawRows,notas,sess}){
             <div style={{flex:1,minWidth:0}}>
               <div style={{fontSize:13.5,fontWeight:700,color:C.text}}>{equipeSel?equipeSel.nome:"Escolha uma equipe"}</div>
               {equipeSel&&<div style={{fontSize:11.5,color:C.textDim}}>{loginMarcado(equipeSel)?"faz: "+equipeSel.familias.join(" · ")
-                :modoNovo?"falta marcar o que este login faz (Logins e serviços)":equipeSel.tipo+" · cabe "+capacidade(equipeSel)+" no dia"}{canteiroDe(equipeSel)?" · sai de "+canteiroDe(equipeSel).nome:""}{equipeSel.lider?" · "+equipeSel.lider:""}</div>}
+                :modoNovo?"sem família marcada: não recebe do Sugerir (Logins e serviços)":equipeSel.tipo+" · cabe "+capacidade(equipeSel)+" no dia"}{canteiroDe(equipeSel)?" · sai de "+canteiroDe(equipeSel).nome:""}{equipeSel.lider?" · "+equipeSel.lider:""}</div>}
             </div>
             {equipeSel&&bt("Cadastro",()=>setEditando(equipeSel),C.accent)}
             {equipeSel&&daEquipe(equipeSel.nome).length>0&&bt("Copiar para o WhatsApp",()=>copiar(equipeSel),C.green)}
           </div>
+          {equipeSel&&(()=>{const rotas=linksDaRota(equipeSel);if(!rotas.length) return null;
+            return <div data-rota-maps={rotas.length} style={{padding:"8px 14px",borderBottom:`1px solid ${C.border}`,display:"flex",gap:8,alignItems:"center",flexWrap:"wrap",fontSize:12,color:C.textDim}}>
+              <span>Rota no Google Maps{rotas.length>1?" (10 paradas por link)":""}:</span>
+              {rotas.map(r=><a key={r.de} href={r.url} target="_blank" rel="noreferrer"
+                style={{fontSize:12,fontWeight:700,padding:"4px 12px",borderRadius:RAIO,textDecoration:"none",
+                  border:`1px solid ${A(C.accent,"55")}`,background:A(C.accent,"14"),color:C.accent}}>
+                {rotas.length>1?`paradas ${r.de} a ${r.ate}`:"abrir a rota"}</a>)}
+            </div>;})()}
           {equipeSel&&<table style={{width:"100%",borderCollapse:"collapse"}}>
             <tbody>{daEquipe(equipeSel.nome).map((p,i)=>{
               const c=porChave.get(String(p.numero_os)+"§"+String(p.tss));
