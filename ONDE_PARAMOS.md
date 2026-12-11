@@ -83,8 +83,13 @@ deles como estimativa.
 - **ITINERÁRIO, começado em 11/12/2026.** Passo 1 no ar: a janela
   "Logins e serviços" (botão na aba Itinerário). **Falta ele rodar o
   `sql/escala_logins.sql`** — sem ele a janela abre, mas não salva nem
-  mostra o que cada login fez. Depois: marcar os logins (o botão
-  "Marcar N pelo que fizeram" propõe, ele confere e salva).
+  mostra o que cada login fez. Depois: marcar os logins, um por um.
+
+  **A janela foi refeita no mesmo dia**: a primeira versão (uma grade)
+  ele achou confusa. Agora é a ideia dele — lista de logins, e as
+  famílias do login escolhido em botões; cada clique grava. **Falta
+  ele dizer se esta ficou clara.** Oferecido: um "marcar todos de uma
+  vez pelo que fizeram", se marcar um por um cansar.
 
   **Passo 2, não começado: o Sugerir que itinera TUDO, por
   proximidade.** Perguntas que mudam o que será feito, ainda sem
@@ -340,10 +345,11 @@ poupa a recontagem inteira na conversa seguinte.
 
 <!-- RETRATO AUTOMATICO - nao edite daqui para baixo, o script reescreve -->
 
-_Retrato de 11/12/2026 07:38, escrito por `scripts/onde_paramos.sh`._
+_Retrato de 11/12/2026 08:01, escrito por `scripts/onde_paramos.sh`._
 
 ### Últimos 12 commits
 
+- `35de41a` Itinerário: janela "Logins e serviços" — o que cada login faz, por família — _11/12_
 - `58928e6` Mapa: a aba abre direto na janela, e fechar volta para o Pendente — _10/12_
 - `225bbb3` Mapa: abre numa janela do tamanho da tela — _10/12_
 - `59bcc92` Mapa: ruas e nomes de rua aparecem ao aproximar — _10/12_
@@ -355,13 +361,13 @@ _Retrato de 11/12/2026 07:38, escrito por `scripts/onde_paramos.sh`._
 - `ef9570a` Visual novo, só para quem tem perfis.visual_novo — _10/12_
 - `6ae697d` Relatório do período: coluna Total (executados + improdutivas) nas duas tabelas — _10/12_
 - `246a047` Produção: o botão do relatório não espera mais as séries do gráfico — _10/12_
-- `0f20ec5` Busca da lateral passa a olhar também os executados — _09/12_
 
 ### Arquivos de SQL, do mais novo para o mais velho
 
 A data é a do último commit que mexeu no arquivo. Arquivo novo ou
 mexido e ainda não rodado no Supabase é o que costuma faltar.
 
+- `sql/escala_logins.sql` — 11/12/2026
 - `sql/visual_novo.sql` — 10/12/2026
 - `sql/mapa_padrao.sql` — 10/12/2026
 - `sql/idg_periodo.sql` — 10/12/2026
@@ -376,13 +382,12 @@ mexido e ainda não rodado no Supabase é o que costuma faltar.
 - `sql/fechar_funcoes.sql` — 09/12/2026
 - `sql/diag_convias.sql` — 09/12/2026
 - `sql/diag_cadastro.sql` — 09/12/2026
-- `sql/convias_views_leves.sql` — 09/12/2026
 
 ### Mexido nos últimos 7 dias
 
-- `src/App.jsx` — 43 commits
-- `CLAUDE.md` — 37 commits
-- `ONDE_PARAMOS.md` — 28 commits
+- `src/App.jsx` — 44 commits
+- `CLAUDE.md` — 38 commits
+- `ONDE_PARAMOS.md` — 29 commits
 - `src/convias.js` — 8 commits
 - `sql/admin_acesso.sql` — 4 commits
 - `sql/convias_coleta.sql` — 3 commits

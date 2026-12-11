@@ -1964,15 +1964,30 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   "frente"** que o cadastro antigo deduzia (VAZAMENTO, MOTO, OBRAS...).
   Foi a palavra dele, e é a que a equipe já lê em todas as telas. O
   que a família não separa (asfalto e passeio estão os dois em
-  REPOSIÇÃO) resolve-se abrindo o login e tirando ou pondo o serviço:
-  `tss_bloqueado` tira um serviço de dentro da família marcada,
-  `tss_extra` põe um serviço sem a família. As duas colunas já
-  existiam; a nova é a `equipe.familias`.
+  REPOSIÇÃO) resolve-se desmarcando o serviço dentro da família
+  ("Não faz algum serviço dessas famílias? Escolher um por um"):
+  `tss_bloqueado` tira um serviço de dentro da família marcada. O
+  `tss_extra` (um serviço sem a família) continua valendo no Sugerir,
+  mas a janela não o edita mais — saiu na simplificação. As duas
+  colunas já existiam; a nova é a `equipe.familias`.
 
-  **A ideia dele era login → família, um de cada vez; ficou uma GRADE
-  (login × família), que é a mesma escolha vista de uma vez.** O
-  motivo é a máxima de baixo: só olhando a coluna se vê a família com
-  serviço aberto e nenhum login marcado.
+  **A TELA É A IDEIA DELE, EM DOIS PASSOS: escolhe o login na lista,
+  marca as famílias em botões. A GRADE FOI RECUSADA — não trazer de
+  volta.** A primeira versão era uma grade login × família, com
+  números nos quadrados, botão Salvar, "marcar pelo que fizeram" e
+  serviços em pílulas; eu a defendi por mostrar a coluna inteira.
+  *(Bryan, no mesmo dia: "achei bem confuso... não gostei, tenta
+  simplificar".)* A máxima não precisava da grade: virou UMA linha em
+  cima ("Sem nenhum login que faça: ESGOTO (8 serviços)"). **Quando
+  ele dá a ideia da tela, a primeira versão é a ideia dele; a minha
+  variação vai como proposta, não no lugar.**
+
+  **CADA CLIQUE JÁ GRAVA; não há botão Salvar.** Os pedidos vão em
+  fila, um de cada vez, na ordem dos cliques; falhando, a marca volta
+  e a tela diz que não gravou. Só `familias` e `tss_bloqueado` são
+  gravados — `ativa`, `tss_extra` e o resto do cadastro não são
+  tocados por esta janela. Desmarcar a última família grava `familias`
+  nulo (volta a "falta marcar"), não lista vazia.
 
   **`familias` NULO = login ainda não marcado, e ele continua valendo
   pelo cadastro antigo (frentes).** Os dois convivem (`atende`,
@@ -1983,15 +1998,16 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   sai do nome do serviço, não da frente, e é o que segura a reposição
   atrás do vazamento.
 
-  **O número pequeno do quadrado vem do Resumo do Dia**
-  (`escala_pistas`, `sql/escala_logins.sql`): o que o login levou para
-  a rua nos últimos 5 dias / nos 15. A janela é contada do ÚLTIMO dia
-  que o resumo gravou, não de hoje — o resumo falha às vezes, e
-  contando de hoje todo login pareceria parado. Mostra também quem usa
-  o login e se ele trocou de mão dentro desses dias. O botão "pelo que
-  fez" marca as famílias com pelo menos 15% do que o login levou (e no
-  mínimo 2) — os últimos 5 dias mandam; sem eles, o período todo. **É
-  proposta: nada é gravado sem ele clicar em Salvar.**
+  **O apoio vem do Resumo do Dia** (`escala_pistas`,
+  `sql/escala_logins.sql`), e aparece como texto: na lista, quem está
+  usando o login; no login escolhido, "assumiu em DD/MM" se trocou de
+  mão, e em cada família "fez N nos últimos 5 dias" (sem movimento
+  nos 5 dias, "em 15 dias"). Os 5 dias mandam de propósito: quando o
+  login troca de mão, o período todo ainda carrega o serviço do dono
+  antigo. A janela é contada do ÚLTIMO dia que o resumo gravou, não de
+  hoje — o resumo falha às vezes, e contando de hoje todo login
+  pareceria parado. **O botão "marcar pelo que fizeram" saiu com a
+  grade**; se marcar um por um cansar, ele volta como pedido dele.
 
   **LOGIN PARADO E NÃO MARCADO NÃO CONTA como login que faz serviço**
   na conta do "sem login". Está no cadastro, ativo, com a frente
@@ -2000,8 +2016,8 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   Sugerir antigo ainda distribui para ele enquanto estiver ativo — é
   mais um motivo para o passo seguinte usar só o que foi marcado.
 
-  **Login que foi para a rua e não está no cadastro aparece na grade**
-  e é criado ao salvar (`tipo` OUTROS). Em 01/12 só 57 das 89 turmas
+  **Login que foi para a rua e não está no cadastro aparece na lista**
+  e é criado no primeiro clique (`tipo` OUTROS). Em 01/12 só 57 das 89 turmas
   do resumo estavam no cadastro.
 
 - **A MÁXIMA: TODO SERVIÇO TEM DE ESTAR ITINERADO.** *(Bryan,
@@ -2015,12 +2031,12 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   máxima é a conta do "sem login" na janela: serviço aberto que nenhum
   login marcado faz é serviço que não entra em itinerário nenhum.
 
-  Conferido num navegador (`scripts/teste_visual/teste_escala.js`, 20
+  Conferido num navegador (`scripts/teste_visual/teste_escala.js`, 32
   verificações, mais os dois cenários de banco sem a coluna e sem a
   função) e o SQL num Postgres local com um login que trocou de mão.
-  **Com os logins de verdade eu não vi**: quantos são, quantas
-  famílias dão de largura, e se os nomes de serviço do Resumo do Dia
-  batem com os da carteira (é por eles que o número pequeno aparece).
+  **Com os logins de verdade eu não vi**: quantos são, e se os nomes
+  de serviço do Resumo do Dia batem com os da carteira (é por eles
+  que o "fez N" aparece).
 
 ## Histórico do ponto (reincidência)
 
