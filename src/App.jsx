@@ -12832,7 +12832,10 @@ function MapaView({rows,excludedTSS,aoFechar}){
     svg.setAttribute("viewBox",`${(c.cx-w/2).toFixed(2)} ${(c.cy-h/2).toFixed(2)} ${w.toFixed(2)} ${h.toFixed(2)}`);
     const s=Math.max(1e-6,c.k*c.esc0);
     svg.querySelectorAll("circle[data-os]").forEach(el=>{
-      el.setAttribute("r",((el.dataset.fora==="1"?6.1:4.1)/s).toFixed(2));
+      // Os dois do MESMO tamanho (Bryan, 11/12/2026). O vermelho era maior
+      // (6,1 contra 4,1: mais que o dobro da área) e fazia o vencido
+      // parecer quase empatar com o que está no prazo.
+      el.setAttribute("r",(4.1/s).toFixed(2));
       el.setAttribute("stroke-width",(1.2/s).toFixed(2));
       const gn=+el.dataset.gn;
       if(gn>1){                      // abre o anel de quem divide o ponto
@@ -13125,7 +13128,7 @@ function MapaView({rows,excludedTSS,aoFechar}){
         </div>
         <div style={{display:"flex",gap:16,flexWrap:"wrap",marginTop:9,fontSize:11.5,color:C.textMuted}}>
           <span><i style={{display:"inline-block",width:9,height:9,borderRadius:"50%",background:C.green,marginRight:5}}/>dentro do prazo</span>
-          <span><i style={{display:"inline-block",width:13,height:13,borderRadius:"50%",background:C.red,marginRight:5,verticalAlign:-2}}/>fora do prazo (ponto maior)</span>
+          <span><i style={{display:"inline-block",width:9,height:9,borderRadius:"50%",background:C.red,marginRight:5}}/>fora do prazo</span>
           <span style={{display:"inline-flex",alignItems:"center",gap:4}}>quantidade por setor
             {MAPA_FUNDO.map(c=><u key={c} style={{width:17,height:10,display:"inline-block",background:c,border:`1px solid ${MAPA_TRACO}`,textDecoration:"none"}}/>)}
           </span>

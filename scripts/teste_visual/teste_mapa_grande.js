@@ -27,6 +27,11 @@ const confere = (ok, o) => { console.log((ok ? 'OK    ' : 'FALHA ') + o); if (!o
   await page.waitForSelector('svg polygon[data-setor]', { timeout: 15000 });
   await page.waitForTimeout(700);
   const tam = () => page.evaluate(() => { const r = document.querySelector('svg polygon').ownerSVGElement.parentNode.getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height) }; });
+  // vermelho e verde do MESMO tamanho na tela (pedido do Bryan, 11/12/2026)
+  const bolas = await page.evaluate(() => { const d = f => [...document.querySelectorAll('circle[data-os][data-fora="' + f + '"]')].map(c => +c.getBoundingClientRect().width.toFixed(1)); return { fora: d('1'), prazo: d('0') }; });
+  console.log('   largura dos pontos na tela (px): fora', [...new Set(bolas.fora)].join(','), '· no prazo', [...new Set(bolas.prazo)].join(','));
+  confere(bolas.fora.length > 0 && bolas.prazo.length > 0 && new Set([...bolas.fora, ...bolas.prazo]).size === 1, 'ponto fora do prazo e ponto no prazo têm o mesmo tamanho na tela');
+  confere(await page.evaluate(() => !/ponto maior/.test(document.body.innerText)), 'a legenda não diz mais "ponto maior"');
   const aberto = () => page.evaluate(() => !!document.querySelector('[data-mapa-grande]'));
   const noPendente = async () => !(await aberto()) && await page.locator('text=FORA DO PRAZO').count() > 0;
   const pinos = () => page.locator('circle[data-os]').count();

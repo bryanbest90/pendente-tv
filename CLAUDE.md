@@ -1807,10 +1807,18 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   o mouse para fora do mapa) sem roubar o clique. Conferido com e sem
   a captura, no mesmo teste. *(17/11/2026)*
 
-- **Fora do prazo é ponto MAIOR, além de vermelho.** Verde e vermelho
-  são as cores do resto do site e ficam, mas são justamente o par que
-  quem tem daltonismo não separa — e num mapa não há legenda ao lado
-  de cada ponto. O tamanho é o segundo canal.
+- **OS PONTOS TÊM O MESMO TAMANHO, vermelho e verde.** *(Bryan,
+  11/12/2026: "as bolinhas vermelhas estão maiores que as verdes,
+  dando sempre a impressão que os serviços vencidos quase empatam com
+  os no prazo, diminui".)* O vermelho era maior de propósito (6,1
+  contra 4,1 px de raio — mais que o dobro da área), como segundo
+  sinal para quem não separa verde de vermelho. O preço era o mapa
+  mentir na proporção, e ele viu. **Não voltar a diferenciar pelo
+  tamanho.** Ficou sem segundo sinal: quem tem daltonismo depende do
+  número da lista e da dica do ponto. Se isso fizer falta, o caminho é
+  um sinal que não aumente a mancha (um miolo, um contorno) — como
+  proposta para ele ver, não direto. O vermelho continua sendo
+  desenhado POR CIMA do verde quando os dois se encostam.
 
 - **AS RUAS APARECEM APROXIMANDO, com o nome escrito ao longo delas.**
   *(Bryan, 10/12/2026: "conseguimos colocar o nome das ruas no mapa
