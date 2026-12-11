@@ -1949,6 +1949,79 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   ela. Montada num Postgres local com as 4.865 ruas e 239 mil pontos:
   0,34 s antes, 0,38 s depois, o mesmo plano. Não era isso.
 
+## Itinerário — logins e serviços
+
+- **O NOME DO LOGIN NÃO DIZ O QUE ELE FAZ. O que cada login faz é
+  MARCADO, por FAMÍLIA, na janela "Logins e serviços".** *(Bryan,
+  11/12/2026: "o dono do login é demitido, a Sabesp não cancela o
+  login dele nem cria um novo pra quem assumir, daí quem usa o login é
+  de uma equipe que executa serviço diferente... minha ideia é
+  selecionar o login e depois a família".)* "SAN INT - VAZAMENTO -
+  GUSTAVO" pode estar na mão de quem faz desobstrução. **Não voltar a
+  deduzir o serviço pelo nome do login.**
+
+  **É FAMÍLIA, a da Sabesp — a do Pendente e do Mapa — e não a
+  "frente"** que o cadastro antigo deduzia (VAZAMENTO, MOTO, OBRAS...).
+  Foi a palavra dele, e é a que a equipe já lê em todas as telas. O
+  que a família não separa (asfalto e passeio estão os dois em
+  REPOSIÇÃO) resolve-se abrindo o login e tirando ou pondo o serviço:
+  `tss_bloqueado` tira um serviço de dentro da família marcada,
+  `tss_extra` põe um serviço sem a família. As duas colunas já
+  existiam; a nova é a `equipe.familias`.
+
+  **A ideia dele era login → família, um de cada vez; ficou uma GRADE
+  (login × família), que é a mesma escolha vista de uma vez.** O
+  motivo é a máxima de baixo: só olhando a coluna se vê a família com
+  serviço aberto e nenhum login marcado.
+
+  **`familias` NULO = login ainda não marcado, e ele continua valendo
+  pelo cadastro antigo (frentes).** Os dois convivem (`atende`,
+  `grupoDe`, `loginMarcado`) até todos serem marcados: nenhum login
+  muda de serviço sozinho no dia em que a tela entra. Quando todos
+  estiverem marcados, as frentes (`tipos`, `tss_tipo`, botão Frentes,
+  modal Cadastro) podem sair — **mas a ETAPA (`etapaDaTss`) fica**: ela
+  sai do nome do serviço, não da frente, e é o que segura a reposição
+  atrás do vazamento.
+
+  **O número pequeno do quadrado vem do Resumo do Dia**
+  (`escala_pistas`, `sql/escala_logins.sql`): o que o login levou para
+  a rua nos últimos 5 dias / nos 15. A janela é contada do ÚLTIMO dia
+  que o resumo gravou, não de hoje — o resumo falha às vezes, e
+  contando de hoje todo login pareceria parado. Mostra também quem usa
+  o login e se ele trocou de mão dentro desses dias. O botão "pelo que
+  fez" marca as famílias com pelo menos 15% do que o login levou (e no
+  mínimo 2) — os últimos 5 dias mandam; sem eles, o período todo. **É
+  proposta: nada é gravado sem ele clicar em Salvar.**
+
+  **LOGIN PARADO E NÃO MARCADO NÃO CONTA como login que faz serviço**
+  na conta do "sem login". Está no cadastro, ativo, com a frente
+  antiga, e não vai para a rua há duas semanas: contá-lo daria "todo
+  serviço tem login" para uma família que só tem login morto. O
+  Sugerir antigo ainda distribui para ele enquanto estiver ativo — é
+  mais um motivo para o passo seguinte usar só o que foi marcado.
+
+  **Login que foi para a rua e não está no cadastro aparece na grade**
+  e é criado ao salvar (`tipo` OUTROS). Em 01/12 só 57 das 89 turmas
+  do resumo estavam no cadastro.
+
+- **A MÁXIMA: TODO SERVIÇO TEM DE ESTAR ITINERADO.** *(Bryan,
+  11/12/2026: "se tem 50 serviços da família vazamento e 10 equipes,
+  separar por proximidade (SEMPRE) e não necessariamente tem que ser 5
+  para cada equipe... a máxima é que todos os serviços tem que estar
+  itinerados".)* **O Sugerir de hoje NÃO faz isso** — ele enche cada
+  equipe até o `os_por_dia`, segura o atrasado por cota e deixa o
+  resto na lista. Refazê-lo é o passo seguinte, e as perguntas que ele
+  tem de responder estão no `ONDE_PARAMOS.md`. O que já existe desta
+  máxima é a conta do "sem login" na janela: serviço aberto que nenhum
+  login marcado faz é serviço que não entra em itinerário nenhum.
+
+  Conferido num navegador (`scripts/teste_visual/teste_escala.js`, 20
+  verificações, mais os dois cenários de banco sem a coluna e sem a
+  função) e o SQL num Postgres local com um login que trocou de mão.
+  **Com os logins de verdade eu não vi**: quantos são, quantas
+  famílias dão de largura, e se os nomes de serviço do Resumo do Dia
+  batem com os da carteira (é por eles que o número pequeno aparece).
+
 ## Histórico do ponto (reincidência)
 
 - **Reincidência é pelo PDE, e não tem nada a ver com coordenada.**

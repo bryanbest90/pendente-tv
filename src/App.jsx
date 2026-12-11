@@ -3140,6 +3140,301 @@ function CanteiroModal({canteiros,sess,onClose,onSalvou}){
   </div>;
 }
 
+/* ── LOGINS E SERVIÇOS: QUEM FAZ O QUÊ ─────────────────────
+   (Bryan, 11/12/2026: "a questão dos logins aqui é muito confusa...
+   o dono do login é demitido, a Sabesp não cancela o login dele nem
+   cria um novo pra quem assumir, daí quem usa o login é de uma equipe
+   que executa serviço diferente... minha ideia é selecionar o login e
+   depois a família".)
+
+   O NOME DO LOGIN NÃO DIZ MAIS O QUE ELE FAZ, então isso deixa de sair
+   do nome e passa a ser MARCADO aqui: uma linha por login, uma coluna
+   por FAMÍLIA — a família da Sabesp, a mesma do Pendente e do Mapa, e
+   não a "frente" que o cadastro antigo deduzia. Clicar no quadrado
+   marca a família inteira; abrindo o login dá para tirar ou pôr um
+   serviço só (a equipe de reposição que não faz capa asfáltica).
+
+   A ideia dele era login → família, um de cada vez. A grade é a
+   mesma escolha vista de uma vez só, por um motivo: a máxima de que
+   TODO serviço tem de ser itinerado só se confere olhando a coluna —
+   família com serviço aberto e nenhum login marcado é serviço que não
+   vai para a rua, e isso aparece em vermelho no topo da coluna.
+
+   O NÚMERO PEQUENO no quadrado é o que o login levou para a rua nos
+   últimos dias (Resumo do Dia, `escala_pistas`). Borda amarela = fez
+   e não está marcado: é o sinal de que o login trocou de mão. Marca-se
+   olhando o fato, não o nome.
+
+   `familias` NULL = login que ainda não foi marcado aqui. Ele continua
+   valendo pelo cadastro antigo (frentes) até o primeiro clique — nada
+   muda sozinho no dia em que esta tela entra. */
+async function fetchEscalaPistas(sess,dias=15){
+  try{
+    const cab=authHeaders(await tokenFresco(sess));
+    const r=await fetch(SUPABASE_URL+`/rest/v1/rpc/escala_pistas?p_dias=${dias}`,{headers:cab});
+    if(!r.ok) return null;                 // função ainda não instalada: a tela segue sem as pistas
+    const j=await r.json();
+    return j&&Array.isArray(j.logins)?j:null;
+  }catch{ return null; }
+}
+async function criarEquipe(nome,campos,sess){
+  const cab=authHeaders(await tokenFresco(sess));
+  const r=await fetch(SUPABASE_URL+"/rest/v1/equipe",{method:"POST",
+    headers:{...cab,"Prefer":"return=representation"},
+    body:JSON.stringify([{nome,tipo:"OUTROS",...campos}])});
+  if(!r.ok) throw new Error(`${r.status} ${await r.text()}`);
+  return (await r.json())[0]||null;
+}
+// O que o login atende, pela marcação nova. Uma regra só, usada pela
+// janela e pelo Sugerir.
+const loginMarcado=eq=>Array.isArray(eq?.familias);
+const atendePorFamilia=(eq,familia,tss)=>{
+  if((eq.tss_bloqueado||[]).includes(tss)) return false;
+  if((eq.tss_extra||[]).includes(tss)) return true;
+  return (eq.familias||[]).some(f=>norm(f)===norm(familia));
+};
+
+function EscalaLoginsModal({equipes,candidatos,famDeTss,atende,sess,onClose,onSalvou}){
+  const [pistas,setPistas]=useState(undefined);       // undefined = carregando · null = sem a função
+  const [ed,setEd]=useState({});                      // nome → {familias,extra,bloq,ativa} só do que foi mexido
+  const [aberto,setAberto]=useState(null);            // login com os serviços à mostra
+  const [busca,setBusca]=useState("");
+  const [verParados,setVerParados]=useState(false);
+  const [indo,setIndo]=useState(false);
+  const [erro,setErro]=useState("");
+  const [confirma,setConfirma]=useState(false);       // fechar com mudança sem salvar pede um segundo clique
+  const edRef=useRef(ed);edRef.current=ed;
+  const fechar=useCallback(()=>{
+    if(Object.keys(edRef.current).length&&!confirma){setConfirma(true);return;}
+    onClose();},[confirma,onClose]);
+  useEffect(()=>{let vivo=true;fetchEscalaPistas(sess).then(p=>{if(vivo)setPistas(p);});return()=>{vivo=false;};},[sess]);
+  useEffect(()=>{const t=e=>{if(e.key==="Escape")fechar();};window.addEventListener("keydown",t);
+    return()=>window.removeEventListener("keydown",t);},[fechar]);
+
+  const semColuna=equipes.length>0&&!("familias" in equipes[0]);
+  const famDe=useCallback(tss=>famDeTss.get(norm(tss))||null,[famDeTss]);
+
+  // as famílias com serviço aberto, da maior para a menor, e os serviços de cada uma
+  const {familias,tssDaFam}=useMemo(()=>{
+    const n=new Map(),t=new Map();
+    const poe=(f,tss)=>{if(!f)return;if(!t.has(f))t.set(f,new Set());if(tss)t.get(f).add(tss);};
+    for(const c of candidatos){const f=String(c.r["Família"]||"").trim();if(!f)continue;n.set(f,(n.get(f)||0)+1);poe(f,c.tss);}
+    for(const p of pistas?.logins||[]) for(const tss of Object.keys(p.tss||{})){const f=famDe(tss);if(n.has(f))poe(f,tss);}
+    return {familias:[...n.entries()].sort((a,b)=>b[1]-a[1]).map(([f,q])=>({f,q})),tssDaFam:t};
+  },[candidatos,pistas,famDe]);
+
+  // uma linha por login: os do cadastro e os que foram para a rua sem estar nele
+  const linhas=useMemo(()=>{
+    const m=new Map();
+    for(const e of equipes) m.set(e.nome,{nome:e.nome,eq:e,pista:null});
+    for(const p of pistas?.logins||[]){const x=m.get(p.login)||{nome:p.login,eq:null,pista:null};x.pista=p;m.set(p.login,x);}
+    const ate=pistas?.ate||null;
+    return [...m.values()].map(x=>{
+      const porFam=new Map();let total=0,recente=0;
+      for(const [tss,v] of Object.entries(x.pista?.tss||{})){
+        const f=famDe(tss);const [a,b]=Array.isArray(v)?v:[v,0];total+=a;recente+=b;
+        if(!f) continue;const o=porFam.get(f)||{n:0,r:0};o.n+=a;o.r+=b;porFam.set(f,o);
+      }
+      // não foi para a rua na janela do resumo — só dá para dizer isso com o resumo lido
+      const parado=!!pistas&&!x.pista;
+      const sumido=x.pista&&ate&&x.pista.ultimo_dia<ate&&(new Date(ate)-new Date(x.pista.ultimo_dia))/864e5>=5;
+      return {...x,porFam,total,recente,parado,sumido};
+    }).sort((a,b)=>(a.parado?1:0)-(b.parado?1:0)||a.nome.localeCompare(b.nome));
+  },[equipes,pistas,famDe]);
+
+  // o estado de um login: o que foi mexido aqui, senão o que está no banco
+  const est=useCallback(l=>ed[l.nome]||{familias:Array.isArray(l.eq?.familias)?l.eq.familias:null,
+    extra:l.eq?.tss_extra||[],bloq:l.eq?.tss_bloqueado||[],ativa:l.eq?l.eq.ativa!==false:true},[ed]);
+  const mexer=(l,novo)=>{setErro("");setConfirma(false);setEd(m=>({...m,[l.nome]:{...est(l),...novo}}));};
+  const comoEquipe=useCallback(l=>{const s=est(l);
+    return {...(l.eq||{nome:l.nome,tipo:"OUTROS",tipos:[]}),familias:s.familias,tss_extra:s.extra,tss_bloqueado:s.bloq,ativa:s.ativa};},[est]);
+
+  const temFam=(s,f)=>(s.familias||[]).some(x=>norm(x)===norm(f));
+  const virarFamilia=(l,f)=>{
+    const s=est(l),da=t=>famDe(t)===f;
+    if(temFam(s,f)) mexer(l,{familias:s.familias.filter(x=>norm(x)!==norm(f)),bloq:s.bloq.filter(t=>!da(t))});
+    else mexer(l,{familias:[...(s.familias||[]),f],extra:s.extra.filter(t=>!da(t))});
+  };
+  const virarServico=(l,f,tss)=>{
+    const s=est(l),fam=s.familias||[];
+    if(temFam(s,f)) mexer(l,{familias:fam,bloq:s.bloq.includes(tss)?s.bloq.filter(t=>t!==tss):[...s.bloq,tss]});
+    else mexer(l,{familias:fam,extra:s.extra.includes(tss)?s.extra.filter(t=>t!==tss):[...s.extra,tss]});
+  };
+  // marca pelo que o login levou para a rua: os últimos 5 dias mandam; sem eles, a janela inteira
+  const peloQueFez=l=>{
+    const usar=l.recente>0?"r":"n",tot=l.recente>0?l.recente:l.total;
+    if(!tot) return null;
+    const corte=Math.max(2,tot*0.15);
+    return [...l.porFam.entries()].filter(([,v])=>v[usar]>=corte).map(([f])=>f);
+  };
+  const preencher=l=>{const f=peloQueFez(l);if(f) mexer(l,{familias:f,extra:[],bloq:[]});};
+  const semMarca=linhas.filter(l=>est(l).familias===null&&peloQueFez(l));
+  const preencherTodos=()=>{setErro("");setEd(m=>{const o={...m};
+    for(const l of semMarca) o[l.nome]={...est(l),familias:peloQueFez(l),extra:[],bloq:[]};return o;});};
+
+  /* A MÁXIMA: serviço aberto que nenhum login da escala faz.
+     LOGIN PARADO E NÃO MARCADO NÃO CONTA. Está no cadastro, ativo, com
+     a frente antiga — e não vai para a rua há duas semanas. Contá-lo
+     daria "todo serviço tem login" para uma família que só tem login
+     morto, que é exatamente a confusão que esta tela veio desfazer.
+     Marcou aqui (ou foi para a rua), conta. */
+  const conta=useCallback(l=>{const s=est(l);return s.ativa&&!(l.parado&&s.familias===null);},[est]);
+  const {semLogin,loginsDaFam}=useMemo(()=>{
+    const eqs=linhas.filter(conta).map(comoEquipe);
+    const sem=new Map(),qt=new Map();let total=0;
+    const fazem=new Map();                               // família → logins que fazem ao menos um serviço aberto dela
+    for(const c of candidatos){
+      const f=String(c.r["Família"]||"").trim();let algum=false;
+      for(const e of eqs) if(atende(e,c)){algum=true;if(!fazem.has(f))fazem.set(f,new Set());fazem.get(f).add(e.nome);}
+      if(!algum){sem.set(f,(sem.get(f)||0)+1);total++;}
+    }
+    for(const {f} of familias) qt.set(f,fazem.get(f)?.size||0);
+    return {semLogin:{porFam:sem,total},loginsDaFam:qt};
+  },[linhas,conta,comoEquipe,candidatos,familias,atende]);
+
+  const mexidos=Object.keys(ed).length;
+  const salvar=async()=>{
+    setIndo(true);setErro("");const feitos=[];
+    try{
+      for(const l of linhas){
+        if(!ed[l.nome]) continue;const s=ed[l.nome];
+        const campos={familias:s.familias,tss_extra:s.extra,tss_bloqueado:s.bloq,ativa:s.ativa};
+        const salvo=l.eq?await salvarEquipe(l.nome,campos,sess):await criarEquipe(l.nome,campos,sess);
+        if(salvo) feitos.push(salvo);
+      }
+      onSalvou(feitos);setEd({});
+    }catch(e){
+      if(feitos.length) onSalvou(feitos);
+      setErro(/familias|PGRST204|42703/.test(String(e.message))?"O banco ainda não tem a coluna nova. Rode o sql/escala_logins.sql no Supabase e salve de novo."
+        :"Não salvou tudo: "+(e.message||e));
+    }
+    setIndo(false);
+  };
+
+  const q=norm(busca.trim());
+  const visiveis=linhas.filter(l=>(!q||norm(l.nome).includes(q)||norm(l.pista?.lider||"").includes(q))&&(verParados||!l.parado||ed[l.nome]||loginMarcado(l.eq)));
+  const nParados=linhas.filter(l=>l.parado&&!ed[l.nome]&&!loginMarcado(l.eq)).length;
+  const dm=d=>d?fmtDiaShort(String(d).slice(0,10)):"";
+  const th={position:"sticky",top:0,zIndex:2,background:C.headerBg,padding:"8px 6px",fontSize:10.5,fontWeight:700,
+    color:C.textMuted,borderBottom:`1px solid ${C.border}`,verticalAlign:"bottom",lineHeight:1.25};
+  const bt=(txt,fn,cor,on=true,tit)=><button onClick={fn} disabled={!on} title={tit}
+    style={{fontSize:12,fontWeight:700,padding:"6px 14px",borderRadius:RAIO,cursor:on?"pointer":"default",
+      border:`1px solid ${A(cor,"55")}`,background:A(cor,"14"),color:cor,opacity:on?1:.45,whiteSpace:"nowrap"}}>{txt}</button>;
+
+  return <div style={{position:"fixed",inset:0,zIndex:1100,background:"rgba(0,0,0,0.7)"}}>
+    <div data-escala="1" style={{position:"fixed",top:"2vh",bottom:"2vh",left:"1.5vw",right:"1.5vw",background:C.bg,
+      border:`1px solid ${C.border}`,borderRadius:14,boxShadow:"0 24px 80px rgba(0,0,0,0.6)",display:"flex",flexDirection:"column",overflow:"hidden"}}>
+      <div style={{padding:"12px 16px",borderBottom:`1px solid ${C.border}`,display:"flex",gap:12,alignItems:"center",flexWrap:"wrap"}}>
+        <div style={{minWidth:0,flex:"1 1 420px"}}>
+          <div style={{fontSize:15,fontWeight:700,color:C.text}}>Logins e serviços — quem faz o quê</div>
+          <div style={{fontSize:12,color:C.textDim,marginTop:2}}>
+            Clique no quadrado para o login fazer a família inteira. Clique no nome do login para escolher serviço por serviço.
+            {pistas?.ate&&<> O número pequeno é o que ele levou para a rua de {dm(new Date(new Date(pistas.ate)-(pistas.dias-1)*864e5).toISOString())} a {dm(pistas.ate)}.</>}</div>
+        </div>
+        <input value={busca} onChange={e=>setBusca(e.target.value)} placeholder="procurar login ou pessoa"
+          style={{fontSize:12.5,padding:"6px 10px",width:210,borderRadius:RAIO,border:`1px solid ${C.border}`,background:C.cardAlt,
+            color:C.text,fontFamily:"inherit",colorScheme:"var(--c-scheme)"}}/>
+        {semMarca.length>0&&bt(`Marcar ${semMarca.length} pelo que fizeram`,preencherTodos,C.amber,true,
+          "Só nos logins que ainda não foram marcados: marca as famílias que cada um levou para a rua nos últimos dias. Você confere e salva.")}
+        {bt(indo?"Salvando…":mexidos?`Salvar (${mexidos})`:"Salvar",salvar,C.green,!indo&&mexidos>0&&!!sess&&!semColuna)}
+        {bt(confirma?"Fechar sem salvar?":"✕ Fechar",fechar,confirma?C.red:C.textMuted)}
+      </div>
+      {(semColuna||pistas===null||erro||semLogin.total>0||mexidos>0)&&<div style={{padding:"8px 16px",borderBottom:`1px solid ${C.border}`,display:"flex",flexDirection:"column",gap:4,fontSize:12.5}}>
+        {semColuna&&<div style={{color:C.amber}}>O banco ainda não tem a coluna nova: rode o <code>sql/escala_logins.sql</code> no Supabase. Dá para olhar, mas não para salvar.</div>}
+        {pistas===null&&!semColuna&&<div style={{color:C.amber}}>Não consegui ler o que cada login levou para a rua (rode o <code>sql/escala_logins.sql</code>). A marcação funciona; só faltam os números de apoio.</div>}
+        {semLogin.total>0&&<div style={{color:C.red}}><b>{semLogin.total} serviço{semLogin.total===1?"":"s"} aberto{semLogin.total===1?"":"s"} sem nenhum login que faça</b> — do jeito que está marcado, esses não entram em itinerário nenhum. As famílias estão em vermelho no topo.</div>}
+        {semLogin.total===0&&candidatos.length>0&&<div style={{color:C.green}}>Todo serviço aberto tem pelo menos um login que faz.</div>}
+        {mexidos>0&&<div style={{color:C.amber}}>{mexidos} login{mexidos===1?"":"s"} com mudança ainda não salva.</div>}
+        {erro&&<div style={{color:C.red}}>{erro}</div>}
+      </div>}
+      <div style={{flex:1,overflow:"auto"}}>
+        <table style={{borderCollapse:"separate",borderSpacing:0,fontSize:12.5,minWidth:"100%"}}>
+          <thead><tr>
+            <th style={{...th,left:0,zIndex:3,textAlign:"left",minWidth:330,padding:"8px 14px"}}>LOGIN · quem está usando
+              <div style={{fontWeight:400,color:C.textDim,marginTop:2}}>{visiveis.length} na lista{pistas===undefined?" · lendo o resumo do dia…":""}</div></th>
+            {familias.map(({f,q})=>{const sem=semLogin.porFam.get(f)||0;
+              return <th key={f} data-fam={f} style={{...th,minWidth:92,maxWidth:120,textAlign:"center",color:sem?C.red:C.textMuted}}>
+                <div style={{textTransform:"uppercase",letterSpacing:"0.03em"}}>{f}</div>
+                <div style={{...numStyle,fontWeight:400,color:C.textDim,marginTop:3}}>{q} serv. · {loginsDaFam.get(f)||0} login{(loginsDaFam.get(f)||0)===1?"":"s"}</div>
+                {sem>0&&<div style={{...numStyle,color:C.red,marginTop:1}}>{sem} sem login</div>}
+              </th>;})}
+            <th style={{...th,minWidth:20}}/>
+          </tr></thead>
+          <tbody>
+            {visiveis.map(l=>{const s=est(l),mexeu=!!ed[l.nome],abre=aberto===l.nome;
+              const fundo=mexeu?A(C.amber,"0f"):C.bg;
+              return <React.Fragment key={l.nome}>
+              <tr data-login={l.nome} style={{opacity:s.ativa?1:.5}}>
+                <td style={{position:"sticky",left:0,zIndex:1,background:fundo,padding:"7px 14px",borderBottom:`1px solid ${C.border}`,borderRight:`1px solid ${C.border}`}}>
+                  <div style={{display:"flex",gap:8,alignItems:"flex-start"}}>
+                    <input type="checkbox" checked={s.ativa} onChange={e=>mexer(l,{ativa:e.target.checked})}
+                      title="Na escala: desmarque o login que não está trabalhando" style={{accentColor:C.accent,marginTop:3}}/>
+                    <div style={{minWidth:0,flex:1}}>
+                      <div onClick={()=>setAberto(abre?null:l.nome)} title="Abrir para escolher serviço por serviço"
+                        style={{cursor:"pointer",fontWeight:600,color:C.text,overflowWrap:"anywhere"}}>{abre?"▾":"▸"} {l.nome}</div>
+                      <div style={{fontSize:11.5,color:C.textDim,marginTop:1}}>
+                        {l.pista?<>{l.pista.lider||"sem nome no resumo"}
+                          {l.pista.trocou&&<span style={{color:C.amber}} title="Outra pessoa usava este login antes, dentro destes dias"> · assumiu em {dm(l.pista.lider_desde)}</span>}
+                          {l.sumido?<span style={{color:C.amber}}> · não vai para a rua desde {dm(l.pista.ultimo_dia)}</span>:<> · {l.pista.dias} dia{l.pista.dias===1?"":"s"} na rua</>}</>
+                          :<span>não foi para a rua nesses dias</span>}
+                        {!l.eq&&<span style={{color:C.accent}}> · fora do cadastro (entra ao salvar)</span>}
+                        {s.familias===null&&<span title="Ainda vale o cadastro antigo deste login"> · não marcado{l.eq?.tipo&&l.eq.tipo!=="OUTROS"?` (cadastro antigo: ${(l.eq.tipos?.length?l.eq.tipos:[l.eq.tipo]).join(", ")})`:""}</span>}
+                      </div>
+                    </div>
+                    {peloQueFez(l)&&!(s.familias&&[...peloQueFez(l)].sort().join("|")===[...s.familias].sort().join("|"))&&<span onClick={()=>preencher(l)} title="Marcar as famílias que este login levou para a rua nos últimos dias"
+                      style={{cursor:"pointer",fontSize:11,color:C.amber,border:`1px solid ${A(C.amber,"55")}`,borderRadius:RAIO,padding:"1px 7px",whiteSpace:"nowrap"}}>pelo que fez</span>}
+                  </div>
+                </td>
+                {familias.map(({f})=>{const h=l.porFam.get(f),on=temFam(s,f);
+                  const nb=on?s.bloq.filter(t=>famDe(t)===f).length:0,nx=on?0:s.extra.filter(t=>famDe(t)===f).length;
+                  const fezSemMarca=!on&&!nx&&h&&(l.recente>0?h.r:h.n)>0&&s.familias!==null;
+                  return <td key={f} style={{padding:4,borderBottom:`1px solid ${C.border}`,textAlign:"center",background:fundo}}>
+                    <div onClick={()=>virarFamilia(l,f)} data-cel={f} data-on={on?"1":nx?"p":"0"}
+                      title={on?(nb?`Faz ${f}, menos ${nb} serviço(s)`:`Faz ${f} — clique para tirar`):nx?`Só ${nx} serviço(s) de ${f}`
+                        :fezSemMarca?`Levou ${f} para a rua e não está marcado`:`Clique para este login fazer ${f}`}
+                      style={{cursor:"pointer",margin:"0 auto",width:72,height:34,borderRadius:RAIO,display:"flex",flexDirection:"column",
+                        alignItems:"center",justifyContent:"center",lineHeight:1.05,
+                        background:on?C.accent:nx?C.accentBg:"transparent",
+                        border:`1.5px solid ${on?C.accent:nx?C.accent:fezSemMarca?C.amber:C.border}`,
+                        color:on?"#fff":nx?C.accent:C.textDim}}>
+                      <span style={{fontSize:12.5,fontWeight:700}}>{on?(nb?`✓ −${nb}`:"✓"):nx?`+${nx}`:""}</span>
+                      {h&&<span style={{...numStyle,fontSize:11,color:on?"rgba(255,255,255,0.85)":fezSemMarca?C.amber:C.textDim}}
+                        title="serviços desta família que o login levou para a rua: últimos 5 dias / período todo">{h.r}/{h.n}</span>}
+                    </div></td>;})}
+                <td style={{borderBottom:`1px solid ${C.border}`,background:fundo}}/>
+              </tr>
+              {abre&&<tr><td colSpan={familias.length+2} style={{padding:"10px 14px 14px 44px",background:C.cardAlt,borderBottom:`1px solid ${C.border}`}}>
+                {familias.filter(({f})=>temFam(s,f)||l.porFam.has(f)||s.extra.some(t=>famDe(t)===f)).map(({f})=>{
+                  const lista=[...(tssDaFam.get(f)||[])].sort();
+                  return <div key={f} style={{marginBottom:9}}>
+                    <div style={{fontSize:11,fontWeight:700,color:temFam(s,f)?C.accent:C.textDim,letterSpacing:"0.05em",marginBottom:4}}>
+                      {f}{temFam(s,f)?" — faz a família":" — não faz a família; marque um serviço para fazer só ele"}</div>
+                    <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
+                      {lista.map(tss=>{const faz=atendePorFamilia({familias:s.familias||[],tss_extra:s.extra,tss_bloqueado:s.bloq},f,tss);
+                        const v=l.pista?.tss?.[tss];const n=Array.isArray(v)?v[0]:v||0;
+                        return <span key={tss} onClick={()=>virarServico(l,f,tss)} data-tss={tss} data-faz={faz?"1":"0"}
+                          style={{cursor:"pointer",fontSize:11.5,padding:"3px 9px",borderRadius:999,
+                            border:`1px solid ${faz?C.accent:C.border}`,background:faz?C.accentBg:"transparent",
+                            color:faz?C.text:C.textDim,textDecoration:faz?"none":"line-through"}}>
+                          {tss}{n?<b style={{...numStyle,marginLeft:6,color:C.textMuted,textDecoration:"none"}}>{n}</b>:null}</span>;})}
+                      {!lista.length&&<span style={{fontSize:11.5,color:C.textDim}}>nenhum serviço conhecido nesta família</span>}
+                    </div></div>;})}
+                {!familias.some(({f})=>temFam(s,f)||l.porFam.has(f))&&<span style={{fontSize:12,color:C.textDim}}>
+                  Marque uma família na linha de cima para ver os serviços dela aqui.</span>}
+              </td></tr>}
+              </React.Fragment>;})}
+            {!visiveis.length&&<tr><td colSpan={familias.length+2} style={{padding:20,color:C.textDim}}>Nenhum login com esse nome.</td></tr>}
+          </tbody>
+        </table>
+        {nParados>0&&<div style={{padding:"10px 16px",fontSize:12,color:C.textDim}}>
+          <span onClick={()=>setVerParados(v=>!v)} style={{cursor:"pointer",textDecoration:"underline",textUnderlineOffset:3}}>
+            {verParados?"Esconder":"Mostrar"} os {nParados} login(s) do cadastro que não foram para a rua nesses dias</span>
+          {" "}— não contam como login que faz serviço enquanto você não marcar. Se algum não existe mais, abra a lista e tire o ✓ da frente do nome.</div>}
+      </div>
+    </div>
+  </div>;
+}
+
 function ItinerarioView({rawRows,notas,sess}){
   const amanha=()=>{const d=new Date();d.setDate(d.getDate()+1);return diaISO(d);};
   const [dia,setDia]=useState(amanha);
@@ -3156,6 +3451,7 @@ function ItinerarioView({rawRows,notas,sess}){
   const [editando,setEditando]=useState(null);   // equipe aberta no cadastro
   const [vendoFrentes,setVendoFrentes]=useState(false);
   const [vendoCanteiros,setVendoCanteiros]=useState(false);
+  const [vendoEscala,setVendoEscala]=useState(false);
   const [famPorTss,setFamPorTss]=useState({});   // norm(TSS) → família, do histórico do pendente
   useEffect(()=>{let vivo=true;fetchTssToFamiliaMap().then(m=>{if(vivo)setFamPorTss(m||{});}).catch(()=>{});
     return()=>{vivo=false;};},[]);
@@ -3335,11 +3631,20 @@ function ItinerarioView({rawRows,notas,sess}){
     const t=Array.isArray(eq?.tipos)&&eq.tipos.length?eq.tipos:[eq?.tipo];
     return t.filter(x=>x&&x!=="OUTROS");
   };
+  // LOGIN JÁ MARCADO na janela "Logins e serviços" vale pela FAMÍLIA
+  // marcada lá. O que ainda não foi marcado (`familias` nulo) continua
+  // pelo cadastro antigo, de frentes — os dois convivem até ele marcar
+  // todos, e nenhum login muda de serviço sozinho.
   const atende=(eq,c)=>{
     if(!eq) return false;
+    if(loginMarcado(eq)) return atendePorFamilia(eq,c.r["Família"],c.tss);
     if((eq.tss_bloqueado||[]).includes(c.tss)) return false;
     return tiposDe(eq).includes(c.tipo)||(eq.tss_extra||[]).includes(c.tss);
   };
+  // o que junta logins num mesmo grupo de trabalho no Sugerir
+  const grupoDe=eq=>loginMarcado(eq)
+    ?[...eq.familias.map(f=>"F§"+norm(f)),...(eq.tss_extra||[]).map(t=>"T§"+t)]
+    :tiposDe(eq);
   const atendeCanteiro=(k,c)=>{
     if(!k||!Array.isArray(k.municipios)||!k.municipios.length) return true;
     return k.municipios.some(m=>semAcento(m)===semAcento(c.r["Município"]));
@@ -3371,15 +3676,15 @@ function ItinerarioView({rawRows,notas,sess}){
     // grupo de trabalho = mesma cobertura de serviço saindo do mesmo canteiro
     const grupos=new Map();
     for(const e of ativas){
-      const tp=tiposDe(e);
-      if(!tp.length) continue;                      // sem frente definida: só na mão
+      const tp=grupoDe(e);
+      if(!tp.length) continue;                      // sem serviço definido: só na mão
       const g=[...tp].sort().join("|")+"§"+(e.canteiro_id||"");
       if(!grupos.has(g)) grupos.set(g,[]);
       grupos.get(g).push(e);
     }
     // especialista antes de polivalente: quem só faz uma frente escolhe
     // primeiro, quem faz várias completa o dia com o que sobrou
-    const ordemGrupos=[...grupos.values()].sort((a,b)=>tiposDe(a[0]).length-tiposDe(b[0]).length);
+    const ordemGrupos=[...grupos.values()].sort((a,b)=>grupoDe(a[0]).length-grupoDe(b[0]).length);
     for(const equipesG of ordemGrupos){
       const livres=equipesG.filter(e=>capacidade(e)-daEquipe(e.nome).length>0);
       if(!livres.length) continue;
@@ -3429,7 +3734,7 @@ function ItinerarioView({rawRows,notas,sess}){
     }
     setPlano(novas);
     const n=novas.length-plano.length;
-    const nOutros=ativas.filter(e=>!tiposDe(e).length).length;
+    const nOutros=ativas.filter(e=>!grupoDe(e).length).length;
     setAviso((n?`${n} serviços distribuídos — confira antes de salvar`:"Nada novo para distribuir")
       +(emEspera.length?` · ${emEspera.length} esperando a etapa anterior da mesma OS`:"")
       +(nOutros?` · ${nOutros} equipe(s) sem frente definida ficaram de fora — abra o cadastro delas`:""));
@@ -3515,6 +3820,7 @@ function ItinerarioView({rawRows,notas,sess}){
           onChange={e=>setReserva(Math.max(0,Math.min(80,+e.target.value||0)))}
           style={{width:50,fontSize:12,fontFamily:FONTE_UI,color:C.amber,background:"transparent",
             border:`1px solid ${C.border}`,borderRadius:RAIO,padding:"3px 6px"}}/>%</label>
+      {bt("Logins e serviços",()=>setVendoEscala(true),C.accent)}
       {bt("Frentes",()=>setVendoFrentes(true),C.textMuted)}
       {bt(canteiros.some(k=>k.lat==null)?"Canteiros ⚠":"Canteiros",()=>setVendoCanteiros(true),
         canteiros.some(k=>k.lat==null)?C.amber:C.textMuted)}
@@ -3613,6 +3919,12 @@ function ItinerarioView({rawRows,notas,sess}){
         </div>}
       </div>
     </div>
+    {vendoEscala&&<EscalaLoginsModal equipes={equipes} candidatos={candidatos} famDeTss={famDeTss} atende={atende} sess={sess}
+      onClose={()=>setVendoEscala(false)}
+      onSalvou={lista=>{
+        const m=new Map(lista.map(e=>[e.nome,e]));
+        setEquipes(l=>[...l.map(x=>m.get(x.nome)||x),...lista.filter(e=>!l.some(x=>x.nome===e.nome))]);
+        setAviso(`${lista.length} login(s) salvos ✓ — o Sugerir já usa o que foi marcado`);}}/>}
     {vendoCanteiros&&<CanteiroModal canteiros={canteiros} sess={sess}
       onClose={()=>setVendoCanteiros(false)}
       onSalvou={k=>setCanteiros(l=>l.map(x=>x.id===k.id?k:x))}/>}
