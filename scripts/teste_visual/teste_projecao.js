@@ -93,7 +93,12 @@ const num=async(p,a)=>+(await p.locator('['+a+']').getAttribute(a));
     await page.screenshot({path:'/home/claude/e2e/out/projecao.png'});
     // planilha
     const [dl]=await Promise.all([page.waitForEvent('download',{timeout:8000}).catch(()=>null),page.locator('[data-projecao-planilha]').click()]);
-    ok(!!dl&&/^projecao_.*\.xlsx$/.test(dl.suggestedFilename()),'a planilha sai ('+(dl&&dl.suggestedFilename())+')');
+    ok(!!dl&&/^projecao_todos_.*\.xlsx$/.test(dl.suggestedFilename()),'a planilha sai com o nome da lista ('+(dl&&dl.suggestedFilename())+')');
+    ok(/todos os que estarão fora \(5\)/.test(await page.locator('[data-projecao-planilha]').innerText()),'o botao diz qual lista leva: todos (5)');
+    await page.locator('[data-ver="vencem"]').click(); await page.waitForTimeout(200);
+    ok(/só os que vencem até lá \(3\)/.test(await page.locator('[data-projecao-planilha]').innerText()),'na aba Vencem: so os que vencem (3)');
+    const [dl2]=await Promise.all([page.waitForEvent('download',{timeout:8000}).catch(()=>null),page.locator('[data-projecao-planilha]').click()]);
+    ok(!!dl2&&/^projecao_vencem_/.test(dl2.suggestedFilename()),'e o arquivo chama projecao_vencem ('+(dl2&&dl2.suggestedFilename())+')');
     // passado
     await page.locator('[data-projecao-campo]').fill(campo(Date.now()-3*3600000)); await page.waitForTimeout(300);
     ok(await page.locator('[data-projecao-aviso]').count()===1&&await num(page,'data-n-vencem')===0,'data que ja passou: avisa, e nao inventa vencimento');

@@ -414,10 +414,11 @@ poupa a recontagem inteira na conversa seguinte.
 
 <!-- RETRATO AUTOMATICO - nao edite daqui para baixo, o script reescreve -->
 
-_Retrato de 12/12/2026 14:24, escrito por `scripts/onde_paramos.sh`._
+_Retrato de 12/12/2026 14:55, escrito por `scripts/onde_paramos.sh`._
 
 ### Últimos 12 commits
 
+- `289b4ad` Projeção: o que estará vencido numa data e hora à frente — _12/12_
 - `4062bfb` Produção: a série do gráfico num pedido só, e a view calcula cada pedaço uma vez — _11/12_
 - `4f2466a` Produção: o gráfico avisa quando está na contagem antiga, e por quê — _11/12_
 - `4f532b4` Permissões: Etiquetas classifica à mão; fecha a pasta de fotos antiga — _11/12_
@@ -429,13 +430,13 @@ _Retrato de 12/12/2026 14:24, escrito por `scripts/onde_paramos.sh`._
 - `56302ba` Itinerário: serviço solto vai para o login mais perto, e a lista sai em grupos — _11/12_
 - `146fad9` Itinerário: distância pela rua, rota só por proximidade e link pronto do Maps — _11/12_
 - `714885e` Itinerário: o Sugerir passa a itinerar tudo, dividindo por proximidade — _11/12_
-- `6362fd9` Itinerário: clicar na família abre os serviços dela para marcar um por um — _11/12_
 
 ### Arquivos de SQL, do mais novo para o mais velho
 
 A data é a do último commit que mexeu no arquivo. Arquivo novo ou
 mexido e ainda não rodado no Supabase é o que costuma faltar.
 
+- `sql/projecao.sql` — 12/12/2026
 - `sql/producao_dia_leve.sql` — 11/12/2026
 - `sql/fechar_pasta_fotos.sql` — 11/12/2026
 - `sql/escala_logins.sql` — 11/12/2026
@@ -450,13 +451,12 @@ mexido e ainda não rodado no Supabase é o que costuma faltar.
 - `sql/pendente_troca.sql` — 09/12/2026
 - `sql/ligacao_rua_pronta.sql` — 09/12/2026
 - `sql/ligacao_apelidos.sql` — 09/12/2026
-- `sql/historico_ponto.sql` — 09/12/2026
 
 ### Mexido nos últimos 7 dias
 
-- `CLAUDE.md` — 45 commits
-- `ONDE_PARAMOS.md` — 41 commits
-- `src/App.jsx` — 35 commits
+- `CLAUDE.md` — 46 commits
+- `ONDE_PARAMOS.md` — 42 commits
+- `src/App.jsx` — 36 commits
 - `scripts/teste_visual/teste_sugerir.js` — 4 commits
 - `scripts/teste_visual/teste_escala.js` — 4 commits
 - `src/itinerarioDistribuir.js` — 3 commits

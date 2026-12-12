@@ -6668,8 +6668,19 @@ function ProjecaoModal({rows,updatedAt,unidadeLabel,filtrado,onClose}){
       "Prazo de":x.regua==="IDG"?"contrato":"GEOCALL (hora aproximada)",
       "Falta agora":x.r["Tempo Residual"]}));
     const wb=XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(linhas),"Projeção");
-    XLSX.writeFile(wb,`projecao_${campo.replace(/[:T]/g,"-")}.xlsx`);
+    XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(linhas),NOME_DA_LISTA[ver].aba);
+    XLSX.writeFile(wb,`projecao_${NOME_DA_LISTA[ver].arquivo}_${campo.replace(/[:T]/g,"-")}.xlsx`);
+  };
+  /* A PLANILHA LEVA A LISTA QUE ESTÁ NA TELA, e o botão diz qual.
+     Na primeira versão o botão era só "Planilha", e não dava para
+     saber se os já vencidos iam juntos (Bryan, 12/12/2026: "tem algo
+     estranho, essa planilha já mostra junto os serviços que já estão
+     vencidos?"). Vão só na aba "Todos"; em cada linha a coluna
+     Situação diz de que lado ela está. */
+  const NOME_DA_LISTA={
+    vencem:{botao:"só os que vencem até lá",aba:"Vencem até lá",arquivo:"vencem"},
+    ja:{botao:"só os que já estão fora",aba:"Já fora do prazo",arquivo:"ja_fora"},
+    todos:{botao:"todos os que estarão fora",aba:"Todos",arquivo:"todos"},
   };
 
   const atalho=(rotulo,ms)=>{const on=campo===paraCampo(ms);
@@ -6703,7 +6714,7 @@ function ProjecaoModal({rows,updatedAt,unidadeLabel,filtrado,onClose}){
             style={{fontSize:14,fontFamily:FONTE_NUM,fontWeight:700,color:C.amber,background:C.amberBg,border:`1px solid ${A(C.amber,"66")}`,borderRadius:8,padding:"6px 10px",colorScheme:"var(--c-scheme)"}}/>
         </label>
         {atalho("Hoje 23:59",noDia(0,23,59))}{atalho("Amanhã 07:00",noDia(1,7,0))}{atalho("Segunda 07:00",proximaSegunda())}{atalho("Daqui a 7 dias",agora+7*86400000)}
-        <button data-projecao-planilha onClick={baixar} disabled={!lista.length} style={{marginLeft:"auto",fontSize:12,fontWeight:700,cursor:lista.length?"pointer":"default",opacity:lista.length?1:.45,padding:"6px 14px",borderRadius:8,border:`1px solid ${A(C.green,"66")}`,background:"transparent",color:C.green}}>⤓ Planilha</button>
+        <button data-projecao-planilha onClick={baixar} disabled={!lista.length} style={{marginLeft:"auto",fontSize:12,fontWeight:700,cursor:lista.length?"pointer":"default",opacity:lista.length?1:.45,padding:"6px 14px",borderRadius:8,border:`1px solid ${A(C.green,"66")}`,background:"transparent",color:C.green,whiteSpace:"nowrap"}}>⤓ Planilha: {NOME_DA_LISTA[ver].botao}{fam?" de "+fam:""} ({lista.length})</button>
       </div>
 
       <div style={{overflowY:"auto",padding:"14px 20px"}}>
