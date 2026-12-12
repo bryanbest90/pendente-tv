@@ -686,6 +686,40 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   **Não escrever esse conserto antes de ler a medida** — nem a view
   viva, que o diagnóstico também devolve.
 
+- **O GRÁFICO DIZ QUANDO ESTÁ NA CONTAGEM ANTIGA, E POR QUÊ.**
+  *(Bryan, 11/12/2026: no relatório do período, VAZAMENTO DE ÁGUA em
+  10/12 dava 17 executados + 22 não = 39; no gráfico, 15 + 21 = 36.)*
+  Os dois saem da mesma `v_execucao_final`, então não podiam
+  divergir — e o que entregou foi a dica do gráfico: ela mostrava
+  **"Outro motivo"**, que só existe no desenho ANTIGO
+  (`v_carteira_movimento`). O novo tem "Sumiram". A `v_producao_dia`
+  não tinha vindo, a aba caiu na reserva e **não disse nada**: a
+  reserva conta só o que saiu entre duas fotos, e quem entra e é
+  baixado no mesmo dia fica de fora — o defeito de 16/11 de volta,
+  calado. É a terceira vez do "plano B mudo" (fotos em 26/11, o
+  desfazer do robô em 09/12).
+
+  **O desfazer de 19/11 era a armadilha:** "derrubando a view a aba
+  volta sozinha ao desenho antigo" foi escrito para view AUSENTE, e o
+  código tratava qualquer falha igual — demora, sessão vencida,
+  conexão. Agora a leitura devolve o motivo (`motivoDaSerie`) e o
+  gráfico mostra uma faixa em cima: âmbar com "Tentar de novo" para
+  falha, neutra para view ausente. Série que falha na segunda página
+  continua sendo descartada inteira (meia série desenhada seria pior).
+  Conferido num navegador, cinco cenários
+  (`scripts/teste_visual/teste_serie_falha.js`).
+
+  **Para saber qual desenho está na tela sem ler código: "Sumiram" na
+  legenda é o novo; "Outro motivo" é o antigo.**
+
+  **O QUE EU NÃO SEI: por que a `v_producao_dia` não veio no banco
+  dele.** O mais provável é demora (ela passa três vezes pela
+  `v_execucao_final`, é refeita a cada página de mil, e a `execucao`
+  quintuplicou em 07/12) — mas é suposição até a faixa dizer o motivo
+  na tela dele ou o `sql/diag_producao.sql` ser rodado. E os 3 de
+  diferença eu não listei um a um: "entraram e saíram no mesmo dia" é
+  a explicação esperada, não a conferida.
+
 ## IDG — a aba que estava lerda
 
 - **A ABA LÊ O PERÍODO NUM PEDIDO SÓ, pela `idg_periodo(início, fim)`**

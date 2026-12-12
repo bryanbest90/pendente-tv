@@ -607,6 +607,23 @@ async function fetchMovimento(token){
 
    Devolve null se a view não existir, e aí a aba volta ao movimento
    de antes — é o desfazer, sem precisar reverter o site. */
+/* POR QUE A SÉRIE NÃO VEIO. Antes a leitura devolvia `null` para tudo,
+   e a aba trocava CALADA para o desenho antigo — que conta outra
+   coisa (só o que saiu entre duas fotos). Em 11/12/2026 o Bryan
+   comparou o gráfico com o relatório do período e deu 36 contra 39,
+   sem nada na tela dizendo que o gráfico era o antigo. Plano B mudo
+   esconde plano A quebrado, pela terceira vez neste projeto.
+
+   "ausente" é o desfazer de 19/11 (view derrubada de propósito);
+   o resto é defeito e a tela tem de dizer qual. */
+async function motivoDaSerie(r){
+  let cod="",msg="";
+  try{const j=await r.clone().json(); cod=String(j?.code||""); msg=String(j?.message||"");}catch{/* corpo que não é JSON */}
+  if(r.status===404||cod==="PGRST205"||cod==="42P01") return {tipo:"ausente"};
+  if(cod==="57014"||cod==="PGRST003"||r.status===502||r.status===503||r.status===504||/statement timeout/i.test(msg)) return {tipo:"demora"};
+  if(r.status===401||cod==="PGRST301"||/jwt/i.test(msg)) return {tipo:"sessao"};
+  return {tipo:"outro",detalhe:(cod||("HTTP "+r.status))+(msg?" — "+msg:"")};
+}
 async function fetchProducaoDia(token,desde){
   const cab=token?authHeaders(token):HEADERS;
   const out=[];let from=0;const ps=1000;
@@ -614,7 +631,7 @@ async function fetchProducaoDia(token,desde){
   for(;;){
     const r=await fetch(SUPABASE_URL+"/rest/v1/v_producao_dia?select=dia,unidade,familia,entraram,executados,nao_executados,sumiram,baixa_chegou"+piso+"&order=dia.asc,unidade.asc,familia.asc",
       {headers:{...cab,"Range":from+"-"+(from+ps-1)}});
-    if(!r.ok&&r.status!==206) return null;
+    if(!r.ok&&r.status!==206) return {falha:await motivoDaSerie(r)};
     const d=await r.json();
     if(!d?.length) break;
     out.push(...d);
@@ -5323,7 +5340,7 @@ function OSExitModal({diaA,diaB,activeUnit,familyFilter,onClose}){
   </div>;
 }
 
-function HistoricoChart({historico,entradaSerie,execucaoSerie,movimentoSerie,producaoSerie,sess,activeUnit,abrirPlanilhaEntradas}){
+function HistoricoChart({historico,entradaSerie,execucaoSerie,movimentoSerie,producaoSerie,serieFalha,aoReler,sess,activeUnit,abrirPlanilhaEntradas}){
   const [showChart,setShowChart]=useState(true);
   const [diffModal,setDiffModal]=useState(null);
   const [exitModal,setExitModal]=useState(null);
@@ -5583,6 +5600,29 @@ function HistoricoChart({historico,entradaSerie,execucaoSerie,movimentoSerie,pro
     </div>
 
     {showChart&&<div style={{padding:"12px 16px 8px"}}>
+      {/* O GRÁFICO ESTÁ NO DESENHO ANTIGO — e diz. As barras da reserva
+          contam só o que saiu ENTRE DUAS FOTOS: quem entrou e foi
+          baixado no mesmo dia não aparece, e o número fica abaixo do
+          relatório do período e do painel das equipes. Sem esta faixa
+          os dois números ficavam lado a lado sem nada dizendo que
+          medem coisas diferentes. (Bryan, 11/12/2026) */}
+      {serieFalha&&<div data-serie-falha={serieFalha.tipo} style={{display:"flex",alignItems:"flex-start",gap:10,flexWrap:"wrap",marginBottom:12,padding:"9px 12px",borderRadius:8,fontSize:12,lineHeight:1.5,
+          border:`1px solid ${serieFalha.tipo==="ausente"?C.border:A(C.amber,"55")}`,background:serieFalha.tipo==="ausente"?"transparent":A(C.amber,"14"),color:C.text}}>
+        <div style={{flex:"1 1 420px"}}>
+          <b style={{color:serieFalha.tipo==="ausente"?C.textMuted:C.amber}}>{serieFalha.tipo==="ausente"?"":"⚠ "}As barras deste gráfico estão na contagem antiga.</b>{" "}
+          Elas mostram só o que saiu da carteira de um dia para o outro: o serviço que entrou e foi baixado no mesmo dia não aparece,
+          e por isso os executados e não executados daqui ficam <b>abaixo</b> do relatório do período e do painel das equipes. Vale o número de lá.{" "}
+          <span style={{color:C.textMuted}}>
+            {serieFalha.tipo==="demora"?"Motivo: o banco demorou para montar a contagem completa e cortou a leitura. Não há dado perdido."
+            :serieFalha.tipo==="ausente"?"Motivo: a contagem completa (v_producao_dia) não está no banco."
+            :serieFalha.tipo==="sessao"?"Motivo: a sessão venceu. Saia e entre de novo."
+            :serieFalha.tipo==="conexao"?"Motivo: a conexão caiu durante a leitura."
+            :serieFalha.tipo==="vazia"?"Motivo: a contagem completa respondeu sem nenhum dia."
+            :"Motivo: o banco recusou a leitura ("+(serieFalha.detalhe||"sem detalhe")+")."}
+          </span>
+        </div>
+        {aoReler&&serieFalha.tipo!=="ausente"&&<button data-serie-reler onClick={e=>{e.stopPropagation();aoReler();}} style={{padding:"5px 12px",borderRadius:6,fontSize:11,fontWeight:700,cursor:"pointer",border:`1px solid ${A(C.amber,"77")}`,background:"transparent",color:C.amber,whiteSpace:"nowrap"}}>Tentar de novo</button>}
+      </div>}
       <div style={{display:"flex",alignItems:"center",gap:12,marginBottom:14,flexWrap:"wrap"}}>
         <div style={{display:"flex",alignItems:"center",gap:6}}>
           <span style={{fontSize:11,color:C.textDim,fontWeight:600}}>De:</span>
@@ -9208,6 +9248,10 @@ function ProducaoView({sess,onLogout,historico,entradaSerie,activeUnit}){
      derrubando a view no banco, a aba volta sozinha ao desenho antigo,
      sem precisar reverter o site. (19/11/2026) */
   const [producaoSerie,setProducaoSerie]=useState(null);
+  /* Por que a série de cima não veio (null = veio, ou ainda lendo), e
+     o contador que manda ler de novo. Ver `motivoDaSerie`. */
+  const [serieFalha,setSerieFalha]=useState(null);
+  const [relerSerie,setRelerSerie]=useState(0);
   /* O histórico chega por prop e pode chegar depois desta aba montar.
      O efeito abaixo só o usa como reserva do piso, e não deve rodar de
      novo por causa dele — por isso vai por ref, não por dependência. */
@@ -9247,9 +9291,14 @@ function ProducaoView({sess,onLogout,historico,entradaSerie,activeUnit}){
       if(!vivo)return;
       const desde=pisoDaSerie(ft,historicoRef.current);
       let pd=null;
-      try{pd=await fetchProducaoDia(tk,desde);
-        if(vivo&&pd?.length>0)setProducaoSerie(pd);}catch{}
-      if(!vivo||pd?.length>0)return;
+      try{pd=await fetchProducaoDia(tk,desde);}
+      catch{pd={falha:{tipo:"conexao"}};}
+      if(!vivo)return;
+      if(Array.isArray(pd)&&pd.length>0){setProducaoSerie(pd);setSerieFalha(null);return;}
+      /* Não veio: a reserva abaixo desenha o gráfico ANTIGO, e a tela
+         passa a dizer isso e o porquê. Lista vazia sem erro também
+         conta — a view respondeu e não trouxe um dia sequer. */
+      setSerieFalha(pd?.falha||{tipo:"vazia"});
       let mv=null;
       try{mv=await fetchMovimento(tk);
         if(vivo&&mv?.length>0)setMovimentoSerie(mv);}catch{}
@@ -9258,7 +9307,7 @@ function ProducaoView({sess,onLogout,historico,entradaSerie,activeUnit}){
         if(vivo&&xs?.length>0)setExecucaoSerie(xs);}catch{}
     })();
     return()=>{vivo=false;};
-  },[sess?.access_token]);
+  },[sess?.access_token,relerSerie]);
   const saldoSerie = fotoSerie?.length ? fotoSerie : historico;
 
   const primeiroDoMes=()=>{const d=new Date();return fmtISO(new Date(d.getFullYear(),d.getMonth(),1));};
@@ -9539,7 +9588,7 @@ function ProducaoView({sess,onLogout,historico,entradaSerie,activeUnit}){
         Ele traz os próprios filtros de período e família, separados
         dos filtros de Produção logo abaixo — são duas perguntas
         diferentes na mesma tela. */}
-    {saldoSerie&&saldoSerie.length>0&&<HistoricoChart historico={saldoSerie} entradaSerie={entradaSerie} execucaoSerie={execucaoSerie} movimentoSerie={movimentoSerie} producaoSerie={producaoSerie} sess={sess} activeUnit={activeUnit}/>}
+    {saldoSerie&&saldoSerie.length>0&&<HistoricoChart historico={saldoSerie} entradaSerie={entradaSerie} execucaoSerie={execucaoSerie} movimentoSerie={movimentoSerie} producaoSerie={producaoSerie} serieFalha={producaoSerie?.length?null:serieFalha} aoReler={()=>setRelerSerie(n=>n+1)} sess={sess} activeUnit={activeUnit}/>}
 
     {/* filtros */}
     <div style={{background:C.card,borderRadius:12,border:`1px solid ${C.border}`,padding:"12px 16px",marginBottom:14,display:"flex",flexDirection:"column",gap:10}}>

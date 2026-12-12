@@ -80,6 +80,19 @@ deles como estimativa.
 
 ## O que está aberto
 
+- **GRÁFICO DA PRODUÇÃO NA CONTAGEM ANTIGA (Bryan, 11/12/2026,
+  22:33) — o site passou a avisar; a causa no banco falta medir.**
+  Ele viu VAZAMENTO em 10/12 com 39 baixas no relatório do período e
+  36 no gráfico. O gráfico estava calado na reserva
+  (`v_carteira_movimento`; a dica mostrava "Outro motivo"), porque a
+  `v_producao_dia` não veio. Publicado: a faixa em cima do gráfico
+  diz que é a contagem antiga, o motivo, e tem "Tentar de novo".
+  **Falta:** ele dar F5 e dizer qual motivo a faixa mostra (ou se ela
+  some), e rodar o `sql/diag_producao.sql`. Se for demora, o conserto
+  é no banco — uma leitura só em vez de páginas, como a
+  `idg_periodo` — e só se escreve depois da medida. Ver "O gráfico
+  diz quando está na contagem antiga" no `CLAUDE.md`.
+
 - **"ABA HABILITADA = ACESSO A TUDO, MENOS IMPORTAR" (Bryan,
   11/12/2026) — conferido; dois arquivos esperando ele rodar.** O
   `diag_abas.sql` rodou (15:56). Leitura está toda certa. Achados:
@@ -394,10 +407,11 @@ poupa a recontagem inteira na conversa seguinte.
 
 <!-- RETRATO AUTOMATICO - nao edite daqui para baixo, o script reescreve -->
 
-_Retrato de 11/12/2026 16:01, escrito por `scripts/onde_paramos.sh`._
+_Retrato de 11/12/2026 22:42, escrito por `scripts/onde_paramos.sh`._
 
 ### Últimos 12 commits
 
+- `4f532b4` Permissões: Etiquetas classifica à mão; fecha a pasta de fotos antiga — _11/12_
 - `c817198` Diagnóstico das abas: quem tem a aba consegue tudo, menos importar? — _11/12_
 - `d0334a6` em_rua: toda conta liberada passa a ler (só lia quem tem Importar) — _11/12_
 - `a2b1cca` Diagnóstico da aba Carteira: por que traz dado num login e não em outro — _11/12_
@@ -409,17 +423,18 @@ _Retrato de 11/12/2026 16:01, escrito por `scripts/onde_paramos.sh`._
 - `6362fd9` Itinerário: clicar na família abre os serviços dela para marcar um por um — _11/12_
 - `d5345a5` Itinerário: "Logins e serviços" refeita em dois passos — escolhe o login, marca a família — _11/12_
 - `35de41a` Itinerário: janela "Logins e serviços" — o que cada login faz, por família — _11/12_
-- `58928e6` Mapa: a aba abre direto na janela, e fechar volta para o Pendente — _10/12_
 
 ### Arquivos de SQL, do mais novo para o mais velho
 
 A data é a do último commit que mexeu no arquivo. Arquivo novo ou
 mexido e ainda não rodado no Supabase é o que costuma faltar.
 
+- `sql/fechar_pasta_fotos.sql` — 11/12/2026
 - `sql/escala_logins.sql` — 11/12/2026
 - `sql/em_rua_ler.sql` — 11/12/2026
 - `sql/diag_carteira.sql` — 11/12/2026
 - `sql/diag_abas.sql` — 11/12/2026
+- `sql/desfecho_etiquetas.sql` — 11/12/2026
 - `sql/visual_novo.sql` — 10/12/2026
 - `sql/mapa_padrao.sql` — 10/12/2026
 - `sql/idg_periodo.sql` — 10/12/2026
@@ -429,21 +444,19 @@ mexido e ainda não rodado no Supabase é o que costuma faltar.
 - `sql/ligacao_apelidos.sql` — 09/12/2026
 - `sql/historico_ponto.sql` — 09/12/2026
 - `sql/fechar_rotinas.sql` — 09/12/2026
-- `sql/fechar_publico.sql` — 09/12/2026
-- `sql/fechar_logado.sql` — 09/12/2026
 
 ### Mexido nos últimos 7 dias
 
-- `CLAUDE.md` — 43 commits
-- `src/App.jsx` — 42 commits
-- `ONDE_PARAMOS.md` — 39 commits
+- `CLAUDE.md` — 44 commits
+- `ONDE_PARAMOS.md` — 40 commits
+- `src/App.jsx` — 33 commits
 - `scripts/teste_visual/teste_sugerir.js` — 4 commits
 - `scripts/teste_visual/teste_escala.js` — 4 commits
 - `src/itinerarioDistribuir.js` — 3 commits
-- `sql/admin_acesso.sql` — 3 commits
 - `scripts/teste_visual/teste_mapa_grande.js` — 3 commits
 - `sql/mapa_padrao.sql` — 2 commits
 - `sql/historico_ponto.sql` — 2 commits
 - `sql/fechar_escrita.sql` — 2 commits
-- `sql/fechar_anonimo.sql` — 2 commits
+- `sql/exec_abas.sql` — 2 commits
+- `sql/diag_convias.sql` — 2 commits
 
