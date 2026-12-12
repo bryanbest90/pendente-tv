@@ -6623,12 +6623,24 @@ function openComgas(addr){
      residual do GEOCALL — a hora dele é aproximada. */
 function ProjecaoModal({rows,updatedAt,unidadeLabel,filtrado,onClose}){
   const agora=useMemo(()=>Date.now(),[]);
-  const noDia=(dias,h,m)=>{const d=new Date(agora);d.setDate(d.getDate()+dias);d.setHours(h,m,0,0);return d.getTime();};
-  const proximaSegunda=()=>{const d=new Date(agora);const falta=((8-d.getDay())%7)||7;return noDia(falta,7,0);};
-  const [campo,setCampo]=useState(()=>paraCampo(noDia(1,7,0)));
-  const [ver,setVer]=useState("vencem");          // vencem | ja | todos
-  const [fam,setFam]=useState(null);
-  const alvo=useMemo(()=>{const t=new Date(campo).getTime();return Number.isFinite(t)?t:null;},[campo]);
+  /* DATA E HORA EM DOIS CAMPOS, e nenhuma hora pré-escolhida.
+     (Bryan, 12/12/2026: "deve ser possível selecionar a hora e o
+     minuto, não precisa pré estabelecer a hora como 07:00".) A
+     primeira versão era um campo só, abrindo em "amanhã 07:00", com
+     atalhos de hora fixa — a hora parecia decidida pela tela. Agora
+     abre em amanhã NESTA MESMA hora e minuto, e os atalhos só somam
+     tempo a partir de agora. */
+  const partes=ms=>{const c=paraCampo(ms);return {dia:c.slice(0,10),hora:c.slice(11,16)};};
+  const [dia,setDia]=useState(()=>partes(agora+86400000).dia);
+  const [hora,setHora]=useState(()=>partes(agora+86400000).hora);
+  const irPara=ms=>{const x=partes(ms);setDia(x.dia);setHora(x.hora);};
+  /* VÁRIAS FAMÍLIAS DE UMA VEZ ("também deve ser possível selecionar
+     mais de uma família"). Conjunto vazio = todas. Os quatro números
+     de cima acompanham a escolha: número de todas as famílias em cima
+     de uma lista de duas seria conta que não fecha. */
+  const [fams,setFams]=useState(()=>new Set());
+  const trocaFam=n=>setFams(a=>{const b=new Set(a);b.has(n)?b.delete(n):b.add(n);return b;});
+  const alvo=useMemo(()=>{if(!dia||!hora)return null;const t=new Date(dia+"T"+hora).getTime();return Number.isFinite(t)?t:null;},[dia,hora]);
   const noPassado=alvo!==null&&alvo<=agora;
 
   useEffect(()=>{const esc=e=>{if(e.key==="Escape")onClose();};
@@ -6640,66 +6652,66 @@ function ProjecaoModal({rows,updatedAt,unidadeLabel,filtrado,onClose}){
       {regua:REGUA_ISAP,norm,dataBR,gravadaMs:Number.isFinite(gravada)?gravada:agora});
   },[rows,alvo,noPassado,agora,updatedAt]);
 
+  const famDe=r=>String(r["Família"]||"—").trim();
   const porFamilia=useMemo(()=>{
     const m=new Map();
     const g=n=>m.get(n)||(m.set(n,{nome:n,vencem:0,ja:0}),m.get(n));
-    p.vencem.forEach(x=>g(String(x.r["Família"]||"—").trim()).vencem++);
-    p.jaFora.forEach(x=>g(String(x.r["Família"]||"—").trim()).ja++);
-    return [...m.values()].sort((a,b)=>b.vencem-a.vencem||b.ja-a.ja||a.nome.localeCompare(b.nome));
+    p.vencem.forEach(x=>g(famDe(x.r)).vencem++);
+    p.jaFora.forEach(x=>g(famDe(x.r)).ja++);
+    return [...m.values()].sort((a,b)=>(b.vencem+b.ja)-(a.vencem+a.ja)||a.nome.localeCompare(b.nome));
   },[p]);
 
-  const lista=useMemo(()=>{
-    const base=ver==="vencem"?p.vencem:ver==="ja"?p.jaFora:[...p.vencem,...p.jaFora].sort((a,b)=>a.viraMs-b.viraMs);
-    return fam?base.filter(x=>String(x.r["Família"]||"—").trim()===fam):base;
-  },[p,ver,fam]);
+  /* SÓ EXISTE UMA LISTA: todos os que estarão fora na data — os que já
+     estão e os que vencem até lá, juntos, do que virou primeiro para o
+     que vira por último. (Bryan, 12/12/2026: "sempre deve estar
+     selecionada a opção 'Todos os que estarão fora', as outras duas
+     opções podem ser excluídas".) Havia três abas, abrindo em "vencem
+     até lá"; a coluna Situação é o que separa os dois grupos agora. */
+  const sel=useMemo(()=>{
+    const dentro=r=>!fams.size||fams.has(famDe(r));
+    const vencem=p.vencem.filter(x=>dentro(x.r)), ja=p.jaFora.filter(x=>dentro(x.r));
+    return {vencem,ja,seguem:p.seguemRows.filter(dentro).length,
+      aproximados:vencem.filter(x=>x.regua!=="IDG").length,
+      lista:[...ja,...vencem].sort((a,b)=>a.viraMs-b.viraMs)};
+  },[p,fams]);
+  const lista=sel.lista;
 
   const unidadeDe=r=>UNITS.find(u=>u.atc===Number(r["ATC"]))?.label||String(r["ATC"]||"");
   const enderecoDe=r=>`${String(r["Endereço"]||"").trim()}, ${r["Número"]??""}${r["Complemento"]?" - "+String(r["Complemento"]).trim():""}`;
   const quandoTxt=alvo!==null?dataHoraBR(alvo):"";
+  const jaFora=x=>tempo(x.r["Tempo Residual"])==="fora";
 
   const baixar=async()=>{
     if(!lista.length) return;
     const XLSX=await lerXLSX();
     const linhas=lista.map(x=>({
       "Vence em":dataHoraBR(x.viraMs),
-      "Situação":tempo(x.r["Tempo Residual"])==="fora"?"já fora do prazo":"vence até "+quandoTxt,
+      "Situação":jaFora(x)?"já fora do prazo":"vence até "+quandoTxt,
       "OS":x.r["Número OS"],"Serviço":x.r["TSS"],"Família":x.r["Família"],
       "Endereço":enderecoDe(x.r),"Bairro":x.r["Bairro"],"Município":x.r["Município"],"Unidade":unidadeDe(x.r),"Setor":x.r["SF"],
       "Prazo de":x.regua==="IDG"?"contrato":"GEOCALL (hora aproximada)",
       "Falta agora":x.r["Tempo Residual"]}));
     const wb=XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(linhas),NOME_DA_LISTA[ver].aba);
-    XLSX.writeFile(wb,`projecao_${NOME_DA_LISTA[ver].arquivo}_${campo.replace(/[:T]/g,"-")}.xlsx`);
-  };
-  /* A PLANILHA LEVA A LISTA QUE ESTÁ NA TELA, e o botão diz qual.
-     Na primeira versão o botão era só "Planilha", e não dava para
-     saber se os já vencidos iam juntos (Bryan, 12/12/2026: "tem algo
-     estranho, essa planilha já mostra junto os serviços que já estão
-     vencidos?"). Vão só na aba "Todos"; em cada linha a coluna
-     Situação diz de que lado ela está. */
-  const NOME_DA_LISTA={
-    vencem:{botao:"só os que vencem até lá",aba:"Vencem até lá",arquivo:"vencem"},
-    ja:{botao:"só os que já estão fora",aba:"Já fora do prazo",arquivo:"ja_fora"},
-    todos:{botao:"todos os que estarão fora",aba:"Todos",arquivo:"todos"},
+    XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(linhas),"Projeção");
+    XLSX.writeFile(wb,`projecao_${dia}_${hora.replace(":","h")}.xlsx`);
   };
 
-  const atalho=(rotulo,ms)=>{const on=campo===paraCampo(ms);
-    return <button key={rotulo} data-atalho onClick={()=>setCampo(paraCampo(ms))}
-      style={{fontSize:11.5,fontWeight:600,cursor:"pointer",padding:"4px 10px",borderRadius:6,
-        border:`1px solid ${on?A(C.amber,"88"):C.border}`,background:on?C.amberBg:"transparent",color:on?C.amber:C.textMuted}}>{rotulo}</button>;};
+  const atalho=(rotulo,ms)=><button key={rotulo} data-atalho onClick={()=>irPara(ms)}
+    title={"Põe a data e a hora em "+dataHoraBR(ms)}
+    style={{fontSize:11.5,fontWeight:600,cursor:"pointer",padding:"4px 10px",borderRadius:6,
+      border:`1px solid ${C.border}`,background:"transparent",color:C.textMuted}}>{rotulo}</button>;
   const cartao=(rotulo,n,cor,sub,attr)=><div {...{[attr]:n}} style={{flex:"1 1 150px",padding:"10px 14px",borderRadius:10,border:`1px solid ${C.border}`,background:C.cardAlt}}>
     <div style={{fontSize:11,color:C.textDim,fontWeight:600}}>{rotulo}</div>
     <div style={{...numStyle,fontSize:26,fontWeight:700,color:cor,lineHeight:1.2}}>{n}</div>
     <div style={{fontSize:10.5,color:C.textDim}}>{sub}</div></div>;
-  const aba=(id,rotulo,n)=><button key={id} data-ver={id} onClick={()=>setVer(id)}
-    style={{fontSize:12,fontWeight:700,cursor:"pointer",padding:"5px 12px",borderRadius:6,
-      border:`1px solid ${ver===id?A(C.accent,"77"):C.border}`,background:ver===id?C.accentBg:"transparent",color:ver===id?C.accent:C.textMuted}}>
-    {rotulo} <span style={numStyle}>{n}</span></button>;
+  const chip=on=>({fontSize:11.5,fontWeight:on?700:600,cursor:"pointer",padding:"4px 10px",borderRadius:6,
+    border:`1px solid ${on?A(C.accent,"77"):C.border}`,background:on?C.accentBg:"transparent",color:on?C.accent:C.text});
+  const campoStyle={fontSize:14,fontFamily:FONTE_NUM,fontWeight:700,color:C.amber,background:C.amberBg,border:`1px solid ${A(C.amber,"66")}`,borderRadius:8,padding:"6px 10px",colorScheme:"var(--c-scheme)"};
   const td={padding:"7px 10px",borderBottom:`1px solid ${C.border}`,fontSize:12};
   const th={padding:"6px 10px",fontSize:11,fontWeight:600,color:C.textDim,textAlign:"left",borderBottom:`1px solid ${C.border}`,position:"sticky",top:0,background:C.card};
 
   return <div onClick={onClose} style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.7)",zIndex:1000,display:"flex",alignItems:"center",justifyContent:"center",padding:16,backdropFilter:"blur(4px)"}}>
-    <div data-projecao onClick={e=>e.stopPropagation()} style={{background:C.card,borderRadius:16,border:`1px solid ${A(C.amber,"44")}`,width:"100%",maxWidth:1180,maxHeight:"90vh",display:"flex",flexDirection:"column",overflow:"hidden",animation:"modalIn 0.2s ease",fontFamily:FONTE_UI,color:C.text}}>
+    <div data-projecao onClick={e=>e.stopPropagation()} style={{background:C.card,borderRadius:16,border:`1px solid ${A(C.amber,"44")}`,width:"100%",maxWidth:1220,maxHeight:"90vh",display:"flex",flexDirection:"column",overflow:"hidden",animation:"modalIn 0.2s ease",fontFamily:FONTE_UI,color:C.text}}>
       <div style={{padding:"14px 20px",borderBottom:`1px solid ${C.border}`,display:"flex",alignItems:"center",justifyContent:"space-between",gap:12,flexShrink:0}}>
         <div>
           <div style={{fontSize:16,fontWeight:700}}>Projeção de vencidos <span style={{fontSize:12,fontWeight:600,color:C.accent,marginLeft:6}}>{unidadeLabel}</span></div>
@@ -6709,56 +6721,53 @@ function ProjecaoModal({rows,updatedAt,unidadeLabel,filtrado,onClose}){
       </div>
 
       <div style={{padding:"12px 20px",display:"flex",alignItems:"center",gap:10,flexWrap:"wrap",borderBottom:`1px solid ${C.border}`,flexShrink:0}}>
-        <label style={{display:"flex",alignItems:"center",gap:8,fontSize:13,fontWeight:600}}>Vencidos em
-          <input data-projecao-campo type="datetime-local" value={campo} min={paraCampo(agora)} onChange={e=>setCampo(e.target.value)}
-            style={{fontSize:14,fontFamily:FONTE_NUM,fontWeight:700,color:C.amber,background:C.amberBg,border:`1px solid ${A(C.amber,"66")}`,borderRadius:8,padding:"6px 10px",colorScheme:"var(--c-scheme)"}}/>
+        <label style={{display:"flex",alignItems:"center",gap:8,fontSize:13,fontWeight:600}}>Vencidos no dia
+          <input data-projecao-dia type="date" value={dia} min={partes(agora).dia} onChange={e=>setDia(e.target.value)} style={campoStyle}/>
         </label>
-        {atalho("Hoje 23:59",noDia(0,23,59))}{atalho("Amanhã 07:00",noDia(1,7,0))}{atalho("Segunda 07:00",proximaSegunda())}{atalho("Daqui a 7 dias",agora+7*86400000)}
-        <button data-projecao-planilha onClick={baixar} disabled={!lista.length} style={{marginLeft:"auto",fontSize:12,fontWeight:700,cursor:lista.length?"pointer":"default",opacity:lista.length?1:.45,padding:"6px 14px",borderRadius:8,border:`1px solid ${A(C.green,"66")}`,background:"transparent",color:C.green,whiteSpace:"nowrap"}}>⤓ Planilha: {NOME_DA_LISTA[ver].botao}{fam?" de "+fam:""} ({lista.length})</button>
+        <label style={{display:"flex",alignItems:"center",gap:8,fontSize:13,fontWeight:600}}>às
+          <input data-projecao-hora type="time" step="60" value={hora} onChange={e=>setHora(e.target.value)} style={campoStyle}/>
+        </label>
+        <span style={{fontSize:11,color:C.textDim,marginLeft:4}}>ou, a partir de agora:</span>
+        {atalho("+12 h",agora+12*3600000)}{atalho("+24 h",agora+24*3600000)}{atalho("+48 h",agora+48*3600000)}{atalho("+7 dias",agora+7*86400000)}
+        <button data-projecao-planilha onClick={baixar} disabled={!lista.length} style={{marginLeft:"auto",fontSize:12,fontWeight:700,cursor:lista.length?"pointer":"default",opacity:lista.length?1:.45,padding:"6px 14px",borderRadius:8,border:`1px solid ${A(C.green,"66")}`,background:"transparent",color:C.green,whiteSpace:"nowrap"}}>⤓ Planilha ({lista.length})</button>
       </div>
 
       <div style={{overflowY:"auto",padding:"14px 20px"}}>
-        {alvo===null&&<div data-projecao-aviso style={{fontSize:13,color:C.amber,marginBottom:12}}>Escolha a data e a hora.</div>}
+        {alvo===null&&<div data-projecao-aviso style={{fontSize:13,color:C.amber,marginBottom:12}}>Escolha a data e a hora — abaixo está a carteira como está neste momento.</div>}
         {noPassado&&<div data-projecao-aviso style={{fontSize:13,color:C.amber,marginBottom:12}}>Essa data e hora já passaram. Escolha uma à frente de agora — abaixo está a carteira como está neste momento.</div>}
         <div style={{display:"flex",gap:10,flexWrap:"wrap",marginBottom:10}}>
-          {cartao("Fora do prazo agora",p.jaFora.length,C.red,"o mesmo número da tela","data-n-ja")}
-          {cartao("Vencem até lá",p.vencem.length,C.amber,"hoje estão dentro do prazo","data-n-vencem")}
-          {cartao(noPassado||alvo===null?"Fora do prazo":"Fora do prazo em "+quandoTxt,p.jaFora.length+p.vencem.length,C.red,"a soma dos dois","data-n-total")}
-          {cartao("Seguem no prazo",p.seguem,C.green,"mesmo sem ninguém mexer","data-n-seguem")}
+          {cartao(noPassado||alvo===null?"Fora do prazo":"Fora do prazo em "+quandoTxt,sel.ja.length+sel.vencem.length,C.red,"é a lista abaixo","data-n-total")}
+          {cartao("Já estão fora agora",sel.ja.length,C.red,"o mesmo número da tela","data-n-ja")}
+          {cartao("Vencem até lá",sel.vencem.length,C.amber,"hoje estão dentro do prazo","data-n-vencem")}
+          {cartao("Seguem no prazo",sel.seguem,C.green,"mesmo sem ninguém mexer","data-n-seguem")}
         </div>
         <div style={{fontSize:11.5,color:C.textDim,lineHeight:1.55,marginBottom:12}}>
-          {p.aproximados>0&&<span data-projecao-aprox>{p.aproximados} dos que vencem estão fora da régua do contrato (o <b style={{color:C.textMuted}}>G</b> da tabela): a hora deles sai do prazo do GEOCALL e é aproximada. </span>}
+          {fams.size>0&&<span data-projecao-recorte style={{color:C.accent}}>Números e lista só de: {[...fams].join(", ")}. </span>}
+          {sel.aproximados>0&&<span data-projecao-aprox>{sel.aproximados} dos que vencem estão fora da régua do contrato (o <b style={{color:C.textMuted}}>G</b> da tabela): a hora deles sai do prazo do GEOCALL e é aproximada. </span>}
           {p.semPrazo>0&&<span>{p.semPrazo} serviço(s) sem prazo nenhum ficaram fora da conta. </span>}
           {filtrado&&<span style={{color:C.amber}}>A tela está com filtro (data de entrada ou serviço desmarcado): a projeção vale só para o que está aparecendo. </span>}
         </div>
 
-        {porFamilia.length>0&&<div style={{display:"flex",gap:6,flexWrap:"wrap",marginBottom:12}}>
-          <button data-fam="" onClick={()=>setFam(null)} style={{fontSize:11.5,fontWeight:700,cursor:"pointer",padding:"4px 10px",borderRadius:6,border:`1px solid ${!fam?A(C.accent,"77"):C.border}`,background:!fam?C.accentBg:"transparent",color:!fam?C.accent:C.textMuted}}>Todas as famílias</button>
-          {porFamilia.map(f=><button key={f.nome} data-fam={f.nome} onClick={()=>setFam(fam===f.nome?null:f.nome)}
-            title={`${f.nome}: ${f.vencem} vencem até lá, ${f.ja} já estão fora`}
-            style={{fontSize:11.5,fontWeight:600,cursor:"pointer",padding:"4px 10px",borderRadius:6,border:`1px solid ${fam===f.nome?A(C.accent,"77"):C.border}`,background:fam===f.nome?C.accentBg:"transparent",color:fam===f.nome?C.accent:C.text}}>
-            {f.nome} <span style={{...numStyle,color:C.amber,fontWeight:700,marginLeft:4}}>+{f.vencem}</span>
-            <span style={{...numStyle,color:C.red,marginLeft:6}}>{f.ja}</span></button>)}
-          <span style={{fontSize:11,color:C.textDim,alignSelf:"center",marginLeft:4}}>
-            <b style={{color:C.amber}}>+N</b> vencem até lá · <b style={{color:C.red}}>N</b> já estão fora</span>
+        {porFamilia.length>0&&<div style={{display:"flex",gap:6,flexWrap:"wrap",marginBottom:12,alignItems:"center"}}>
+          <button data-fam="" onClick={()=>setFams(new Set())} style={chip(!fams.size)}>Todas as famílias</button>
+          {porFamilia.map(f=>{const on=fams.has(f.nome);
+            return <button key={f.nome} data-fam={f.nome} data-on={on?"1":"0"} onClick={()=>trocaFam(f.nome)}
+              title={`${f.nome}: ${f.ja+f.vencem} estarão fora — ${f.ja} já estão, ${f.vencem} vencem até lá. Clique para ${on?"tirar":"somar"}; dá para marcar várias.`}
+              style={chip(on)}>
+              {on?"✓ ":""}{f.nome} <span style={{...numStyle,color:C.red,fontWeight:700,marginLeft:4}}>{f.ja+f.vencem}</span>
+              {f.vencem>0&&<span style={{...numStyle,color:C.amber,marginLeft:6}}>+{f.vencem}</span>}</button>;})}
+          <span style={{fontSize:11,color:C.textDim,marginLeft:4}}>
+            marque quantas quiser · <b style={{color:C.red}}>N</b> estarão fora · <b style={{color:C.amber}}>+N</b> deles vencem até lá</span>
         </div>}
 
-        <div style={{display:"flex",gap:6,flexWrap:"wrap",marginBottom:8,alignItems:"center"}}>
-          {aba("vencem","Vencem até lá",fam?p.vencem.filter(x=>String(x.r["Família"]||"—").trim()===fam).length:p.vencem.length)}
-          {aba("ja","Já fora do prazo",fam?p.jaFora.filter(x=>String(x.r["Família"]||"—").trim()===fam).length:p.jaFora.length)}
-          {aba("todos","Todos os que estarão fora",(fam?[...p.vencem,...p.jaFora].filter(x=>String(x.r["Família"]||"—").trim()===fam):[...p.vencem,...p.jaFora]).length)}
-          <span style={{fontSize:11,color:C.textDim,marginLeft:6}}>do que vence primeiro para o que vence por último</span>
-        </div>
-
         {lista.length===0
-          ? <div data-projecao-vazio style={{fontSize:13,color:C.textDim,padding:"18px 0"}}>
-              {ver==="vencem"?"Nenhum serviço que hoje está dentro do prazo vence até essa data e hora.":"Nada nesta lista."}</div>
+          ? <div data-projecao-vazio style={{fontSize:13,color:C.textDim,padding:"18px 0"}}>Nenhum serviço fora do prazo nessa data e hora.</div>
           : <table data-projecao-lista style={{width:"100%",borderCollapse:"collapse"}}>
               <thead><tr>
-                <th style={th}>Vence em</th><th style={th}>OS</th><th style={th}>Serviço</th><th style={th}>Família</th>
+                <th style={th}>Vence em</th><th style={th}>Situação</th><th style={th}>OS</th><th style={th}>Serviço</th><th style={th}>Família</th>
                 <th style={th}>Endereço</th><th style={th}>Bairro</th><th style={th}>Unidade</th>
               </tr></thead>
-              <tbody>{lista.map((x,i)=>{const ja=tempo(x.r["Tempo Residual"])==="fora";
+              <tbody>{lista.map((x,i)=>{const ja=jaFora(x);
                 return <tr key={i} data-linha={ja?"ja":"vence"}>
                   <td style={{...td,...numStyle,fontWeight:700,whiteSpace:"nowrap",color:ja?C.red:C.amber}}>
                     {dataHoraBR(x.viraMs)}
@@ -6766,6 +6775,7 @@ function ProjecaoModal({rows,updatedAt,unidadeLabel,filtrado,onClose}){
                       ? <span style={{marginLeft:5,fontSize:9,color:C.textDim,verticalAlign:"super",letterSpacing:0.3}}>IDG</span>
                       : <span title="Fora da régua do contrato: hora calculada pelo prazo do GEOCALL, aproximada" style={{marginLeft:5,fontSize:9,color:C.textDim,verticalAlign:"super"}}>G</span>}
                   </td>
+                  <td style={{...td,fontWeight:600,whiteSpace:"nowrap",color:ja?C.red:C.amber}}>{ja?"já fora":"vence até lá"}</td>
                   <td style={{...td,...numStyle,fontWeight:600,color:C.accent,whiteSpace:"nowrap"}}>{x.r["Número OS"]}</td>
                   <td style={{...td,maxWidth:230,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}} title={x.r["TSS"]}>{x.r["TSS"]}</td>
                   <td style={{...td,color:C.textMuted,whiteSpace:"nowrap"}}>{x.r["Família"]}</td>

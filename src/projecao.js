@@ -83,7 +83,7 @@ export function prazoEm(r, quandoMs, ctx){
    Cada item de `jaFora` e `vencem` é { r, viraMs, regua }, do que
    vira primeiro para o que vira por último. */
 export function projetar(rows, alvoMs, ctx){
-  const jaFora = [], vencem = [];
+  const jaFora = [], vencem = [], seguemRows = [];
   let seguem = 0, semPrazo = 0, aproximados = 0;
   for (const r of rows || []) {
     const agoraNaTela = tempo(r["Tempo Residual"]);
@@ -93,11 +93,13 @@ export function projetar(rows, alvoMs, ctx){
     const item = { r, viraMs: p.viraMs, regua: p.regua };
     if (agoraNaTela === "fora") { jaFora.push(item); continue; }
     if (p.restam < 0) { vencem.push(item); if (p.regua !== "IDG") aproximados++; }
-    else seguem++;
+    else { seguem++; seguemRows.push(r); }
   }
   const ordem = (a, b) => a.viraMs - b.viraMs;
   jaFora.sort(ordem); vencem.sort(ordem);
-  return { jaFora, vencem, seguem, semPrazo, aproximados };
+  // `seguemRows`: as linhas que continuam no prazo, para a tela poder
+  // contar por família sem refazer a conta.
+  return { jaFora, vencem, seguem, seguemRows, semPrazo, aproximados };
 }
 
 // "12/12/2026 07:00" — para a tela e para a planilha.

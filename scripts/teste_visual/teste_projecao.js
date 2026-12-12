@@ -59,48 +59,59 @@ const num=async(p,a)=>+(await p.locator('['+a+']').getAttribute(a));
 
   console.log('\n1. conta COM a caixinha');
   { const {page,erros}=await abrir(b);
+    const por=async ms=>{ const c=campo(ms); await page.locator('[data-projecao-dia]').fill(c.slice(0,10)); await page.locator('[data-projecao-hora]').fill(c.slice(11,16)); await page.waitForTimeout(300); };
+    const oss=async()=>(await page.locator('[data-projecao-lista] tbody tr td:nth-child(3)').allInnerTexts()).join(',');
     ok(await page.locator('[data-projecao-abrir]').count()===1,'o botao Projecao aparece na barra da Pendente');
     await page.locator('[data-projecao-abrir]').click();
     await page.locator('[data-projecao]').waitFor();
-    const ini=await page.locator('[data-projecao-campo]').inputValue();
-    const am=new Date(); am.setDate(am.getDate()+1); am.setHours(7,0,0,0);
-    ok(ini===campo(am.getTime()),'abre em amanha 07:00 ('+ini+')');
-    // +12h: vencem D1 (2h50, GEOCALL) e B1 (8h)
-    await page.locator('[data-projecao-campo]').fill(campo(Date.now()+12*3600000));
-    await page.waitForTimeout(300);
-    ok(await num(page,'data-n-ja')===2&&await num(page,'data-n-vencem')===2&&await num(page,'data-n-total')===4&&await num(page,'data-n-seguem')===2,
-       '+12h: ja fora 2, vencem 2, total 4, seguem 2');
-    const os=await page.locator('[data-projecao-lista] tbody tr td:nth-child(2)').allInnerTexts();
-    ok(os.join(',')==='D1,B1','a lista traz D1 e B1, do que vence primeiro ('+os.join(',')+')');
+    const d0=await page.locator('[data-projecao-dia]').inputValue(), h0=await page.locator('[data-projecao-hora]').inputValue();
+    const esperado=campo(Date.now()+86400000);
+    const dif=Math.abs(new Date(d0+'T'+h0).getTime()-new Date(esperado).getTime());
+    ok(d0===esperado.slice(0,10)&&dif<=120000,'abre em amanha, NESTA mesma hora e minuto ('+d0+' '+h0+'), sem 07:00');
+    ok(await page.locator('[data-ver]').count()===0,'nao ha mais as tres abas');
+    // +12h: ja fora A1 e F1; vencem D1 (2h50, GEOCALL) e B1 (8h)
+    await por(Date.now()+12*3600000);
+    ok(await num(page,'data-n-total')===4&&await num(page,'data-n-ja')===2&&await num(page,'data-n-vencem')===2&&await num(page,'data-n-seguem')===2,
+       '+12h: fora na data 4 (ja 2 + vencem 2), seguem 2');
+    ok(await oss()==='A1,F1,D1,B1','a lista traz TODOS os que estarao fora, do que virou primeiro ('+await oss()+')');
+    const sit=(await page.locator('[data-projecao-lista] tbody tr td:nth-child(2)').allInnerTexts()).join('|');
+    ok(sit==='já fora|já fora|vence até lá|vence até lá','a coluna Situacao separa os dois grupos ('+sit+')');
     ok(/1 dos que vencem/.test(await page.locator('[data-projecao-aprox]').innerText()),'avisa que 1 e pelo prazo do GEOCALL');
-    ok(/1 serviço\(s\) sem prazo/.test(await page.locator('[data-projecao]').innerText()),'diz que 1 ficou fora por nao ter prazo');
-    // a capa da Pendente diz o mesmo "fora" de agora
+    // hora e minuto escolhidos a dedo: um minuto antes e um depois de o B1 virar (competencia + 2880 min)
+    const viraB=new Date(); viraB.setSeconds(0,0); const viraBms=viraB.getTime()+480*60000;
+    await por(viraBms-2*60000);
+    ok(await oss()==='A1,F1,D1','dois minutos ANTES de o B1 virar ele nao esta ('+await oss()+')');
+    await por(viraBms+2*60000);
+    ok(await oss()==='A1,F1,D1,B1','dois minutos DEPOIS ele entra: o minuto escolhido vale');
+    ok((await page.locator('[data-n-total]').innerText()).includes(campo(viraBms+2*60000).slice(11,16)),'o cartao mostra a hora e o minuto escolhidos');
     // +72h: entra o C1
-    await page.locator('[data-projecao-campo]').fill(campo(Date.now()+72*3600000)); await page.waitForTimeout(300);
+    await por(Date.now()+72*3600000);
     ok(await num(page,'data-n-vencem')===3&&await num(page,'data-n-seguem')===1,'+72h: vencem 3, segue 1');
-    // familia
+    // VARIAS familias
     await page.locator('[data-fam="DESOBSTRUÇÃO"]').click(); await page.waitForTimeout(200);
-    ok((await page.locator('[data-projecao-lista] tbody tr').count())===1,'filtro por familia: so a DESOBSTRUCAO (1)');
-    await page.locator('[data-fam=""]').click();
-    // abas
-    await page.locator('[data-ver="ja"]').click(); await page.waitForTimeout(200);
-    ok((await page.locator('[data-projecao-lista] tbody tr[data-linha="ja"]').count())===2,'aba "ja fora": 2');
-    await page.locator('[data-ver="todos"]').click(); await page.waitForTimeout(200);
-    ok((await page.locator('[data-projecao-lista] tbody tr').count())===5,'aba "todos": 5');
-    // atalho
-    await page.locator('[data-atalho]',{hasText:'Daqui a 7 dias'}).click(); await page.waitForTimeout(200);
-    ok(await num(page,'data-n-vencem')===3,'atalho de 7 dias: ainda 3 (o de 9 dias nao entrou)');
-    await page.screenshot({path:'/home/claude/e2e/out/projecao.png'});
-    // planilha
+    ok(await oss()==='F1,D1','uma familia marcada: so a DESOBSTRUCAO ('+await oss()+')');
+    ok(await num(page,'data-n-total')===2&&await num(page,'data-n-ja')===1&&await num(page,'data-n-vencem')===1&&await num(page,'data-n-seguem')===1,'e os numeros acompanham: 2 = 1 + 1, segue 1');
+    await page.locator('[data-fam="VAZAMENTO DE ÁGUA"]').click(); await page.waitForTimeout(200);
+    ok(await page.locator('[data-fam][data-on="1"]').count()===2,'DUAS familias marcadas ao mesmo tempo');
+    ok(await oss()==='A1,F1,D1,B1,C1'&&await num(page,'data-n-total')===5,'a lista soma as duas ('+await oss()+')');
+    ok(/DESOBSTRUÇÃO, VAZAMENTO DE ÁGUA|VAZAMENTO DE ÁGUA, DESOBSTRUÇÃO/.test(await page.locator('[data-projecao-recorte]').innerText()),'a janela diz de quais familias sao os numeros');
+    await page.locator('[data-fam="DESOBSTRUÇÃO"]').click(); await page.waitForTimeout(200);
+    ok(await oss()==='A1,B1,C1','desmarcar uma deixa a outra ('+await oss()+')');
+    // planilha: leva o que esta na lista
+    ok(/Planilha \(3\)/.test(await page.locator('[data-projecao-planilha]').innerText()),'o botao da planilha diz quantas linhas leva (3)');
     const [dl]=await Promise.all([page.waitForEvent('download',{timeout:8000}).catch(()=>null),page.locator('[data-projecao-planilha]').click()]);
-    ok(!!dl&&/^projecao_todos_.*\.xlsx$/.test(dl.suggestedFilename()),'a planilha sai com o nome da lista ('+(dl&&dl.suggestedFilename())+')');
-    ok(/todos os que estarão fora \(5\)/.test(await page.locator('[data-projecao-planilha]').innerText()),'o botao diz qual lista leva: todos (5)');
-    await page.locator('[data-ver="vencem"]').click(); await page.waitForTimeout(200);
-    ok(/só os que vencem até lá \(3\)/.test(await page.locator('[data-projecao-planilha]').innerText()),'na aba Vencem: so os que vencem (3)');
-    const [dl2]=await Promise.all([page.waitForEvent('download',{timeout:8000}).catch(()=>null),page.locator('[data-projecao-planilha]').click()]);
-    ok(!!dl2&&/^projecao_vencem_/.test(dl2.suggestedFilename()),'e o arquivo chama projecao_vencem ('+(dl2&&dl2.suggestedFilename())+')');
+    ok(!!dl&&/^projecao_\d{4}-\d{2}-\d{2}_\d{2}h\d{2}\.xlsx$/.test(dl.suggestedFilename()),'a planilha sai ('+(dl&&dl.suggestedFilename())+')');
+    await page.locator('[data-fam=""]').click(); await page.waitForTimeout(200);
+    ok(await page.locator('[data-fam][data-on="1"]').count()===0&&await num(page,'data-n-total')===5,'"Todas as familias" limpa a escolha');
+    // atalho: soma a partir de agora, sem hora fixa
+    await page.locator('[data-atalho]',{hasText:'+7 dias'}).click(); await page.waitForTimeout(200);
+    ok(await num(page,'data-n-vencem')===3,'atalho +7 dias: ainda 3 (o de 9 dias nao entrou)');
+    { const d=await page.locator('[data-projecao-dia]').inputValue(), h=await page.locator('[data-projecao-hora]').inputValue();
+      const erro=Math.abs(new Date(d+'T'+h).getTime()-(Date.now()+7*86400000));
+      ok(erro<=120000,'o atalho poe daqui a 7 dias NESTA hora, nao numa hora fixa ('+d+' '+h+')'); }
+    await page.screenshot({path:'/home/claude/e2e/out/projecao.png'});
     // passado
-    await page.locator('[data-projecao-campo]').fill(campo(Date.now()-3*3600000)); await page.waitForTimeout(300);
+    await por(Date.now()-27*3600000);
     ok(await page.locator('[data-projecao-aviso]').count()===1&&await num(page,'data-n-vencem')===0,'data que ja passou: avisa, e nao inventa vencimento');
     await page.keyboard.press('Escape'); await page.waitForTimeout(200);
     ok(await page.locator('[data-projecao]').count()===0,'Esc fecha');
