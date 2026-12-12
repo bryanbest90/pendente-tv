@@ -26,7 +26,7 @@ async function cenario(nome,modo,confere){
   const ctx=await b.newContext({viewport:{width:1500,height:950}});
   const page=await ctx.newPage();
   const erros=[]; page.on('pageerror',e=>erros.push(e.message));
-  const est={modo,pedidos:0};
+  const est={modo,pedidos:0,funcao:0,piso:null,paginaComCorte:false};
   await page.addInitScript(([jwt])=>{ try{ sessionStorage.setItem('sabesp-auth-v1',JSON.stringify({access_token:jwt,refresh_token:'r',expires_at:Math.floor(Date.now()/1000)+86400,user:{id:'u-bryan'}})); }catch{} },[JWT]);
   await page.route(u=>/supabase\.co/.test(u.href),async route=>{
     const u=new URL(route.request().url()); const n=u.pathname.split('/').pop();
@@ -36,11 +36,18 @@ async function cenario(nome,modo,confere){
     if(n==='pendente_meta') return j([{id:1,updated_at:new Date().toISOString(),total_rows:0}]);
     if(n==='v_producao_periodo') return j([{tipo:'aberto'}]);
     const m=/(\d+)-(\d+)/.exec(route.request().headers()['range']||''); const a=m?+m[1]:0, z=m?+m[2]:999;
-    if(n==='v_producao_dia'){ est.pedidos++;
-      if(est.modo==='demora') return j({code:'57014',message:'canceling statement due to statement timeout'},500);
+    const DEMORA=[{code:'57014',message:'canceling statement due to statement timeout'},500];
+    const SEMFN=[{code:'PGRST202',message:'Could not find the function public.producao_dia_serie'},404];
+    if(n==='producao_dia_serie'){ est.funcao++;
+      if(est.modo==='demora') return j(...DEMORA);
+      if(est.modo==='recusa') return j({code:'42501',message:'permission denied for function producao_dia_serie'},403);
+      if(['semfuncao','ausente','pagina2'].includes(est.modo)) return j(...SEMFN);
+      const piso=u.searchParams.get('p_desde')||''; est.piso=piso;
+      return j(DADOS.v_producao_dia.filter(r=>!piso||r.dia>=piso),200);
+    }
+    if(n==='v_producao_dia'){ est.pedidos++; if(u.search.includes('dia=gte')) est.paginaComCorte=true;
       if(est.modo==='ausente') return j({code:'PGRST205',message:"Could not find the table 'public.v_producao_dia'"},404);
-      if(est.modo==='pagina2'&&a>0) return j({code:'57014',message:'canceling statement due to statement timeout'},500);
-      if(est.modo==='recusa') return j({code:'42501',message:'permission denied for view v_producao_dia'},403);
+      if(est.modo==='pagina2'&&a>0) return j(...DEMORA);
     }
     if(DADOS[n]){ let xs=DADOS[n];
       const piso=(u.searchParams.getAll('dia').find(v=>v.startsWith('gte.'))||'').slice(4);
@@ -64,35 +71,44 @@ const aviso=p=>p.locator('[data-serie-falha]');
 const legenda=async p=>(await p.innerText('body'));
 
 (async()=>{
-  await cenario('1. serie nova responde','ok',async p=>{
+  await cenario('1. a funcao responde: UM pedido','ok',async(p,est)=>{
     ok(await aviso(p).count()===0,'nenhum aviso');
     const t=await legenda(p); ok(/Sumiram/.test(t)&&!/Outro motivo/.test(t),'legenda do desenho novo (Sumiram, sem Outro motivo)');
+    ok(est.funcao===1&&est.pedidos===0,'um pedido a funcao, nenhuma pagina ('+est.funcao+' / '+est.pedidos+')');
+    ok(/^\d{4}-\d{2}-\d{2}$/.test(est.piso||''),'a funcao recebeu o piso ('+est.piso+')');
   });
-  await cenario('2. o banco demora (57014), e depois volta','demora',async(p,est)=>{
+  await cenario('2. banco SEM a funcao: le em paginas, sem o corte por data','semfuncao',async(p,est)=>{
+    ok(await aviso(p).count()===0,'nenhum aviso');
+    const t=await legenda(p); ok(/Sumiram/.test(t)&&!/Outro motivo/.test(t),'desenho novo');
+    ok(est.pedidos>=2,'leu em paginas ('+est.pedidos+')');
+    ok(est.paginaComCorte===false,'nenhuma pagina levou o filtro de data');
+  });
+  await cenario('3. a funcao demora (57014), e depois volta','demora',async(p,est)=>{
     ok(await aviso(p).getAttribute('data-serie-falha')==='demora','aviso diz DEMORA');
     const tx=await aviso(p).innerText();
     ok(/contagem antiga/.test(tx)&&/abaixo/.test(tx)&&/banco demorou/.test(tx),'texto: contagem antiga, abaixo, banco demorou');
     const t=await legenda(p); ok(/Outro motivo/.test(t)&&!/Sumiram/.test(t),'desenho ANTIGO na tela (Outro motivo)');
-    ok(est.pedidos===2,'a leitura teve a segunda chance e parou ('+est.pedidos+' pedidos)');
+    ok(est.funcao===2&&est.pedidos===0,'segunda chance na funcao e NENHUMA pagina depois ('+est.funcao+' / '+est.pedidos+')');
     est.modo='ok';
     await p.locator('[data-serie-reler]').click();
     await p.waitForTimeout(3000);
     ok(await aviso(p).count()===0,'depois do Tentar de novo: aviso some');
     const t2=await legenda(p); ok(/Sumiram/.test(t2)&&!/Outro motivo/.test(t2),'depois do Tentar de novo: desenho novo');
   });
-  await cenario('3. a view nao existe (o desfazer de 19/11)','ausente',async p=>{
+  await cenario('4. nem funcao nem view (o desfazer de 19/11)','ausente',async p=>{
     ok(await aviso(p).getAttribute('data-serie-falha')==='ausente','aviso diz AUSENTE');
     ok(await p.locator('[data-serie-reler]').count()===0,'sem botao de tentar de novo');
-    ok(/nao está no banco|não está no banco/.test(await aviso(p).innerText()),'texto: nao esta no banco');
+    ok(/não está no banco/.test(await aviso(p).innerText()),'texto: nao esta no banco');
     ok(/Outro motivo/.test(await legenda(p)),'desenho antigo na tela');
   });
-  await cenario('4. demora so na SEGUNDA pagina','pagina2',async p=>{
+  await cenario('5. sem funcao, e demora so na SEGUNDA pagina','pagina2',async p=>{
     ok(await aviso(p).getAttribute('data-serie-falha')==='demora','aviso diz DEMORA');
     ok(/Outro motivo/.test(await legenda(p)),'serie pela metade NAO e desenhada: desenho antigo inteiro');
   });
-  await cenario('5. o banco recusa com outro codigo','recusa',async p=>{
+  await cenario('6. o banco recusa a funcao com outro codigo','recusa',async(p,est)=>{
     ok(await aviso(p).getAttribute('data-serie-falha')==='outro','aviso diz OUTRO');
     ok(/42501/.test(await aviso(p).innerText()),'o codigo do banco aparece na tela');
+    ok(est.pedidos===0,'nao caiu nas paginas');
   });
   console.log(falhas?('\nFALHOU: '+falhas):'\nPASSOU');
   process.exit(falhas?1:0);

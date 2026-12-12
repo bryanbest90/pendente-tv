@@ -80,18 +80,17 @@ deles como estimativa.
 
 ## O que está aberto
 
-- **GRÁFICO DA PRODUÇÃO NA CONTAGEM ANTIGA (Bryan, 11/12/2026,
-  22:33) — o site passou a avisar; a causa no banco falta medir.**
-  Ele viu VAZAMENTO em 10/12 com 39 baixas no relatório do período e
-  36 no gráfico. O gráfico estava calado na reserva
-  (`v_carteira_movimento`; a dica mostrava "Outro motivo"), porque a
-  `v_producao_dia` não veio. Publicado: a faixa em cima do gráfico
-  diz que é a contagem antiga, o motivo, e tem "Tentar de novo".
-  **Falta:** ele dar F5 e dizer qual motivo a faixa mostra (ou se ela
-  some), e rodar o `sql/diag_producao.sql`. Se for demora, o conserto
-  é no banco — uma leitura só em vez de páginas, como a
-  `idg_periodo` — e só se escreve depois da medida. Ver "O gráfico
-  diz quando está na contagem antiga" no `CLAUDE.md`.
+- **GRÁFICO DA PRODUÇÃO NA CONTAGEM ANTIGA (Bryan, 11/12/2026) —
+  causa medida; falta ele rodar o `sql/producao_dia_leve.sql`.** Ele
+  viu VAZAMENTO em 10/12 com 39 baixas no relatório e 36 no gráfico: o
+  gráfico estava calado na reserva, porque a `v_producao_dia` passava
+  do limite de 8 s (o corte por data de 10/12 piorou cada pedido).
+  **Publicado:** o site tira o corte, e a faixa em cima do gráfico diz
+  quando ele está na contagem antiga e por quê. **O arquivo** deixa a
+  view mais leve e cria a função que entrega a série num pedido só;
+  ele confere linha a linha antes de valer. Preciso das quatro linhas
+  do resultado — a 3 traz o tempo no banco dele. Ver "A série do
+  gráfico vem num pedido só" no `CLAUDE.md`.
 
 - **"ABA HABILITADA = ACESSO A TUDO, MENOS IMPORTAR" (Bryan,
   11/12/2026) — conferido; dois arquivos esperando ele rodar.** O
@@ -407,10 +406,11 @@ poupa a recontagem inteira na conversa seguinte.
 
 <!-- RETRATO AUTOMATICO - nao edite daqui para baixo, o script reescreve -->
 
-_Retrato de 11/12/2026 22:42, escrito por `scripts/onde_paramos.sh`._
+_Retrato de 11/12/2026 22:58, escrito por `scripts/onde_paramos.sh`._
 
 ### Últimos 12 commits
 
+- `4f2466a` Produção: o gráfico avisa quando está na contagem antiga, e por quê — _11/12_
 - `4f532b4` Permissões: Etiquetas classifica à mão; fecha a pasta de fotos antiga — _11/12_
 - `c817198` Diagnóstico das abas: quem tem a aba consegue tudo, menos importar? — _11/12_
 - `d0334a6` em_rua: toda conta liberada passa a ler (só lia quem tem Importar) — _11/12_
@@ -422,7 +422,6 @@ _Retrato de 11/12/2026 22:42, escrito por `scripts/onde_paramos.sh`._
 - `714885e` Itinerário: o Sugerir passa a itinerar tudo, dividindo por proximidade — _11/12_
 - `6362fd9` Itinerário: clicar na família abre os serviços dela para marcar um por um — _11/12_
 - `d5345a5` Itinerário: "Logins e serviços" refeita em dois passos — escolhe o login, marca a família — _11/12_
-- `35de41a` Itinerário: janela "Logins e serviços" — o que cada login faz, por família — _11/12_
 
 ### Arquivos de SQL, do mais novo para o mais velho
 
@@ -449,7 +448,7 @@ mexido e ainda não rodado no Supabase é o que costuma faltar.
 
 - `CLAUDE.md` — 44 commits
 - `ONDE_PARAMOS.md` — 40 commits
-- `src/App.jsx` — 33 commits
+- `src/App.jsx` — 34 commits
 - `scripts/teste_visual/teste_sugerir.js` — 4 commits
 - `scripts/teste_visual/teste_escala.js` — 4 commits
 - `src/itinerarioDistribuir.js` — 3 commits

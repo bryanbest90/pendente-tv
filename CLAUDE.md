@@ -712,13 +712,66 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   **Para saber qual desenho está na tela sem ler código: "Sumiram" na
   legenda é o novo; "Outro motivo" é o antigo.**
 
-  **O QUE EU NÃO SEI: por que a `v_producao_dia` não veio no banco
-  dele.** O mais provável é demora (ela passa três vezes pela
-  `v_execucao_final`, é refeita a cada página de mil, e a `execucao`
-  quintuplicou em 07/12) — mas é suposição até a faixa dizer o motivo
-  na tela dele ou o `sql/diag_producao.sql` ser rodado. E os 3 de
-  diferença eu não listei um a um: "entraram e saíram no mesmo dia" é
-  a explicação esperada, não a conferida.
+  **A CAUSA ESTÁ MEDIDA** (`sql/diag_producao.sql`, rodado por ele em
+  11/12/2026, 22:47): a `v_producao_dia` passa CINCO vezes pela
+  `execucao` (180 mil linhas cada) e duas pelas fotos, 1,1 milhão de
+  blocos lidos por pedido. A view inteira levou 6,8 s na primeira
+  leitura; uma página de mil, 2,7 s; e **a página com o corte por
+  data, 8,7 s — acima do limite de 8 s.** E eram sete em fila.
+
+  **O corte por data (`pisoDaSerie`, 10/12) foi meu, e piorou cada
+  pedido em vez de aliviar.** Com o filtro `dia >= X` o Postgres o
+  empurra para dentro da view e escolhe outro caminho. Eu tinha
+  testado só com views de mentira no navegador, e escrito aqui mesmo
+  "o banco de verdade eu não medi". **Ressalva de método:** os 8,7 s
+  saíram de `EXPLAIN ANALYZE`, que pesa mais que a consulta comum, e
+  os 2,7 s de uma contagem simples — o tamanho exato da piora eu não
+  sei; que a série não chegava, a tela dele provou.
+
+- **A SÉRIE DO GRÁFICO VEM NUM PEDIDO SÓ, pela
+  `producao_dia_serie(desde)`, e a `v_producao_dia` calcula cada
+  pedaço UMA vez** (`sql/producao_dia_leve.sql` — é o arquivo VIVO
+  dessa view agora; o `sql/producao_dia.sql` fica como registro do
+  porquê das regras e ainda é quem cria a `v_producao_sumiram`).
+
+  **A view:** cada fonte virou um `WITH ... AS MATERIALIZED` — a série
+  de execuções e a lista dos que sumiram eram lidas duas vezes cada.
+  Três passadas pela `execucao` em vez de cinco, uma pelas fotos em
+  vez de duas. **Nenhuma regra foi copiada:** ela continua lendo as
+  mesmas cinco views. O `cob` (dia tem baixa?) continua lendo a
+  `v_execucao_final`, e NÃO a série: a série descarta baixa de
+  família ou ATC vazios, e um dia só com essas ficaria sem barra.
+  `CREATE OR REPLACE ... WITH (security_invoker = on)`, colunas
+  idênticas.
+
+  **A função:** só lê a view (`OFFSET 0` é a cerca que impede o
+  filtro de data de entrar nela), devolve um jsonb, roda como quem
+  chama, é GET. É criada DENTRO do bloco `DO`: falhando a
+  conferência, ela some junto.
+
+  **A conferência é por dado e mora no arquivo:** guarda as linhas de
+  antes, troca, compara linha a linha, confere que a função devolve o
+  que a view tem e que a conta logada recebe o mesmo que o dono. No
+  teste local, **onze sabotagens**, todas recusadas sem mudar nada. E
+  a lição de 09/12 se repetiu: tirar o `sumiu` das chaves passou como
+  "idêntica" na primeira vez, porque no dado de teste nenhuma chave
+  existia SÓ ali. Só com o caso montado ela acusou. **"Passou" só
+  vale se o teste tinha como falhar.**
+
+  **No site:** função primeiro; sem ela (404 / `PGRST202`), páginas
+  **sem o corte por data**; outra falha da função NÃO cai nas páginas
+  (se um pedido não passou, sete piores não passam) e vira a faixa
+  com o motivo. O desenho sai idêntico peça por peça nos dois
+  caminhos.
+
+  **O QUE EU NÃO SEI: quanto isso leva no banco dele.** No meu
+  Postgres a view foi de ~180 ms para ~100; a proporção deve valer, o
+  número não. A linha 3 do resultado do arquivo diz. **Se um pedido
+  só ainda ficar perto dos 8 s**, o passo seguinte é a
+  `v_execucao_final` ser calculada uma vez para as três leituras — e
+  isso exige trazer para dentro da view o miolo da `v_execucao_serie`
+  e da `v_producao_sumiram`, que é copiar regra; só com a medida na
+  mão. E os 3 de diferença de 10/12 continuam não listados um a um.
 
 ## IDG — a aba que estava lerda
 

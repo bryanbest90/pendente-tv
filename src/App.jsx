@@ -626,10 +626,37 @@ async function motivoDaSerie(r){
 }
 async function fetchProducaoDia(token,desde){
   const cab=token?authHeaders(token):HEADERS;
+  /* UMA LEITURA SÓ, pela `producao_dia_serie` (sql/producao_dia_leve.sql).
+     Medido no banco de verdade em 11/12/2026: cada página de mil
+     refaz a view inteira (2,7 a 8,7 s, contra o limite de 8 s) e eram
+     sete em fila — uma que estourasse derrubava a série e o gráfico
+     caía na contagem antiga. A função devolve tudo num pedido. É GET,
+     para ganhar a segunda chance do `fetch` quando o banco demora.
+
+     O DESFAZER ESTÁ AQUI: sem a função (404 / PGRST202) segue o
+     caminho de páginas, abaixo. Qualquer OUTRA falha dela é devolvida
+     com o motivo e NÃO cai nas páginas — se um pedido não passou,
+     sete piores não vão passar. */
+  {
+    const r=await fetch(SUPABASE_URL+"/rest/v1/rpc/producao_dia_serie"+(desde?"?p_desde="+desde:""),{headers:cab});
+    if(r.ok){
+      const d=await r.json();
+      if(Array.isArray(d)) return d;
+      return {falha:{tipo:"outro",detalhe:"a função respondeu num formato inesperado"}};
+    }
+    let cod=""; try{cod=String((await r.clone().json())?.code||"");}catch{/* corpo que não é JSON */}
+    if(!(r.status===404||cod==="PGRST202"||cod==="42883")) return {falha:await motivoDaSerie(r)};
+  }
+  /* AS PÁGINAS, SEM O CORTE POR DATA. O corte (`pisoDaSerie`) entrou
+     em 10/12 para pedir menos páginas, e a medida de 11/12 mostrou o
+     contrário do que eu esperava: com o filtro de data a página levou
+     8,7 s, e sem ele 2,7 s — o banco empurra o filtro para dentro da
+     view e escolhe um caminho pior. Aqui vêm mais páginas, cada uma
+     dentro do limite; o que é anterior à primeira foto o gráfico
+     ignora, como sempre ignorou. */
   const out=[];let from=0;const ps=1000;
-  const piso=desde?"&dia=gte."+desde:"";   // ver `pisoDaSerie`
   for(;;){
-    const r=await fetch(SUPABASE_URL+"/rest/v1/v_producao_dia?select=dia,unidade,familia,entraram,executados,nao_executados,sumiram,baixa_chegou"+piso+"&order=dia.asc,unidade.asc,familia.asc",
+    const r=await fetch(SUPABASE_URL+"/rest/v1/v_producao_dia?select=dia,unidade,familia,entraram,executados,nao_executados,sumiram,baixa_chegou&order=dia.asc,unidade.asc,familia.asc",
       {headers:{...cab,"Range":from+"-"+(from+ps-1)}});
     if(!r.ok&&r.status!==206) return {falha:await motivoDaSerie(r)};
     const d=await r.json();
