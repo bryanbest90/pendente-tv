@@ -945,9 +945,34 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   vemos, que colocamos uma data e hora; essa data e hora compara com
   todos os serviços na carteira atual e diz quais estarão vencidos na
   data e hora escolhidos".)* Fica na barra da Pendente; abre uma
-  janela com a data, quatro números (fora agora · vencem até lá · fora
-  na data · seguem no prazo), as famílias e a lista, do que vence
-  primeiro para o que vence por último. Tem planilha.
+  janela com a data e a hora, quatro números (fora na data · já fora
+  agora · vencem até lá · seguem no prazo), as famílias e a lista, do
+  que virou primeiro para o que vira por último. Tem planilha.
+
+- **TRÊS CORREÇÕES DELE, uma hora depois de ver — não desfazer.**
+  *(Bryan, 12/12/2026: "sempre deve estar selecionada a opção 'Todos
+  os que estarão fora', as outras duas opções podem ser excluídas.
+  Deve ser possível selecionar a hora e o minuto, não precisa pré
+  estabelecer a hora como 07:00. Também deve ser possível selecionar
+  mais de uma família".)*
+
+  1. **UMA LISTA SÓ: todos os que estarão fora na data** — os que já
+     estão e os que vencem até lá, juntos. Eu tinha feito três abas,
+     abrindo em "vencem até lá", por achar que essa era "a resposta";
+     o pedido dele sempre foi "quais estarão vencidos". A coluna
+     Situação ("já fora" / "vence até lá") é o que separa os dois, na
+     tela e na planilha. **Não trazer as abas de volta.**
+  2. **DATA E HORA SÃO DOIS CAMPOS, e nenhuma hora vem pré-escolhida.**
+     Abre em amanhã NESTA mesma hora e minuto. Os atalhos só somam
+     tempo a partir de agora (+12 h, +24 h, +48 h, +7 dias) — os de
+     hora fixa ("Amanhã 07:00", "Segunda 07:00", "Hoje 23:59") saíram.
+  3. **VÁRIAS FAMÍLIAS DE UMA VEZ.** Cada botão liga e desliga;
+     conjunto vazio é todas. **Os quatro números acompanham a
+     escolha**, e a janela escreve de quais famílias eles são: número
+     de todas em cima de uma lista de duas seria conta que não fecha.
+
+  A planilha leva exatamente a lista da tela, e o botão diz quantas
+  linhas ("Planilha (37)").
 
 - **A RÉGUA É A DA CARTEIRA, e a conta mora no `src/projecao.js`**
   (roda sozinha: `node scripts/teste_projecao.mjs`). Serviço na régua

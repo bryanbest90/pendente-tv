@@ -80,13 +80,13 @@ deles como estimativa.
 
 ## O que está aberto
 
-- **PROJEÇÃO DE VENCIDOS (Bryan, 12/12/2026) — publicada; falta ele
-  rodar o `sql/projecao.sql`.** Sem o SQL o botão não aparece para
-  ninguém (o site abre normal). O resultado do SQL diz quem ficou com
-  o botão; faltando o Walber ou o Yuri, é a caixinha "Projeção" da aba
-  Admin. Depois: F5 e olhar se os números fazem sentido na carteira
-  de verdade — principalmente os serviços marcados com "G", cuja hora
-  é aproximada. Ver "Projeção de vencidos" no `CLAUDE.md`.
+- **PROJEÇÃO DE VENCIDOS (Bryan, 12/12/2026) — no ar e em uso, já
+  com as três correções dele** (uma lista só, data e hora separadas
+  sem hora fixa, várias famílias). Ele rodou o `sql/projecao.sql`.
+  Falta ouvir se os números batem com a carteira de verdade —
+  principalmente os serviços marcados com "G", cuja hora é
+  aproximada — e o que ele achou "estranho" na primeira planilha, que
+  ele não chegou a dizer. Ver "Projeção de vencidos" no `CLAUDE.md`.
 
 - **GRÁFICO DA PRODUÇÃO NA CONTAGEM ANTIGA (Bryan, 11/12/2026) —
   causa medida; falta ele rodar o `sql/producao_dia_leve.sql`.** Ele
@@ -418,6 +418,7 @@ _Retrato de 12/12/2026 15:24, escrito por `scripts/onde_paramos.sh`._
 
 ### Últimos 12 commits
 
+- `0be9970` Projeção: uma lista só, data e hora separadas, várias famílias — _12/12_
 - `8e41098` Projeção: o botão da planilha diz qual lista leva — _12/12_
 - `289b4ad` Projeção: o que estará vencido numa data e hora à frente — _12/12_
 - `4062bfb` Produção: a série do gráfico num pedido só, e a view calcula cada pedaço uma vez — _11/12_
@@ -429,7 +430,6 @@ _Retrato de 12/12/2026 15:24, escrito por `scripts/onde_paramos.sh`._
 - `c6cd067` Itinerário: uma tela só para quem faz o quê — sai o botão Frentes — _11/12_
 - `def92e0` Mapa: ponto fora do prazo do mesmo tamanho do ponto no prazo — _11/12_
 - `56302ba` Itinerário: serviço solto vai para o login mais perto, e a lista sai em grupos — _11/12_
-- `146fad9` Itinerário: distância pela rua, rota só por proximidade e link pronto do Maps — _11/12_
 
 ### Arquivos de SQL, do mais novo para o mais velho
 
@@ -455,15 +455,15 @@ mexido e ainda não rodado no Supabase é o que costuma faltar.
 ### Mexido nos últimos 7 dias
 
 - `CLAUDE.md` — 46 commits
-- `ONDE_PARAMOS.md` — 43 commits
-- `src/App.jsx` — 37 commits
+- `ONDE_PARAMOS.md` — 44 commits
+- `src/App.jsx` — 38 commits
 - `scripts/teste_visual/teste_sugerir.js` — 4 commits
 - `scripts/teste_visual/teste_escala.js` — 4 commits
 - `src/itinerarioDistribuir.js` — 3 commits
+- `scripts/teste_visual/teste_projecao.js` — 3 commits
 - `scripts/teste_visual/teste_mapa_grande.js` — 3 commits
+- `src/projecao.js` — 2 commits
 - `sql/mapa_padrao.sql` — 2 commits
 - `sql/historico_ponto.sql` — 2 commits
 - `sql/fechar_escrita.sql` — 2 commits
-- `sql/exec_abas.sql` — 2 commits
-- `sql/diag_convias.sql` — 2 commits
 
