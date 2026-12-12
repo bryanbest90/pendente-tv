@@ -80,6 +80,14 @@ deles como estimativa.
 
 ## O que está aberto
 
+- **PROJEÇÃO DE VENCIDOS (Bryan, 12/12/2026) — publicada; falta ele
+  rodar o `sql/projecao.sql`.** Sem o SQL o botão não aparece para
+  ninguém (o site abre normal). O resultado do SQL diz quem ficou com
+  o botão; faltando o Walber ou o Yuri, é a caixinha "Projeção" da aba
+  Admin. Depois: F5 e olhar se os números fazem sentido na carteira
+  de verdade — principalmente os serviços marcados com "G", cuja hora
+  é aproximada. Ver "Projeção de vencidos" no `CLAUDE.md`.
+
 - **GRÁFICO DA PRODUÇÃO NA CONTAGEM ANTIGA (Bryan, 11/12/2026) —
   causa medida; falta ele rodar o `sql/producao_dia_leve.sql`.** Ele
   viu VAZAMENTO em 10/12 com 39 baixas no relatório e 36 no gráfico: o
@@ -406,10 +414,11 @@ poupa a recontagem inteira na conversa seguinte.
 
 <!-- RETRATO AUTOMATICO - nao edite daqui para baixo, o script reescreve -->
 
-_Retrato de 11/12/2026 22:58, escrito por `scripts/onde_paramos.sh`._
+_Retrato de 12/12/2026 14:24, escrito por `scripts/onde_paramos.sh`._
 
 ### Últimos 12 commits
 
+- `4062bfb` Produção: a série do gráfico num pedido só, e a view calcula cada pedaço uma vez — _11/12_
 - `4f2466a` Produção: o gráfico avisa quando está na contagem antiga, e por quê — _11/12_
 - `4f532b4` Permissões: Etiquetas classifica à mão; fecha a pasta de fotos antiga — _11/12_
 - `c817198` Diagnóstico das abas: quem tem a aba consegue tudo, menos importar? — _11/12_
@@ -421,13 +430,13 @@ _Retrato de 11/12/2026 22:58, escrito por `scripts/onde_paramos.sh`._
 - `146fad9` Itinerário: distância pela rua, rota só por proximidade e link pronto do Maps — _11/12_
 - `714885e` Itinerário: o Sugerir passa a itinerar tudo, dividindo por proximidade — _11/12_
 - `6362fd9` Itinerário: clicar na família abre os serviços dela para marcar um por um — _11/12_
-- `d5345a5` Itinerário: "Logins e serviços" refeita em dois passos — escolhe o login, marca a família — _11/12_
 
 ### Arquivos de SQL, do mais novo para o mais velho
 
 A data é a do último commit que mexeu no arquivo. Arquivo novo ou
 mexido e ainda não rodado no Supabase é o que costuma faltar.
 
+- `sql/producao_dia_leve.sql` — 11/12/2026
 - `sql/fechar_pasta_fotos.sql` — 11/12/2026
 - `sql/escala_logins.sql` — 11/12/2026
 - `sql/em_rua_ler.sql` — 11/12/2026
@@ -442,13 +451,12 @@ mexido e ainda não rodado no Supabase é o que costuma faltar.
 - `sql/ligacao_rua_pronta.sql` — 09/12/2026
 - `sql/ligacao_apelidos.sql` — 09/12/2026
 - `sql/historico_ponto.sql` — 09/12/2026
-- `sql/fechar_rotinas.sql` — 09/12/2026
 
 ### Mexido nos últimos 7 dias
 
-- `CLAUDE.md` — 44 commits
-- `ONDE_PARAMOS.md` — 40 commits
-- `src/App.jsx` — 34 commits
+- `CLAUDE.md` — 45 commits
+- `ONDE_PARAMOS.md` — 41 commits
+- `src/App.jsx` — 35 commits
 - `scripts/teste_visual/teste_sugerir.js` — 4 commits
 - `scripts/teste_visual/teste_escala.js` — 4 commits
 - `src/itinerarioDistribuir.js` — 3 commits

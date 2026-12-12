@@ -1,6 +1,7 @@
 import React, { useState, useCallback, useRef, useMemo, useEffect } from "react";
 import { MAPA_SETORES, PROJ } from "./data/mapaSetores";
 import { tempo } from "./prazo.js";
+import { projetar, dataHoraBR, paraCampo } from "./projecao.js";
 import { XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Area, AreaChart, ComposedChart, Bar as RBar, Line as RLine } from "recharts";
 
 import { SUPABASE_URL, SUPABASE_KEY, HEADERS, authHeaders, usarSessao } from "./supabase.js";
@@ -1034,7 +1035,11 @@ async function fetchPerfil(tok){
      rodou o sql/admin_acesso.sql continuaria entrando normalmente. */
   /* `visual_novo` (10/12/2026): mesmo degrau, mesma razão. Sem a
      coluna, esta primeira tentativa é recusada e a de baixo entra. */
-  return (await puxar(base+",pode_analise,analise_admin,pode_convias,admin,visual_novo,"+abas))
+  /* `pode_projecao` (12/12/2026): mesmo degrau, mesma razão. Sem o
+     sql/projecao.sql a primeira tentativa é recusada e a de baixo
+     entra — o site abre igual, só sem o botão Projeção. */
+  return (await puxar(base+",pode_analise,analise_admin,pode_convias,admin,visual_novo,pode_projecao,"+abas))
+      ?? (await puxar(base+",pode_analise,analise_admin,pode_convias,admin,visual_novo,"+abas))
       ?? (await puxar(base+",pode_analise,analise_admin,pode_convias,admin,"+abas))
       ?? (await puxar(base+",pode_analise,analise_admin,pode_convias,admin"))
       ?? (await puxar(base+",pode_analise,analise_admin,pode_convias"))
@@ -6600,6 +6605,169 @@ function openComgas(addr){
   setTimeout(tryFill, 2000);
 }
 
+/* ── PROJEÇÃO ─────────────────────────────────────────────
+   "Um botão que só eu, walber e yuri vemos, que colocamos uma data e
+    hora; essa data e hora compara com todos os serviços na carteira
+    atual e diz quais estarão vencidos na data e hora escolhidos."
+                                              (Bryan, 12/12/2026)
+
+   A conta é a do `src/projecao.js`, com a MESMA régua da carteira.
+   Recebe as linhas que a Pendente está mostrando (unidade da lateral,
+   famílias da carteira, serviços desmarcados fora) — então "fora do
+   prazo agora" daqui é o número da capa.
+
+   Duas coisas a janela diz, porque são o limite da conta:
+   · ela supõe que nada será executado até lá, e não sabe o que ainda
+     vai entrar;
+   · serviço fora da régua do contrato (o "G" da tabela) só tem o
+     residual do GEOCALL — a hora dele é aproximada. */
+function ProjecaoModal({rows,updatedAt,unidadeLabel,filtrado,onClose}){
+  const agora=useMemo(()=>Date.now(),[]);
+  const noDia=(dias,h,m)=>{const d=new Date(agora);d.setDate(d.getDate()+dias);d.setHours(h,m,0,0);return d.getTime();};
+  const proximaSegunda=()=>{const d=new Date(agora);const falta=((8-d.getDay())%7)||7;return noDia(falta,7,0);};
+  const [campo,setCampo]=useState(()=>paraCampo(noDia(1,7,0)));
+  const [ver,setVer]=useState("vencem");          // vencem | ja | todos
+  const [fam,setFam]=useState(null);
+  const alvo=useMemo(()=>{const t=new Date(campo).getTime();return Number.isFinite(t)?t:null;},[campo]);
+  const noPassado=alvo!==null&&alvo<=agora;
+
+  useEffect(()=>{const esc=e=>{if(e.key==="Escape")onClose();};
+    window.addEventListener("keydown",esc);return()=>window.removeEventListener("keydown",esc);},[onClose]);
+
+  const p=useMemo(()=>{
+    const gravada=Date.parse(updatedAt||"");
+    return projetar(rows,alvo===null||noPassado?agora:alvo,
+      {regua:REGUA_ISAP,norm,dataBR,gravadaMs:Number.isFinite(gravada)?gravada:agora});
+  },[rows,alvo,noPassado,agora,updatedAt]);
+
+  const porFamilia=useMemo(()=>{
+    const m=new Map();
+    const g=n=>m.get(n)||(m.set(n,{nome:n,vencem:0,ja:0}),m.get(n));
+    p.vencem.forEach(x=>g(String(x.r["Família"]||"—").trim()).vencem++);
+    p.jaFora.forEach(x=>g(String(x.r["Família"]||"—").trim()).ja++);
+    return [...m.values()].sort((a,b)=>b.vencem-a.vencem||b.ja-a.ja||a.nome.localeCompare(b.nome));
+  },[p]);
+
+  const lista=useMemo(()=>{
+    const base=ver==="vencem"?p.vencem:ver==="ja"?p.jaFora:[...p.vencem,...p.jaFora].sort((a,b)=>a.viraMs-b.viraMs);
+    return fam?base.filter(x=>String(x.r["Família"]||"—").trim()===fam):base;
+  },[p,ver,fam]);
+
+  const unidadeDe=r=>UNITS.find(u=>u.atc===Number(r["ATC"]))?.label||String(r["ATC"]||"");
+  const enderecoDe=r=>`${String(r["Endereço"]||"").trim()}, ${r["Número"]??""}${r["Complemento"]?" - "+String(r["Complemento"]).trim():""}`;
+  const quandoTxt=alvo!==null?dataHoraBR(alvo):"";
+
+  const baixar=async()=>{
+    if(!lista.length) return;
+    const XLSX=await lerXLSX();
+    const linhas=lista.map(x=>({
+      "Vence em":dataHoraBR(x.viraMs),
+      "Situação":tempo(x.r["Tempo Residual"])==="fora"?"já fora do prazo":"vence até "+quandoTxt,
+      "OS":x.r["Número OS"],"Serviço":x.r["TSS"],"Família":x.r["Família"],
+      "Endereço":enderecoDe(x.r),"Bairro":x.r["Bairro"],"Município":x.r["Município"],"Unidade":unidadeDe(x.r),"Setor":x.r["SF"],
+      "Prazo de":x.regua==="IDG"?"contrato":"GEOCALL (hora aproximada)",
+      "Falta agora":x.r["Tempo Residual"]}));
+    const wb=XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(linhas),"Projeção");
+    XLSX.writeFile(wb,`projecao_${campo.replace(/[:T]/g,"-")}.xlsx`);
+  };
+
+  const atalho=(rotulo,ms)=>{const on=campo===paraCampo(ms);
+    return <button key={rotulo} data-atalho onClick={()=>setCampo(paraCampo(ms))}
+      style={{fontSize:11.5,fontWeight:600,cursor:"pointer",padding:"4px 10px",borderRadius:6,
+        border:`1px solid ${on?A(C.amber,"88"):C.border}`,background:on?C.amberBg:"transparent",color:on?C.amber:C.textMuted}}>{rotulo}</button>;};
+  const cartao=(rotulo,n,cor,sub,attr)=><div {...{[attr]:n}} style={{flex:"1 1 150px",padding:"10px 14px",borderRadius:10,border:`1px solid ${C.border}`,background:C.cardAlt}}>
+    <div style={{fontSize:11,color:C.textDim,fontWeight:600}}>{rotulo}</div>
+    <div style={{...numStyle,fontSize:26,fontWeight:700,color:cor,lineHeight:1.2}}>{n}</div>
+    <div style={{fontSize:10.5,color:C.textDim}}>{sub}</div></div>;
+  const aba=(id,rotulo,n)=><button key={id} data-ver={id} onClick={()=>setVer(id)}
+    style={{fontSize:12,fontWeight:700,cursor:"pointer",padding:"5px 12px",borderRadius:6,
+      border:`1px solid ${ver===id?A(C.accent,"77"):C.border}`,background:ver===id?C.accentBg:"transparent",color:ver===id?C.accent:C.textMuted}}>
+    {rotulo} <span style={numStyle}>{n}</span></button>;
+  const td={padding:"7px 10px",borderBottom:`1px solid ${C.border}`,fontSize:12};
+  const th={padding:"6px 10px",fontSize:11,fontWeight:600,color:C.textDim,textAlign:"left",borderBottom:`1px solid ${C.border}`,position:"sticky",top:0,background:C.card};
+
+  return <div onClick={onClose} style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.7)",zIndex:1000,display:"flex",alignItems:"center",justifyContent:"center",padding:16,backdropFilter:"blur(4px)"}}>
+    <div data-projecao onClick={e=>e.stopPropagation()} style={{background:C.card,borderRadius:16,border:`1px solid ${A(C.amber,"44")}`,width:"100%",maxWidth:1180,maxHeight:"90vh",display:"flex",flexDirection:"column",overflow:"hidden",animation:"modalIn 0.2s ease",fontFamily:FONTE_UI,color:C.text}}>
+      <div style={{padding:"14px 20px",borderBottom:`1px solid ${C.border}`,display:"flex",alignItems:"center",justifyContent:"space-between",gap:12,flexShrink:0}}>
+        <div>
+          <div style={{fontSize:16,fontWeight:700}}>Projeção de vencidos <span style={{fontSize:12,fontWeight:600,color:C.accent,marginLeft:6}}>{unidadeLabel}</span></div>
+          <div style={{fontSize:12,color:C.textDim,marginTop:2}}>O que estará fora do prazo na data e hora escolhidas, se nada for executado até lá. O que entrar depois de agora não aparece aqui.</div>
+        </div>
+        <button onClick={onClose} style={{padding:"6px 14px",borderRadius:8,fontSize:12,fontWeight:700,cursor:"pointer",background:"transparent",color:C.textMuted,border:`1px solid ${C.border}`,whiteSpace:"nowrap"}}>✕ Fechar</button>
+      </div>
+
+      <div style={{padding:"12px 20px",display:"flex",alignItems:"center",gap:10,flexWrap:"wrap",borderBottom:`1px solid ${C.border}`,flexShrink:0}}>
+        <label style={{display:"flex",alignItems:"center",gap:8,fontSize:13,fontWeight:600}}>Vencidos em
+          <input data-projecao-campo type="datetime-local" value={campo} min={paraCampo(agora)} onChange={e=>setCampo(e.target.value)}
+            style={{fontSize:14,fontFamily:FONTE_NUM,fontWeight:700,color:C.amber,background:C.amberBg,border:`1px solid ${A(C.amber,"66")}`,borderRadius:8,padding:"6px 10px",colorScheme:"var(--c-scheme)"}}/>
+        </label>
+        {atalho("Hoje 23:59",noDia(0,23,59))}{atalho("Amanhã 07:00",noDia(1,7,0))}{atalho("Segunda 07:00",proximaSegunda())}{atalho("Daqui a 7 dias",agora+7*86400000)}
+        <button data-projecao-planilha onClick={baixar} disabled={!lista.length} style={{marginLeft:"auto",fontSize:12,fontWeight:700,cursor:lista.length?"pointer":"default",opacity:lista.length?1:.45,padding:"6px 14px",borderRadius:8,border:`1px solid ${A(C.green,"66")}`,background:"transparent",color:C.green}}>⤓ Planilha</button>
+      </div>
+
+      <div style={{overflowY:"auto",padding:"14px 20px"}}>
+        {alvo===null&&<div data-projecao-aviso style={{fontSize:13,color:C.amber,marginBottom:12}}>Escolha a data e a hora.</div>}
+        {noPassado&&<div data-projecao-aviso style={{fontSize:13,color:C.amber,marginBottom:12}}>Essa data e hora já passaram. Escolha uma à frente de agora — abaixo está a carteira como está neste momento.</div>}
+        <div style={{display:"flex",gap:10,flexWrap:"wrap",marginBottom:10}}>
+          {cartao("Fora do prazo agora",p.jaFora.length,C.red,"o mesmo número da tela","data-n-ja")}
+          {cartao("Vencem até lá",p.vencem.length,C.amber,"hoje estão dentro do prazo","data-n-vencem")}
+          {cartao(noPassado||alvo===null?"Fora do prazo":"Fora do prazo em "+quandoTxt,p.jaFora.length+p.vencem.length,C.red,"a soma dos dois","data-n-total")}
+          {cartao("Seguem no prazo",p.seguem,C.green,"mesmo sem ninguém mexer","data-n-seguem")}
+        </div>
+        <div style={{fontSize:11.5,color:C.textDim,lineHeight:1.55,marginBottom:12}}>
+          {p.aproximados>0&&<span data-projecao-aprox>{p.aproximados} dos que vencem estão fora da régua do contrato (o <b style={{color:C.textMuted}}>G</b> da tabela): a hora deles sai do prazo do GEOCALL e é aproximada. </span>}
+          {p.semPrazo>0&&<span>{p.semPrazo} serviço(s) sem prazo nenhum ficaram fora da conta. </span>}
+          {filtrado&&<span style={{color:C.amber}}>A tela está com filtro (data de entrada ou serviço desmarcado): a projeção vale só para o que está aparecendo. </span>}
+        </div>
+
+        {porFamilia.length>0&&<div style={{display:"flex",gap:6,flexWrap:"wrap",marginBottom:12}}>
+          <button data-fam="" onClick={()=>setFam(null)} style={{fontSize:11.5,fontWeight:700,cursor:"pointer",padding:"4px 10px",borderRadius:6,border:`1px solid ${!fam?A(C.accent,"77"):C.border}`,background:!fam?C.accentBg:"transparent",color:!fam?C.accent:C.textMuted}}>Todas as famílias</button>
+          {porFamilia.map(f=><button key={f.nome} data-fam={f.nome} onClick={()=>setFam(fam===f.nome?null:f.nome)}
+            title={`${f.nome}: ${f.vencem} vencem até lá, ${f.ja} já estão fora`}
+            style={{fontSize:11.5,fontWeight:600,cursor:"pointer",padding:"4px 10px",borderRadius:6,border:`1px solid ${fam===f.nome?A(C.accent,"77"):C.border}`,background:fam===f.nome?C.accentBg:"transparent",color:fam===f.nome?C.accent:C.text}}>
+            {f.nome} <span style={{...numStyle,color:C.amber,fontWeight:700,marginLeft:4}}>+{f.vencem}</span>
+            <span style={{...numStyle,color:C.red,marginLeft:6}}>{f.ja}</span></button>)}
+          <span style={{fontSize:11,color:C.textDim,alignSelf:"center",marginLeft:4}}>
+            <b style={{color:C.amber}}>+N</b> vencem até lá · <b style={{color:C.red}}>N</b> já estão fora</span>
+        </div>}
+
+        <div style={{display:"flex",gap:6,flexWrap:"wrap",marginBottom:8,alignItems:"center"}}>
+          {aba("vencem","Vencem até lá",fam?p.vencem.filter(x=>String(x.r["Família"]||"—").trim()===fam).length:p.vencem.length)}
+          {aba("ja","Já fora do prazo",fam?p.jaFora.filter(x=>String(x.r["Família"]||"—").trim()===fam).length:p.jaFora.length)}
+          {aba("todos","Todos os que estarão fora",(fam?[...p.vencem,...p.jaFora].filter(x=>String(x.r["Família"]||"—").trim()===fam):[...p.vencem,...p.jaFora]).length)}
+          <span style={{fontSize:11,color:C.textDim,marginLeft:6}}>do que vence primeiro para o que vence por último</span>
+        </div>
+
+        {lista.length===0
+          ? <div data-projecao-vazio style={{fontSize:13,color:C.textDim,padding:"18px 0"}}>
+              {ver==="vencem"?"Nenhum serviço que hoje está dentro do prazo vence até essa data e hora.":"Nada nesta lista."}</div>
+          : <table data-projecao-lista style={{width:"100%",borderCollapse:"collapse"}}>
+              <thead><tr>
+                <th style={th}>Vence em</th><th style={th}>OS</th><th style={th}>Serviço</th><th style={th}>Família</th>
+                <th style={th}>Endereço</th><th style={th}>Bairro</th><th style={th}>Unidade</th>
+              </tr></thead>
+              <tbody>{lista.map((x,i)=>{const ja=tempo(x.r["Tempo Residual"])==="fora";
+                return <tr key={i} data-linha={ja?"ja":"vence"}>
+                  <td style={{...td,...numStyle,fontWeight:700,whiteSpace:"nowrap",color:ja?C.red:C.amber}}>
+                    {dataHoraBR(x.viraMs)}
+                    {x.regua==="IDG"
+                      ? <span style={{marginLeft:5,fontSize:9,color:C.textDim,verticalAlign:"super",letterSpacing:0.3}}>IDG</span>
+                      : <span title="Fora da régua do contrato: hora calculada pelo prazo do GEOCALL, aproximada" style={{marginLeft:5,fontSize:9,color:C.textDim,verticalAlign:"super"}}>G</span>}
+                  </td>
+                  <td style={{...td,...numStyle,fontWeight:600,color:C.accent,whiteSpace:"nowrap"}}>{x.r["Número OS"]}</td>
+                  <td style={{...td,maxWidth:230,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}} title={x.r["TSS"]}>{x.r["TSS"]}</td>
+                  <td style={{...td,color:C.textMuted,whiteSpace:"nowrap"}}>{x.r["Família"]}</td>
+                  <td style={td}>{enderecoDe(x.r)}</td>
+                  <td style={{...td,color:C.textMuted}}>{x.r["Bairro"]}</td>
+                  <td style={{...td,color:C.textMuted,whiteSpace:"nowrap"}}>{unidadeDe(x.r)}</td>
+                </tr>;})}</tbody>
+            </table>}
+      </div>
+    </div>
+  </div>;
+}
+
 function GasAlertModal({alerts,onIgnore,onClose}){
   const [sortCol,setSortCol]=useState("matched");
   const [sortAsc,setSortAsc]=useState(true);
@@ -7403,6 +7571,11 @@ const PERMISSOES=[
   {k:"analise_admin",t:"Análise — pedir",d:"pedir coleta e apagar pedido"},
   {k:"pode_convias", t:"CONVIAS",        d:"o que a prefeitura cobra"},
   {k:"admin",        t:"Admin",          d:"dá acesso aos outros"},
+  /* `opcional`: a coluna só existe depois do sql/projecao.sql — sem
+     ela a aba Admin lê a lista sem esta caixinha, em vez de parar.
+     `soConta`: não entra no convite (a tabela `convite` e a rotina que
+     cria o perfil não conhecem a coluna); marca-se na conta, depois. */
+  {k:"pode_projecao",t:"Projeção",       d:"o botão que mostra o que estará vencido numa data à frente",opcional:true,soConta:true},
 ];
 
 /* ── A ABA ADMIN ──────────────────────────────────────────
@@ -7459,6 +7632,7 @@ function AdminView({sess}){
   const [erro,setErro]=useState(""); const [recado,setRecado]=useState("");
   const [salvando,setSalvando]=useState(null);
   const [novo,setNovo]=useState({email:"",nome:""});
+  const [semOpcionais,setSemOpcionais]=useState(false);
   /* O MAPA VEM MARCADO E NÃO DESMARCA NO CONVITE: toda conta nasce
      com ele (gatilho do sql/mapa_padrao.sql), então caixinha
      desmarcável aqui seria uma promessa que o banco não cumpre. É o
@@ -7472,11 +7646,21 @@ function AdminView({sess}){
     setErro("");
     try{
       const h=authHeaders(sess?.access_token);
-      const cols="id,email,nome,criado_em,"+PERMISSOES.map(p=>p.k).join(",");
-      const [a,b]=await Promise.all([
-        fetch(`${SUPABASE_URL}/rest/v1/perfis?select=${cols}&order=email.asc`,{headers:h}),
+      const colsDe=lista=>"id,email,nome,criado_em,"+lista.map(p=>p.k).join(",");
+      let [a,b]=await Promise.all([
+        fetch(`${SUPABASE_URL}/rest/v1/perfis?select=${colsDe(PERMISSOES)}&order=email.asc`,{headers:h}),
         fetch(`${SUPABASE_URL}/rest/v1/convite?select=*&order=criado_em.desc`,{headers:h}),
       ]);
+      /* Coluna que não existe faz o PostgREST recusar a lista INTEIRA.
+         Uma caixinha nova não pode derrubar o Admin de quem ainda não
+         rodou o SQL dela: lê de novo só com as de sempre, e a caixinha
+         some da tabela até a coluna existir. */
+      let faltam=false;
+      if(!a.ok&&PERMISSOES.some(p=>p.opcional)){
+        const a2=await fetch(`${SUPABASE_URL}/rest/v1/perfis?select=${colsDe(PERMISSOES.filter(p=>!p.opcional))}&order=email.asc`,{headers:h});
+        if(a2.ok){a=a2;faltam=true;}
+      }
+      setSemOpcionais(faltam);
       if(!a.ok) throw new Error("não consegui ler a lista — rode o sql/admin_acesso.sql");
       setGente(await a.json());
       setConvites(b.ok?await b.json():[]);
@@ -7538,6 +7722,8 @@ function AdminView({sess}){
     onChange={e=>aoMudar(e.target.checked)} style={{cursor:"pointer",accentColor:C.accent}}/>;
   const pendentes=convites.filter(c=>!c.usado_em);
   const semConvite=(gente||[]).filter(p=>!PERMISSOES.some(x=>p[x.k]));
+  const permTabela=PERMISSOES.filter(p=>!(p.opcional&&semOpcionais));
+  const permConvite=PERMISSOES.filter(p=>!p.soConta);
 
   return <div>
     {erro&&<div style={{fontSize:12.5,color:C.red,background:C.redBg,border:`1px solid ${C.redBorder}`,
@@ -7555,7 +7741,7 @@ function AdminView({sess}){
       <table style={{width:"100%",borderCollapse:"collapse",fontSize:11.5,minWidth:720}}>
         <thead><tr style={{color:C.textDim,textAlign:"left"}}>
           <th style={{padding:"4px 8px 8px 0",fontWeight:600}}>pessoa</th>
-          {PERMISSOES.map(p=><th key={p.k} title={p.d}
+          {permTabela.map(p=><th key={p.k} title={p.d}
             style={{padding:"4px 6px 8px",fontWeight:600,textAlign:"center",whiteSpace:"nowrap"}}>
             {p.t}</th>)}
         </tr></thead>
@@ -7566,10 +7752,10 @@ function AdminView({sess}){
               <div style={{color:C.text}}>{p.nome||"—"}</div>
               <div style={{color:C.textDim,fontSize:10.5}}>{p.email}</div>
             </td>
-            {PERMISSOES.map(x=><td key={x.k} style={{textAlign:"center",padding:"7px 6px"}}>
+            {permTabela.map(x=><td key={x.k} data-perm={x.k} style={{textAlign:"center",padding:"7px 6px"}}>
               {cx(p[x.k],v=>mudar(p,x.k,v),`${x.t} — ${x.d}`)}</td>)}
           </tr>)}
-          {gente&&!gente.length&&<tr><td colSpan={PERMISSOES.length+1}
+          {gente&&!gente.length&&<tr><td colSpan={permTabela.length+1}
             style={{padding:"10px 0",color:C.textDim}}>Ninguém ainda.</td></tr>}
         </tbody>
       </table>
@@ -7597,7 +7783,7 @@ function AdminView({sess}){
             color:C.text,border:`1px solid ${C.border}`}}/>
       </div>
       <div style={{display:"flex",gap:14,flexWrap:"wrap",marginBottom:11}}>
-        {PERMISSOES.map(p=>p.k==="pode_mapa"
+        {permConvite.map(p=>p.k==="pode_mapa"
           ? <label key={p.k} title="Toda conta já nasce vendo o Pendente e o Mapa"
               style={{display:"flex",gap:5,alignItems:"center",fontSize:11.5,color:C.textDim}}>
               <input type="checkbox" checked readOnly disabled style={{accentColor:C.accent}}/> {p.t}
@@ -13321,6 +13507,7 @@ export default function App(){
   const [historico,setHistorico]=useState(null);
   const [entradaSerie,setEntradaSerie]=useState(null);   // v_entrada_serie; null = view não existe
   const [showGasModal,setShowGasModal]=useState(false);
+  const [showProjecao,setShowProjecao]=useState(false);
   const [notas,setNotas]=useState([]);
   const [showNotas,setShowNotas]=useState(false);
   const [showOuvRodar,setShowOuvRodar]=useState(false);
@@ -14083,6 +14270,13 @@ export default function App(){
                   style={{fontSize:12,color:C.textMuted,cursor:uploading?"default":"pointer",fontWeight:600,padding:"4px 12px",
                     borderRadius:6,border:`1px solid ${C.border}`,background:"transparent",opacity:uploading?0.5:1}}>
                   {uploading?"Enviando…":"📥 Importar pendente"}</button></>}
+              {/* PROJEÇÃO — só quem tem a caixinha (12/12/2026: "um botão
+                  que só eu, walber e yuri vemos"). A trava é da TELA: a
+                  conta sai da carteira e dos prazos que toda conta já
+                  lê, então não há dado novo para o banco guardar. */}
+              {sess?.perfil?.pode_projecao&&<button data-projecao-abrir onClick={()=>setShowProjecao(true)}
+                title="O que estará vencido numa data e hora à frente, se nada for executado até lá"
+                style={{fontSize:12,color:C.amber,cursor:"pointer",fontWeight:700,padding:"4px 12px",borderRadius:6,border:`1px solid ${A(C.amber,"66")}`,background:"transparent"}}>Projeção</button>}
               {sess?.perfil?.pode_importar&&<button onClick={()=>setShowOuvRodar(true)} title="Ler ouvidorias do e-mail e marcar a etiqueta"
                 style={{fontSize:12,color:corDaTag("OUVIDORIA"),cursor:"pointer",fontWeight:600,padding:"4px 12px",borderRadius:6,border:`1px solid ${corDaTag("OUVIDORIA")}55`,background:"transparent"}}>Ouvidoria</button>}
               <button onClick={refresh} style={{fontSize:12,color:C.accent,cursor:"pointer",fontWeight:600,padding:"4px 12px",borderRadius:6,border:"1px solid rgba(59,130,246,0.3)",background:C.accentBg}}>↻ Atualizar</button>
@@ -14095,6 +14289,10 @@ export default function App(){
         {planilhaEntradas&&<PlanilhaEntradasModal iniInicial={planilhaEntradas.ini} fimInicial={planilhaEntradas.fim}
           entradaMin={entradaMin} filtrar={filtrarEntrada} unidadeLabel={currentUnit.label}
           usuario={sess?.perfil?.nome||sess?.perfil?.email||""} onClose={()=>setPlanilhaEntradas(null)}/>}
+        {activeTab==="pendente"&&showProjecao&&sess?.perfil?.pode_projecao&&<ProjecaoModal
+          rows={filteredRows.filter(r=>!excludedTSS.has(String(r["TSS"]||"").trim()))}
+          updatedAt={updatedAt} unidadeLabel={currentUnit.label}
+          filtrado={!!desde||excludedTSS.size>0} onClose={()=>setShowProjecao(false)}/>}
         {activeTab==="pendente"&&showGasModal&&gas.alerts.length>0&&<GasAlertModal alerts={gas.alerts} onIgnore={gas.doIgnore} onClose={()=>setShowGasModal(false)}/>}
         {buscaModal&&<OSModal rows={buscaModal.rows} familia={buscaModal.familia} tipo={buscaModal.tipo||"busca"} unidadeLabel={currentUnit.label} onClose={()=>setBuscaModal(null)}
           exec={buscaModal.exec} aviso={buscaModal.aviso} onBuscarOS={buscarOS}/>}

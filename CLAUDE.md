@@ -938,6 +938,63 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   "consertar" o degrau. O salto foi de cerca de +7 serviços fora do prazo.
   *(Bryan, 15/10/2026)*
 
+## Projeção de vencidos
+
+- **O BOTÃO "PROJEÇÃO" DIZ O QUE ESTARÁ VENCIDO NUMA DATA E HORA À
+  FRENTE.** *(Bryan, 12/12/2026: "um botão que só eu, walber e yuri
+  vemos, que colocamos uma data e hora; essa data e hora compara com
+  todos os serviços na carteira atual e diz quais estarão vencidos na
+  data e hora escolhidos".)* Fica na barra da Pendente; abre uma
+  janela com a data, quatro números (fora agora · vencem até lá · fora
+  na data · seguem no prazo), as famílias e a lista, do que vence
+  primeiro para o que vence por último. Tem planilha.
+
+- **A RÉGUA É A DA CARTEIRA, e a conta mora no `src/projecao.js`**
+  (roda sozinha: `node scripts/teste_projecao.mjs`). Serviço na régua
+  do contrato vira em `competência + (prazo+1) unidades` — o mesmo
+  `+1` do `aplicarPrazoIsap`. **"Vencido" usa a fronteira da tela (o
+  residual fica NEGATIVO)**: projetar para agora tem de dar o número
+  da capa, senão seriam duas réguas — testado com 4.000 serviços
+  sorteados, zero mudando de lado.
+
+  **Serviço FORA da régua (o "G") é APROXIMADO, e a janela diz
+  quantos são.** Só existe o residual que o GEOCALL exportou; a
+  projeção desconta o tempo corrido desde a hora em que a carteira foi
+  gravada. Nunca foi medido se o relógio do GEOCALL corre corrido (é o
+  mesmo motivo de o `reaplicarPrazoIsap` não mexer neles). Por isso um
+  "G" pode aparecer em "vencem até lá" com hora JÁ PASSADA: a tela
+  ainda o mostra verde, com o residual da última carga.
+
+  **O que ela não sabe, e a janela escreve:** supõe que nada será
+  executado até lá, e não conhece o que ainda vai entrar. Recebe as
+  linhas que a Pendente está mostrando — unidade da lateral, filtro de
+  data de entrada, serviços desmarcados fora — e avisa quando há
+  filtro. Data que já passou vira aviso, não conta.
+
+- **QUEM VÊ É A CAIXINHA `perfis.pode_projecao`** (`sql/projecao.sql`,
+  coluna "Projeção" na aba Admin). **A trava é só da TELA, de
+  propósito:** a projeção é conta em cima da carteira e dos prazos,
+  que toda conta liberada já lê — não existe dado novo para o banco
+  esconder. Não vender isso a ele como segredo.
+
+  O SQL marca, **só na primeira rodada**, quem é admin e as contas do
+  Walber e do Yuri — cada uma só se houver EXATAMENTE UMA com esse
+  nome; senão não marca e o resultado diz. Rodar de novo não remarca
+  quem ele desmarcou.
+
+  **Duas marcas novas na lista `PERMISSOES`:** `opcional` (a coluna
+  pode não existir: o Admin lê a lista de novo sem ela e esconde a
+  caixinha, em vez de parar com "rode o sql/admin_acesso.sql") e
+  `soConta` (não entra no convite: a tabela `convite` e a
+  `criar_perfil_novo_usuario` não conhecem a coluna). **Caixinha nova
+  que não leve `opcional` derruba o Admin de quem não rodou o SQL
+  dela.** O `fetchPerfil` ganhou mais um degrau, pelo motivo de sempre.
+
+  **O que eu não vi: a carteira de verdade.** Conferido num navegador
+  com sete serviços de mentira (`scripts/teste_visual/teste_projecao.js`,
+  quatro cenários). Quantos "G" aparecem na prática e se a hora deles
+  é boa o bastante, só ele usando.
+
 ## Robôs
 
 - **O `robo-geocall` roda com a conta de UM FUNCIONÁRIO DA SABESP, e
