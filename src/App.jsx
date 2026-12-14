@@ -10594,6 +10594,47 @@ async function assinarFotos(tok,caminhos,segundos=8*3600){
   return mapa;
 }
 
+/* O GABARITO PARA O TESTE DA IA (14/12/2026).
+   "Já julguei mais de mil fotos... conseguimos fazer testes para ver
+    o que a IA diria das que eu já julguei?"            (Bryan)
+
+   Devolve um arquivo pequeno com TUDO o que a pessoa logada julgou:
+   o veredito dela, a superfície, o piso, a observação, de qual OS e
+   etapa é a foto — e um LINK TEMPORÁRIO para a foto original, que
+   vale dois dias. É por esse link que as fotos chegam a quem vai
+   rodar o teste, sem ninguém ter de baixar e juntar mil arquivos.
+
+   O link dá a foto a quem o tiver, sem login, até vencer. Por isso o
+   arquivo é para ser entregue a quem vai fazer o teste e não
+   espalhado — e por isso vence em dois dias, não em um mês.
+
+   Só o que EU julguei: duas pessoas podem discordar na mesma foto, e
+   gabarito misturado mediria a IA contra uma régua que muda. */
+async function exportarJulgadas(sess){
+  const tok=sess.access_token, uid=sess.user?.id;
+  if(!uid) throw new Error("Não achei a sua conta na sessão. Saia e entre de novo.");
+  const linhas=await lerAteOFim(SUPABASE_URL+"/rest/v1/analise_veredito?select=id,foto_id,veredito,superficie,piso_especial,observacao,julgado_em,analise_foto!inner(*)"+
+    `&julgado_por=eq.${uid}&order=id.asc`,authHeaders(tok));
+  if(!linhas.length) return 0;
+  const DOIS_DIAS=48*3600;
+  const urls=await assinarFotos(tok,[...new Set(linhas.map(l=>l.analise_foto?.caminho).filter(Boolean))],DOIS_DIAS);
+  const fotos=linhas.map(l=>{const f=l.analise_foto||{};return {
+    foto_id:l.foto_id,veredito:l.veredito,superficie:l.superficie,piso_especial:l.piso_especial,
+    observacao:l.observacao,julgado_em:l.julgado_em,
+    pedido_id:f.pedido_id,numero_os:f.numero_os,tss:f.tss,tse:f.tse,equipe:f.equipe,
+    data_execucao:f.data_execucao,arquivo:f.arquivo,tirada_em:f.tirada_em,origem:f.origem??null,bytes:f.bytes??null,
+    url:urls[f.caminho]||null};});
+  const pacote={feito_em:new Date().toISOString(),vence_em:new Date(Date.now()+DOIS_DIAS*1000).toISOString(),
+    julgado_por:sess.perfil?.nome||sess.perfil?.email||uid,total:fotos.length,
+    sem_link:fotos.filter(f=>!f.url).length,fotos};
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(pacote)],{type:"application/json"}));
+  a.download=`julgadas_${fmtISO(new Date())}.json`;
+  document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+  return fotos.length;
+}
+
 /* ── Frentes das equipes ──────────────────────────────────
    Tela à parte, aberta por um botão da aba Análise.
 
@@ -10812,6 +10853,7 @@ function AnaliseView({sess}){
   const [apagando,setApagando]=useState(null);
   const [tentando,setTentando]=useState(null);
   const admin=!!sess?.perfil?.analise_admin;
+  const [exportando,setExportando]=useState(null);
 
   // ---------- lista de equipes do dia escolhido ----------
   /* `dia` entra na dependência porque a turma é do dia: a mesma
@@ -11315,6 +11357,17 @@ function AnaliseView({sess}){
             border:`1px solid ${C.border}`,background:"transparent",color:C.textMuted}}>
           Frentes das equipes
         </button>}
+        {/* O gabarito para o teste da IA: ver `exportarJulgadas`. */}
+        {podeTrocar&&<button data-exportar-julgadas disabled={exportando==="indo"}
+          title="Baixa um arquivo com tudo o que você julgou e um link temporário (2 dias) para cada foto. É o que o teste da IA usa como gabarito."
+          onClick={async()=>{setExportando("indo");
+            try{const n=await exportarJulgadas(sess);setExportando(n?`${n} fotos julgadas por você foram para o arquivo`:"você ainda não julgou nenhuma foto");}
+            catch(e){setExportando("não deu: "+(e?.message||e));}}}
+          style={{padding:"6px 13px",borderRadius:8,fontSize:12,cursor:exportando==="indo"?"default":"pointer",
+            border:`1px solid ${C.border}`,background:"transparent",color:C.textMuted}}>
+          {exportando==="indo"?"juntando…":"Exportar as que eu julguei"}
+        </button>}
+        {exportando&&exportando!=="indo"&&<span data-exportar-aviso style={{fontSize:12,color:C.textDim}}>{exportando}</span>}
         <span style={{marginLeft:"auto",fontSize:12,color:C.textDim}}>
           {equipes===null?"procurando equipes…":`${equipes.length} equipes baixaram serviço neste dia`}
         </span>

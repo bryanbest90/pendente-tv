@@ -1581,6 +1581,30 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   que estão praticamente pretas. Salve cada cópia com compressão
   diferente, senão o tamanho em disco entrega a armadilha.
 
+- **O TESTE DA IA USA O QUE O BRYAN JÁ JULGOU COMO GABARITO, e as
+  fotos chegam por LINK TEMPORÁRIO.** *(Bryan, 14/12/2026: "já julguei
+  mais de mil fotos... conseguimos fazer testes para ver o que a IA
+  diria das que eu já julguei?")* O botão "Exportar as que eu julguei"
+  (aba Análise, só para quem tem "Análise — pedir") baixa um arquivo
+  pequeno: cada foto julgada pela pessoa logada, com veredito,
+  superfície, piso, observação, OS e etapa, e um link assinado da foto
+  ORIGINAL que vale dois dias. Daqui o bucket é alcançável, então quem
+  roda o teste baixa as fotos pelos links — ninguém junta mil arquivos
+  à mão, e funciona dos dois computadores dele.
+
+  **O link dá a foto a quem o tiver, sem login, até vencer.** Por isso
+  dois dias e não um mês, e por isso o arquivo é para quem vai rodar o
+  teste, não para espalhar. **Só o que a própria pessoa julgou:** duas
+  pessoas podem discordar na mesma foto, e gabarito misturado mede a
+  IA contra uma régua que muda.
+
+  **A regra de julgamento de novembro NÃO se perdeu:** é o
+  `espiao/REGRA_JULGAMENTO_v6.txt` do repositório dos robôs (a da
+  costura). Ela é feita para lotes de 30 fotos chamadas `p01.jpg` a
+  `p30.jpg`, lidas uma a uma — o gabarito nunca fica na pasta que o
+  juiz lê. O que não está em lugar nenhum é o programa que montava os
+  lotes e comparava as respostas.
+
 ## CONVIAS — coleta automática das fotos
 
 - **O robô passou a buscar as fotos sozinho, e o motor é a CARTEIRA.**

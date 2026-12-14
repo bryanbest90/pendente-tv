@@ -80,6 +80,17 @@ deles como estimativa.
 
 ## O que está aberto
 
+- **TESTE DA IA NAS FOTOS (Bryan, 14/12/2026) — esperando o arquivo
+  dele.** Ele já julgou mais de mil fotos e quer ver o que a IA diria
+  delas. Publicado: o botão "Exportar as que eu julguei" na aba
+  Análise, que baixa o `julgadas_AAAA-MM-DD.json` (gabarito + link de
+  dois dias para cada foto). **Falta:** ele mandar o arquivo e dizer
+  se posso usar ajudantes para julgar em lotes. Daí: baixar as fotos
+  pelos links, separar as de asfalto (`superficie = LEITO`), montar
+  lotes cegos de 30 com fotos repetidas de propósito, julgar com a
+  `REGRA_JULGAMENTO_v6.txt` (repositório dos robôs) e comparar. Ver o
+  fim de "Fotos das valas" no `CLAUDE.md`.
+
 - **PROJEÇÃO DE VENCIDOS (Bryan, 12/12/2026) — no ar e em uso, já
   com as três correções dele** (uma lista só, data e hora separadas
   sem hora fixa, várias famílias). Ele rodou o `sql/projecao.sql`.
@@ -414,10 +425,11 @@ poupa a recontagem inteira na conversa seguinte.
 
 <!-- RETRATO AUTOMATICO - nao edite daqui para baixo, o script reescreve -->
 
-_Retrato de 12/12/2026 15:24, escrito por `scripts/onde_paramos.sh`._
+_Retrato de 14/12/2026 11:26, escrito por `scripts/onde_paramos.sh`._
 
 ### Últimos 12 commits
 
+- `c4caf4d` Projeção: registra as três correções do Bryan — _12/12_
 - `0be9970` Projeção: uma lista só, data e hora separadas, várias famílias — _12/12_
 - `8e41098` Projeção: o botão da planilha diz qual lista leva — _12/12_
 - `289b4ad` Projeção: o que estará vencido numa data e hora à frente — _12/12_
@@ -429,7 +441,6 @@ _Retrato de 12/12/2026 15:24, escrito por `scripts/onde_paramos.sh`._
 - `a2b1cca` Diagnóstico da aba Carteira: por que traz dado num login e não em outro — _11/12_
 - `c6cd067` Itinerário: uma tela só para quem faz o quê — sai o botão Frentes — _11/12_
 - `def92e0` Mapa: ponto fora do prazo do mesmo tamanho do ponto no prazo — _11/12_
-- `56302ba` Itinerário: serviço solto vai para o login mais perto, e a lista sai em grupos — _11/12_
 
 ### Arquivos de SQL, do mais novo para o mais velho
 
@@ -454,9 +465,9 @@ mexido e ainda não rodado no Supabase é o que costuma faltar.
 
 ### Mexido nos últimos 7 dias
 
-- `CLAUDE.md` — 46 commits
-- `ONDE_PARAMOS.md` — 44 commits
-- `src/App.jsx` — 38 commits
+- `ONDE_PARAMOS.md` — 45 commits
+- `CLAUDE.md` — 44 commits
+- `src/App.jsx` — 32 commits
 - `scripts/teste_visual/teste_sugerir.js` — 4 commits
 - `scripts/teste_visual/teste_escala.js` — 4 commits
 - `src/itinerarioDistribuir.js` — 3 commits
@@ -465,5 +476,5 @@ mexido e ainda não rodado no Supabase é o que costuma faltar.
 - `src/projecao.js` — 2 commits
 - `sql/mapa_padrao.sql` — 2 commits
 - `sql/historico_ponto.sql` — 2 commits
-- `sql/fechar_escrita.sql` — 2 commits
+- `sql/exec_abas.sql` — 2 commits
 
