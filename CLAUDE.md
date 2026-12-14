@@ -2231,9 +2231,15 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   salvar: ela grava na `equipe`. Já era assim com a Produção; não
   mexi sem ele pedir.
 
-  **O que eu não vi: o banco de verdade.** Se a `grava_operacao()` de
-  lá for a do repositório, e se alguma regra olha `pode_producao`
-  direto (linhas 6 e 7 do resultado), só o resultado dele diz.
+  **RODADO em 14/12/2026, 16:01, e passou no banco de verdade:** a
+  `grava_operacao()` viva era a do repositório e foi trocada; o ensaio
+  deu as quatro respostas certas e foi desfeito; 4 de 4 tabelas gravam
+  por ela; nenhuma regra olha `pode_producao` direto. Seis contas
+  tinham Produção e nasceram com Itinerário — desmarcar quem não deve
+  ter é dele, no Admin. As duas rotinas que citam a caixinha Produção
+  são as esperadas: `criar_perfil_novo_usuario` (copia o convite para
+  o perfil) e `diag_producao` (a de medir, que veste uma conta com
+  Produção). Nenhuma decide quem vê ou grava o Itinerário.
 
 ## Itinerário — logins e serviços
 

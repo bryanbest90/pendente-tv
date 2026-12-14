@@ -97,12 +97,9 @@ deles como estimativa.
   gravavam "quem fez" em branco. Ele precisa dar F5 e clicar de novo.
 
 - **ITINERÁRIO COM CAIXINHA PRÓPRIA (Bryan, 14/12/2026: "separa") —
-  esperando ele rodar o `sql/itinerario_caixinha.sql`.** O site já
-  está publicado e, sem a coluna, mostra o Itinerário para quem tem
-  Produção, como sempre. Depois do SQL: F5, aba Admin, desmarcar
-  "Itinerário" da conta que ele liberou hoje. **Ler no resultado:** a
-  linha 5 tem de dizer "4 de 4"; as linhas 6 e 7 dizem se algo mais no
-  banco olha a caixinha Produção.
+  FEITO.** O `sql/itinerario_caixinha.sql` rodou às 16:01 e passou.
+  Falta só ele desmarcar, no Admin, "Itinerário" de quem não deve ter
+  (seis contas nasceram marcadas, por terem Produção).
 
 - **PROJEÇÃO DE VENCIDOS (Bryan, 12/12/2026) — no ar e em uso, já
   com as três correções dele** (uma lista só, data e hora separadas
@@ -438,10 +435,11 @@ poupa a recontagem inteira na conversa seguinte.
 
 <!-- RETRATO AUTOMATICO - nao edite daqui para baixo, o script reescreve -->
 
-_Retrato de 14/12/2026 16:00, escrito por `scripts/onde_paramos.sh`._
+_Retrato de 14/12/2026 16:02, escrito por `scripts/onde_paramos.sh`._
 
 ### Últimos 12 commits
 
+- `f7d007a` Itinerário: caixinha própria, separada da Produção — _14/12_
 - `48348a5` Sessão: o id da conta sai do token, não de sess.user (que nunca existiu) — _14/12_
 - `86b2305` Análise: exportar as fotos que eu julguei, para o teste da IA — _14/12_
 - `c4caf4d` Projeção: registra as três correções do Bryan — _12/12_
@@ -453,13 +451,13 @@ _Retrato de 14/12/2026 16:00, escrito por `scripts/onde_paramos.sh`._
 - `4f532b4` Permissões: Etiquetas classifica à mão; fecha a pasta de fotos antiga — _11/12_
 - `c817198` Diagnóstico das abas: quem tem a aba consegue tudo, menos importar? — _11/12_
 - `d0334a6` em_rua: toda conta liberada passa a ler (só lia quem tem Importar) — _11/12_
-- `a2b1cca` Diagnóstico da aba Carteira: por que traz dado num login e não em outro — _11/12_
 
 ### Arquivos de SQL, do mais novo para o mais velho
 
 A data é a do último commit que mexeu no arquivo. Arquivo novo ou
 mexido e ainda não rodado no Supabase é o que costuma faltar.
 
+- `sql/itinerario_caixinha.sql` — 14/12/2026
 - `sql/projecao.sql` — 12/12/2026
 - `sql/producao_dia_leve.sql` — 11/12/2026
 - `sql/fechar_pasta_fotos.sql` — 11/12/2026
@@ -474,13 +472,12 @@ mexido e ainda não rodado no Supabase é o que costuma faltar.
 - `sql/diag_producao.sql` — 10/12/2026
 - `sql/pendente_troca.sql` — 09/12/2026
 - `sql/ligacao_rua_pronta.sql` — 09/12/2026
-- `sql/ligacao_apelidos.sql` — 09/12/2026
 
 ### Mexido nos últimos 7 dias
 
-- `ONDE_PARAMOS.md` — 47 commits
-- `CLAUDE.md` — 46 commits
-- `src/App.jsx` — 34 commits
+- `ONDE_PARAMOS.md` — 48 commits
+- `CLAUDE.md` — 47 commits
+- `src/App.jsx` — 35 commits
 - `scripts/teste_visual/teste_sugerir.js` — 4 commits
 - `scripts/teste_visual/teste_projecao.js` — 4 commits
 - `scripts/teste_visual/teste_escala.js` — 4 commits
