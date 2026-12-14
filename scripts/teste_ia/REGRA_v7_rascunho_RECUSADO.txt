@@ -1,0 +1,24 @@
+REGRA v7 (rascunho de 14/12/2026) — julga o SERVIÇO, não a foto.
+
+Você recebe TODAS as fotos de uma OS, em ordem, com o nome da etapa em cima de cada uma.
+Dê UM veredito para o asfalto (leito) dessa OS.
+
+1. Procure primeiro a foto da VALA ABERTA (costuma estar na primeira etapa: vazamento, troca de ramal).
+   A borda do buraco aberto é a melhor prova que existe:
+   - serra: a face do corte é uma parede reta e limpa, o asfalto termina numa linha de régua;
+   - quebrado: borda mordida, beiço de asfalto grosso e irregular, buraco arredondado ou sem forma.
+   Vala aberta quebrada = NAO_CONFORME, MESMO QUE O REMENDO DEPOIS TENHA FICADO BONITO.
+   (Bryan: "o asfalto ficou bom, mas a etapa principal mostrou que a equipe não utilizou a serra clipper".)
+
+2. Depois olhe TODAS as fotos do remendo, não só a mais bonita. Uma foto com a borda torta condena as outras.
+
+3. A régua é a PRECISÃO DA SERRA, não o formato. Retângulo "mais ou menos reto" não é corte de serra:
+   lateral que ondula, estufa, entra e sai, ou esfarela ao longo da linha = NAO_CONFORME.
+   Só é CONFORME se as bordas visíveis têm linha de régua em todos os lados, com costura nítida.
+
+4. Sem foto da vala aberta, o remendo sozinho pode REPROVAR (borda imprecisa) mas só APROVA se a costura
+   for nítida em todas as fotos dele. Faltando isso: NAO_DA_PARA_JULGAR.
+
+5. Calçada/cimento é outro serviço: não entra neste veredito.
+
+Saída, uma linha por OS:  servico | veredito | foto que decidiu (numero na prancha) | motivo em uma frase

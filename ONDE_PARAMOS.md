@@ -100,6 +100,14 @@ deles como estimativa.
   estão baixadas em `/home/claude/teste_ia/fotos` (a área de trabalho
   dura até uns 30 dias; os links venceram em 16/12).
 
+  **SEGUNDA RODADA, por serviço (8 OS, às cegas): 5 iguais; os 3
+  erros são reprovações indevidas**, todas de um item que eu inventei
+  ("buraco aberto quebrado reprova"). A serra entra no requadro, não
+  na abertura. **Esperando ele responder uma pergunta só:** o que ele
+  vê de diferente entre a OS da foto 704 (reprovou) e a 2644008887
+  (aprovou) — a imagem é a "Dois buracos abertos". Só depois escrever
+  a regra v7, provavelmente com pranchas de exemplo dele.
+
   **O botão falhou na primeira vez que ele clicou** ("Não achei a sua
   conta na sessão") — erro meu, `sess.user` não existe. Consertado no
   mesmo dia (`idDaSessao`), junto com seis lugares do CONVIAS que
@@ -444,10 +452,11 @@ poupa a recontagem inteira na conversa seguinte.
 
 <!-- RETRATO AUTOMATICO - nao edite daqui para baixo, o script reescreve -->
 
-_Retrato de 14/12/2026 20:03, escrito por `scripts/onde_paramos.sh`._
+_Retrato de 14/12/2026 20:41, escrito por `scripts/onde_paramos.sh`._
 
 ### Últimos 12 commits
 
+- `b57b9ce` Teste da IA nas fotos: programas do lote às cegas e o resultado do primeiro — _14/12_
 - `f978daf` Itinerário: registra que o SQL da caixinha rodou no banco de verdade — _14/12_
 - `f7d007a` Itinerário: caixinha própria, separada da Produção — _14/12_
 - `48348a5` Sessão: o id da conta sai do token, não de sess.user (que nunca existiu) — _14/12_
@@ -459,7 +468,6 @@ _Retrato de 14/12/2026 20:03, escrito por `scripts/onde_paramos.sh`._
 - `4062bfb` Produção: a série do gráfico num pedido só, e a view calcula cada pedaço uma vez — _11/12_
 - `4f2466a` Produção: o gráfico avisa quando está na contagem antiga, e por quê — _11/12_
 - `4f532b4` Permissões: Etiquetas classifica à mão; fecha a pasta de fotos antiga — _11/12_
-- `c817198` Diagnóstico das abas: quem tem a aba consegue tudo, menos importar? — _11/12_
 
 ### Arquivos de SQL, do mais novo para o mais velho
 
@@ -484,8 +492,8 @@ mexido e ainda não rodado no Supabase é o que costuma faltar.
 
 ### Mexido nos últimos 7 dias
 
-- `ONDE_PARAMOS.md` — 48 commits
-- `CLAUDE.md` — 46 commits
+- `ONDE_PARAMOS.md` — 49 commits
+- `CLAUDE.md` — 47 commits
 - `src/App.jsx` — 34 commits
 - `scripts/teste_visual/teste_sugerir.js` — 4 commits
 - `scripts/teste_visual/teste_projecao.js` — 4 commits

@@ -1640,6 +1640,48 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   Os programas do teste ficam em `scripts/teste_ia/` (em novembro se
   perderam). Fotos e vereditos NÃO vão para o repositório.
 
+- **O QUE ELE RESPONDEU SOBRE AS CINCO (14/12/2026, noite), e o que
+  eu tirei errado disso.** Sobre os remendos que a IA aprovou: "o
+  asfalto ficou bom, mas a etapa principal mostrou que a equipe não
+  utilizou a serra clipper" (foto 704); "está num formato retangular,
+  mas as linhas não estão feitas com a precisão da serra... dá para
+  ver nas outras fotos dessa OS" (3472); "ficou ok, mas nitidamente o
+  corte não foi feito com a precisão de uma serra" (896, 917); "é bem
+  nítido nas fotos das outras etapas que os cortes estão bem tortos"
+  (776). **A régua dele é a PRECISÃO da linha, não o formato** — a
+  regra v6 aceitava "um lado meio torto", e ele não aceita.
+
+  **Daí escrevi uma regra por serviço com um item ERRADO: "vala aberta
+  quebrada reprova, mesmo com remendo bonito".** Testei às cegas em 8
+  serviços (todas as fotos da OS numa prancha): 5 iguais, e os 3 erros
+  foram todos DESSE item — reprovei três que ele aprovou
+  ("utilizou serra clipper", "como foi utilizado a serra clipper no
+  serviço principal, o asfalto atendeu"). Nos três o buraco da
+  primeira equipe é redondo e quebrado, e o quadrado reto aparece
+  depois: **a serra entra no REQUADRO, feito por quem faz a base** (na
+  OS 2643516165 dá para ver o retângulo aberto, de parede reta, com o
+  risco do disco passando do canto, na etapa COMPACTAÇÃO E SELAGEM DA
+  BASE). Buraco aberto feio NÃO é prova de que faltou serra. Nos três
+  eu tinha lido o remendo como "de serra" e deixei a regra mandar
+  mais que o olho.
+
+  **O que continua sem resposta, e é a pergunta que fiz a ele:** na OS
+  da foto 704 o buraco aberto (foto 692) é MAIS reto que o da OS
+  2644008887 (foto 722), e ele reprovou a primeira e aprovou a
+  segunda. O que ele vê de diferente é o que a regra tem de dizer.
+  A imagem das duas lado a lado está em `saida/Dois buracos abertos.jpg`
+  da pasta de trabalho. **Não escrever a v7 antes da resposta dele.**
+  O rascunho recusado fica em `scripts/teste_ia/`, com o nome dizendo.
+
+  **Duas rodadas, dois erros opostos:** foto sozinha com a v6, a IA
+  aprova demais (5 de 11 reprovadas); serviço inteiro com o item
+  errado, reprova demais (3 de 5 aprovadas). Nos dois casos o que
+  faltou foi a régua DELE do que é "linha de serra" — e o caminho mais
+  provável é mostrar ao juiz exemplos que ele julgou (pranchas de
+  conforme e de não conforme), em vez de descrever em palavras.
+  Amostras pequenas (27 fotos, 8 serviços), julgadas por mim na
+  conversa: servem para ver a direção, não para dar porcentagem.
+
 - **A SESSÃO DO SITE NÃO TEM `user`. Quem é a conta sai do TOKEN
   (`idDaSessao(sess)`).** *(Bryan, 14/12/2026: clicou em "Exportar as
   que eu julguei" e a tela respondeu "Não achei a sua conta na sessão.
