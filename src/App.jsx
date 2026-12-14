@@ -1048,7 +1048,12 @@ async function fetchPerfil(tok){
   /* `pode_projecao` (12/12/2026): mesmo degrau, mesma razão. Sem o
      sql/projecao.sql a primeira tentativa é recusada e a de baixo
      entra — o site abre igual, só sem o botão Projeção. */
-  return (await puxar(base+",pode_analise,analise_admin,pode_convias,admin,visual_novo,pode_projecao,"+abas))
+  /* `pode_itinerario` (14/12/2026): mesmo degrau, mesma razão. Sem o
+     sql/itinerario_caixinha.sql a primeira tentativa é recusada, a de
+     baixo entra, e o campo chega `undefined` — que o `veItinerario`
+     lê como "segue a Produção", o comportamento de sempre. */
+  return (await puxar(base+",pode_analise,analise_admin,pode_convias,admin,visual_novo,pode_projecao,pode_itinerario,"+abas))
+      ?? (await puxar(base+",pode_analise,analise_admin,pode_convias,admin,visual_novo,pode_projecao,"+abas))
       ?? (await puxar(base+",pode_analise,analise_admin,pode_convias,admin,visual_novo,"+abas))
       ?? (await puxar(base+",pode_analise,analise_admin,pode_convias,admin,"+abas))
       ?? (await puxar(base+",pode_analise,analise_admin,pode_convias,admin"))
@@ -1056,6 +1061,18 @@ async function fetchPerfil(tok){
       ?? (await puxar(base+",pode_analise,analise_admin"))
       ?? (await puxar(base+",pode_analise"))
       ?? (await puxar(base));
+}
+/* QUEM VÊ O ITINERÁRIO. A aba nasceu pendurada na caixinha Produção;
+   o Bryan liberou Produção para uma conta e o Itinerário veio junto
+   (14/12/2026: "separa"). Agora tem caixinha própria,
+   `perfis.pode_itinerario`. O DESFAZER ESTÁ AQUI: no banco que ainda
+   não tem a coluna o campo chega `undefined` e a aba segue a Produção,
+   como sempre — a ordem de rodar o SQL e publicar o site não importa.
+   `false` é resposta ("não vê"); só a AUSÊNCIA cai na Produção. */
+function veItinerario(perfil){
+  if(!perfil) return false;
+  return perfil.pode_itinerario===undefined||perfil.pode_itinerario===null
+    ? !!perfil.pode_producao : !!perfil.pode_itinerario;
 }
 // Detalhe da produção. Usa a view quando existe (soma no banco, não no
 // navegador); se ela não existe ainda, lê a tabela e soma aqui.
@@ -7594,10 +7611,13 @@ const PERMISSOES=[
   {k:"pode_carteira",t:"Carteira",       d:"a carteira diária por frente"},
   {k:"pode_etiquetas",t:"Etiquetas",     d:"o que fechou, por etiqueta"},
   {k:"pode_mapa",    t:"Mapa",           d:"onde estão os serviços"},
-  /* Uma caixinha, DUAS abas: a Itinerário sempre abriu com a Produção
-     (`pode_producao`), e o nome não dizia. Bryan liberou Produção para
-     uma conta em 14/12/2026 e estranhou o Itinerário aparecer. */
-  {k:"pode_producao",t:"Produção / Itinerário",d:"as abas Produção e Itinerário — uma caixinha só para as duas"},
+  {k:"pode_producao",t:"Produção",       d:"a aba de execuções por equipe"},
+  /* Caixinha própria desde 14/12/2026 (ver `veItinerario`). Quem tem
+     VÊ e GRAVA o itinerário — a regra de gravar do banco
+     (`grava_operacao()`) passou a olhar esta coluna, no mesmo SQL.
+     `opcional`: sem a coluna o Admin esconde a caixinha em vez de
+     parar. `soConta`: o convite não conhece a coluna. */
+  {k:"pode_itinerario",t:"Itinerário",   d:"o dia de cada equipe — quem tem vê e grava",opcional:true,soConta:true},
   {k:"pode_importar",t:"Importar",       d:"os botões de subir arquivo"},
   {k:"pode_cadastro",t:"Cadastro",       d:"RGI e dados do imóvel"},
   {k:"pode_idg",     t:"IDG / ISAP",     d:"o índice da Sabesp"},
@@ -7666,7 +7686,7 @@ function AdminView({sess}){
   const [erro,setErro]=useState(""); const [recado,setRecado]=useState("");
   const [salvando,setSalvando]=useState(null);
   const [novo,setNovo]=useState({email:"",nome:""});
-  const [semOpcionais,setSemOpcionais]=useState(false);
+  const [colunasFora,setColunasFora]=useState([]);
   /* O MAPA VEM MARCADO E NÃO DESMARCA NO CONVITE: toda conta nasce
      com ele (gatilho do sql/mapa_padrao.sql), então caixinha
      desmarcável aqui seria uma promessa que o banco não cumpre. É o
@@ -7689,12 +7709,24 @@ function AdminView({sess}){
          Uma caixinha nova não pode derrubar o Admin de quem ainda não
          rodou o SQL dela: lê de novo só com as de sempre, e a caixinha
          some da tabela até a coluna existir. */
-      let faltam=false;
+      /* UMA A UMA (14/12/2026): eram todas ou nenhuma, e com duas
+         caixinhas opcionais isso escondia a Projeção de quem só não
+         tinha rodado o SQL do Itinerário. Pergunta por cada coluna
+         opcional sozinha (uma linha, barato) e tira só as que o banco
+         não tem. */
+      let fora=[];
       if(!a.ok&&PERMISSOES.some(p=>p.opcional)){
-        const a2=await fetch(`${SUPABASE_URL}/rest/v1/perfis?select=${colsDe(PERMISSOES.filter(p=>!p.opcional))}&order=email.asc`,{headers:h});
-        if(a2.ok){a=a2;faltam=true;}
+        const tem=await Promise.all(PERMISSOES.filter(p=>p.opcional).map(async p=>{
+          const r=await fetch(`${SUPABASE_URL}/rest/v1/perfis?select=id,${p.k}&limit=1`,{headers:h}).catch(()=>null);
+          return [p.k,!!r?.ok];
+        }));
+        fora=tem.filter(([,ok])=>!ok).map(([k])=>k);
+        if(fora.length){
+          const a2=await fetch(`${SUPABASE_URL}/rest/v1/perfis?select=${colsDe(PERMISSOES.filter(p=>!fora.includes(p.k)))}&order=email.asc`,{headers:h});
+          if(a2.ok) a=a2; else fora=[];
+        }
       }
-      setSemOpcionais(faltam);
+      setColunasFora(fora);
       if(!a.ok) throw new Error("não consegui ler a lista — rode o sql/admin_acesso.sql");
       setGente(await a.json());
       setConvites(b.ok?await b.json():[]);
@@ -7756,7 +7788,7 @@ function AdminView({sess}){
     onChange={e=>aoMudar(e.target.checked)} style={{cursor:"pointer",accentColor:C.accent}}/>;
   const pendentes=convites.filter(c=>!c.usado_em);
   const semConvite=(gente||[]).filter(p=>!PERMISSOES.some(x=>p[x.k]));
-  const permTabela=PERMISSOES.filter(p=>!(p.opcional&&semOpcionais));
+  const permTabela=PERMISSOES.filter(p=>!colunasFora.includes(p.k));
   const permConvite=PERMISSOES.filter(p=>!p.soConta);
 
   return <div>
@@ -14193,7 +14225,8 @@ export default function App(){
               ...(sess?.perfil?.pode_carteira?[{id:"carteira",label:"Carteira",icon:"📊"}]:[]),
               ...(sess?.perfil?.pode_etiquetas?[{id:"etiquetas",label:"Etiquetas",icon:"🏷"}]:[]),
               ...(sess?.perfil?.pode_mapa?[{id:"mapa",label:"Mapa",icon:"🗺"}]:[]),
-              ...(sess?.perfil?.pode_producao?[{id:"producao",label:"Produção",icon:"👷"},{id:"itinerario",label:"Itinerário",icon:"🚚"}]:[]),
+              ...(sess?.perfil?.pode_producao?[{id:"producao",label:"Produção",icon:"👷"}]:[]),
+              ...(veItinerario(sess?.perfil)?[{id:"itinerario",label:"Itinerário",icon:"🚚"}]:[]),
               ...(sess?.perfil?.pode_idg?[{id:"idg",label:"IDG",icon:"🎯"}]:[]),
               ...(sess?.perfil?.pode_analise?[{id:"analise",label:"Análise",icon:"📷"}]:[]),
               ...(sess?.perfil?.pode_convias?[{id:"convias",label:"CONVIAS",icon:"🚧"}]:[]),
@@ -14289,7 +14322,7 @@ export default function App(){
         {activeTab==="idg"&&sess?.perfil?.pode_idg&&<IdgView sess={sess} rawRows={rawRows}/>}
         {activeTab==="analise"&&sess?.perfil?.pode_analise&&<AnaliseView sess={sess}/>}
         {activeTab==="convias"&&sess?.perfil?.pode_convias&&<ConviasView sess={sess}/>}
-        {activeTab==="itinerario"&&sess?.perfil?.pode_producao&&<ItinerarioView rawRows={rawRows} notas={notas} sess={sess}/>}
+        {activeTab==="itinerario"&&veItinerario(sess?.perfil)&&<ItinerarioView rawRows={rawRows} notas={notas} sess={sess}/>}
         {activeTab==="cadastro"&&sess?.perfil?.pode_cadastro&&<CadastroView sess={sess} rawRows={rawRows}/>}
         {showLogin&&<LoginModal onClose={()=>setShowLogin(false)} onOk={entrar}/>}
         {showAdmin&&sess?.perfil?.admin&&<AdminPainel sess={sess} onFechar={()=>setShowAdmin(false)}/>}

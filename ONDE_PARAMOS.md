@@ -96,11 +96,13 @@ deles como estimativa.
   mesmo dia (`idDaSessao`), junto com seis lugares do CONVIAS que
   gravavam "quem fez" em branco. Ele precisa dar F5 e clicar de novo.
 
-- **CAIXINHA "PRODUÇÃO" ABRE O ITINERÁRIO (Bryan, 14/12/2026) —
-  esperando ele dizer se quer separar.** Ele liberou Produção e IDG
-  para uma conta e estranhou o Itinerário aparecer. É assim desde
-  sempre; a caixinha passou a se chamar "Produção / Itinerário".
-  Separar em duas pede coluna, aba e `grava_operacao()` juntas.
+- **ITINERÁRIO COM CAIXINHA PRÓPRIA (Bryan, 14/12/2026: "separa") —
+  esperando ele rodar o `sql/itinerario_caixinha.sql`.** O site já
+  está publicado e, sem a coluna, mostra o Itinerário para quem tem
+  Produção, como sempre. Depois do SQL: F5, aba Admin, desmarcar
+  "Itinerário" da conta que ele liberou hoje. **Ler no resultado:** a
+  linha 5 tem de dizer "4 de 4"; as linhas 6 e 7 dizem se algo mais no
+  banco olha a caixinha Produção.
 
 - **PROJEÇÃO DE VENCIDOS (Bryan, 12/12/2026) — no ar e em uso, já
   com as três correções dele** (uma lista só, data e hora separadas
@@ -436,10 +438,11 @@ poupa a recontagem inteira na conversa seguinte.
 
 <!-- RETRATO AUTOMATICO - nao edite daqui para baixo, o script reescreve -->
 
-_Retrato de 14/12/2026 15:48, escrito por `scripts/onde_paramos.sh`._
+_Retrato de 14/12/2026 16:00, escrito por `scripts/onde_paramos.sh`._
 
 ### Últimos 12 commits
 
+- `48348a5` Sessão: o id da conta sai do token, não de sess.user (que nunca existiu) — _14/12_
 - `86b2305` Análise: exportar as fotos que eu julguei, para o teste da IA — _14/12_
 - `c4caf4d` Projeção: registra as três correções do Bryan — _12/12_
 - `0be9970` Projeção: uma lista só, data e hora separadas, várias famílias — _12/12_
@@ -451,7 +454,6 @@ _Retrato de 14/12/2026 15:48, escrito por `scripts/onde_paramos.sh`._
 - `c817198` Diagnóstico das abas: quem tem a aba consegue tudo, menos importar? — _11/12_
 - `d0334a6` em_rua: toda conta liberada passa a ler (só lia quem tem Importar) — _11/12_
 - `a2b1cca` Diagnóstico da aba Carteira: por que traz dado num login e não em outro — _11/12_
-- `c6cd067` Itinerário: uma tela só para quem faz o quê — sai o botão Frentes — _11/12_
 
 ### Arquivos de SQL, do mais novo para o mais velho
 
@@ -476,16 +478,16 @@ mexido e ainda não rodado no Supabase é o que costuma faltar.
 
 ### Mexido nos últimos 7 dias
 
-- `ONDE_PARAMOS.md` — 46 commits
-- `CLAUDE.md` — 45 commits
-- `src/App.jsx` — 33 commits
+- `ONDE_PARAMOS.md` — 47 commits
+- `CLAUDE.md` — 46 commits
+- `src/App.jsx` — 34 commits
 - `scripts/teste_visual/teste_sugerir.js` — 4 commits
+- `scripts/teste_visual/teste_projecao.js` — 4 commits
 - `scripts/teste_visual/teste_escala.js` — 4 commits
 - `src/itinerarioDistribuir.js` — 3 commits
-- `scripts/teste_visual/teste_projecao.js` — 3 commits
+- `scripts/teste_visual/teste_serie_falha.js` — 3 commits
 - `scripts/teste_visual/teste_mapa_grande.js` — 3 commits
 - `src/projecao.js` — 2 commits
 - `sql/mapa_padrao.sql` — 2 commits
 - `sql/historico_ponto.sql` — 2 commits
-- `sql/exec_abas.sql` — 2 commits
 

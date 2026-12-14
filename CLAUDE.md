@@ -2180,17 +2180,60 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   ela. Montada num Postgres local com as 4.865 ruas e 239 mil pontos:
   0,34 s antes, 0,38 s depois, o mesmo plano. Não era isso.
 
-## Admin — uma caixinha, duas abas
+## Admin — o Itinerário tem caixinha própria
 
-- **A caixinha "Produção" abre TAMBÉM o Itinerário, desde sempre** — as
-  duas abas olham `pode_producao`, e a regra de gravar do banco
-  (`grava_operacao()`) acompanha. *(Bryan, 14/12/2026: liberou Produção
-  e IDG para uma conta "e apareceu itinerário para ela".)* Não era
-  defeito, era nome que não dizia: a caixinha passou a se chamar
-  "Produção / Itinerário". **Separar em duas caixinhas é decisão dele,
-  e não foi tomada**: pede coluna nova (`pode_itinerario`, com a marca
-  `opcional`), a aba olhando para ela e a `grava_operacao()` também —
-  senão quem tem só Itinerário abre a tela e leva erro ao salvar.
+- **PRODUÇÃO E ITINERÁRIO SÃO DUAS CAIXINHAS desde 14/12/2026.**
+  *(Bryan: liberou Produção e IDG para uma conta "e apareceu itinerário
+  para ela"; expliquei que as duas abas sempre olharam
+  `pode_producao`, e ele respondeu "separa".)* A coluna é a
+  `perfis.pode_itinerario` (`sql/itinerario_caixinha.sql`), e quem
+  decide na tela é o `veItinerario(perfil)`. **Não juntar de volta.**
+
+  **Quem tem a caixinha VÊ e GRAVA** — é a regra dele de 11/12 ("se a
+  aba tiver habilitada, tem acesso a tudo menos importar"). Por isso o
+  mesmo arquivo troca a `grava_operacao()` de "Produção ou Importar"
+  para "Itinerário ou Importar": é ela que as regras de `itinerario`,
+  `equipe`, `canteiro` e `tss_tipo` consultam. **A aba Produção não
+  grava em nenhuma das quatro** — conferido no site, chamada por
+  chamada: quem grava é a `ItinerarioView` e as janelas dela, e a
+  "Frentes das equipes" da Análise.
+
+  **Na primeira rodada o SQL marca Itinerário para quem já tinha
+  Produção**, para ninguém perder a aba que usa; quem não deve ter se
+  desmarca no Admin. Rodar de novo não remarca. Não pus o e-mail da
+  conta no arquivo: e-mail de pessoa não vai para o repositório.
+
+  **O DESFAZER ESTÁ NO SITE:** no banco sem a coluna o campo chega
+  `undefined` e o Itinerário segue a Produção, como sempre. `false` é
+  resposta; só a AUSÊNCIA cai na Produção. A ordem de rodar o SQL e
+  publicar não importa.
+
+  **O arquivo lê a `grava_operacao()` VIVA antes de trocar** e para,
+  mostrando a definição, se ela não for a que ele espera. E ensaia
+  vestindo uma conta de verdade com cada combinação (só Produção NÃO
+  grava, só Itinerário SIM, só Importar SIM, nenhuma NÃO), desfazendo a
+  mexida. No teste local: quatro sabotagens do arquivo, função viva
+  diferente e função ausente — as seis recusadas sem mudar nada; e
+  gravação de verdade na `itinerario` com cada tipo de conta.
+  **O ensaio pergunta à FUNÇÃO, não grava na tabela**; a linha 5 do
+  resultado diz em quantas das quatro tabelas a regra viva a consulta.
+
+  **O ADMIN ESCONDE SÓ A CAIXINHA CUJA COLUNA FALTA.** Era tudo ou
+  nada (`semOpcionais`): com duas caixinhas opcionais, quem não tinha
+  rodado o SQL do Itinerário perderia a da Projeção junto. Agora
+  pergunta coluna por coluna (`colunasFora`). **Toda caixinha nova
+  leva `opcional`, e o teste dela tem de ter OUTRA opcional presente.**
+
+  **O que ficou de fora, e eu sei:** o convite não oferece Itinerário
+  (`soConta`, como a Projeção) — conta convidada com Produção nasce
+  sem ele, e marca-se depois. E quem tem "Análise — pedir" sem
+  Itinerário nem Importar abre a "Frentes das equipes" e leva erro ao
+  salvar: ela grava na `equipe`. Já era assim com a Produção; não
+  mexi sem ele pedir.
+
+  **O que eu não vi: o banco de verdade.** Se a `grava_operacao()` de
+  lá for a do repositório, e se alguma regra olha `pode_producao`
+  direto (linhas 6 e 7 do resultado), só o resultado dele diz.
 
 ## Itinerário — logins e serviços
 
@@ -2781,7 +2824,7 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   |---|---|
   | conta sem nenhuma caixinha | nada |
   | qualquer conta liberada (`conta_liberada()`) | ler; gravar NOTA |
-  | Produção ou Importar (`grava_operacao()`) | itinerário, equipe, canteiro, tipo de serviço |
+  | Itinerário ou Importar (`grava_operacao()`; era "Produção ou Importar" até 14/12/2026 — ver "Admin — o Itinerário tem caixinha própria") | itinerário, equipe, canteiro, tipo de serviço |
   | Importar (`sou_importador()`) | ouvidoria; `limpar_pendente`, `limpar_em_rua`, `registrar_auditoria` |
   | robôs (chave de serviço) | tudo |
 
