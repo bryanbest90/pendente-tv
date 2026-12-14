@@ -91,6 +91,17 @@ deles como estimativa.
   `REGRA_JULGAMENTO_v6.txt` (repositório dos robôs) e comparar. Ver o
   fim de "Fotos das valas" no `CLAUDE.md`.
 
+  **O botão falhou na primeira vez que ele clicou** ("Não achei a sua
+  conta na sessão") — erro meu, `sess.user` não existe. Consertado no
+  mesmo dia (`idDaSessao`), junto com seis lugares do CONVIAS que
+  gravavam "quem fez" em branco. Ele precisa dar F5 e clicar de novo.
+
+- **CAIXINHA "PRODUÇÃO" ABRE O ITINERÁRIO (Bryan, 14/12/2026) —
+  esperando ele dizer se quer separar.** Ele liberou Produção e IDG
+  para uma conta e estranhou o Itinerário aparecer. É assim desde
+  sempre; a caixinha passou a se chamar "Produção / Itinerário".
+  Separar em duas pede coluna, aba e `grava_operacao()` juntas.
+
 - **PROJEÇÃO DE VENCIDOS (Bryan, 12/12/2026) — no ar e em uso, já
   com as três correções dele** (uma lista só, data e hora separadas
   sem hora fixa, várias famílias). Ele rodou o `sql/projecao.sql`.
@@ -425,10 +436,11 @@ poupa a recontagem inteira na conversa seguinte.
 
 <!-- RETRATO AUTOMATICO - nao edite daqui para baixo, o script reescreve -->
 
-_Retrato de 14/12/2026 11:26, escrito por `scripts/onde_paramos.sh`._
+_Retrato de 14/12/2026 15:48, escrito por `scripts/onde_paramos.sh`._
 
 ### Últimos 12 commits
 
+- `86b2305` Análise: exportar as fotos que eu julguei, para o teste da IA — _14/12_
 - `c4caf4d` Projeção: registra as três correções do Bryan — _12/12_
 - `0be9970` Projeção: uma lista só, data e hora separadas, várias famílias — _12/12_
 - `8e41098` Projeção: o botão da planilha diz qual lista leva — _12/12_
@@ -440,7 +452,6 @@ _Retrato de 14/12/2026 11:26, escrito por `scripts/onde_paramos.sh`._
 - `d0334a6` em_rua: toda conta liberada passa a ler (só lia quem tem Importar) — _11/12_
 - `a2b1cca` Diagnóstico da aba Carteira: por que traz dado num login e não em outro — _11/12_
 - `c6cd067` Itinerário: uma tela só para quem faz o quê — sai o botão Frentes — _11/12_
-- `def92e0` Mapa: ponto fora do prazo do mesmo tamanho do ponto no prazo — _11/12_
 
 ### Arquivos de SQL, do mais novo para o mais velho
 
@@ -465,9 +476,9 @@ mexido e ainda não rodado no Supabase é o que costuma faltar.
 
 ### Mexido nos últimos 7 dias
 
-- `ONDE_PARAMOS.md` — 45 commits
-- `CLAUDE.md` — 44 commits
-- `src/App.jsx` — 32 commits
+- `ONDE_PARAMOS.md` — 46 commits
+- `CLAUDE.md` — 45 commits
+- `src/App.jsx` — 33 commits
 - `scripts/teste_visual/teste_sugerir.js` — 4 commits
 - `scripts/teste_visual/teste_escala.js` — 4 commits
 - `src/itinerarioDistribuir.js` — 3 commits

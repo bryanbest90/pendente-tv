@@ -27,7 +27,7 @@ async function cenario(nome,modo,confere){
   const page=await ctx.newPage();
   const erros=[]; page.on('pageerror',e=>erros.push(e.message));
   const est={modo,pedidos:0,funcao:0,piso:null,paginaComCorte:false};
-  await page.addInitScript(([jwt])=>{ try{ sessionStorage.setItem('sabesp-auth-v1',JSON.stringify({access_token:jwt,refresh_token:'r',expires_at:Math.floor(Date.now()/1000)+86400,user:{id:'u-bryan'}})); }catch{} },[JWT]);
+  await page.addInitScript(([jwt])=>{ try{ sessionStorage.setItem('sabesp-auth-v1',JSON.stringify({access_token:jwt,refresh_token:'r',expires_at:Math.floor(Date.now()/1000)+86400})); }catch{} },[JWT]);
   await page.route(u=>/supabase\.co/.test(u.href),async route=>{
     const u=new URL(route.request().url()); const n=u.pathname.split('/').pop();
     const j=(o,st=200)=>route.fulfill({status:st,contentType:'application/json',headers:{'content-range':'0-0/0','access-control-allow-origin':'*','access-control-expose-headers':'content-range'},body:JSON.stringify(o)});

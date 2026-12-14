@@ -1605,6 +1605,36 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   juiz lê. O que não está em lugar nenhum é o programa que montava os
   lotes e comparava as respostas.
 
+- **A SESSÃO DO SITE NÃO TEM `user`. Quem é a conta sai do TOKEN
+  (`idDaSessao(sess)`).** *(Bryan, 14/12/2026: clicou em "Exportar as
+  que eu julguei" e a tela respondeu "Não achei a sua conta na sessão.
+  Saia e entre de novo" — e sair e entrar não adiantava.)* A sessão
+  guardada é `{access_token, refresh_token, expires_at, perfil}`, e
+  nada mais. Eu escrevi `sess.user?.id`, que é sempre vazio.
+
+  **Eram SETE lugares, e seis estavam errados calados desde 02/12:** a
+  aba CONVIAS gravava em branco quem criou a etapa, quem arrastou a
+  ordem, quem moveu a OS, quem subiu a foto e quem salvou o relatório
+  — e, o que pesa, **o pedido de fotos feito por gente ia com
+  `pedido_por` nulo**, que é exatamente a marca do pedido do robô. A
+  regra "gente na frente de robô" nunca valeu para o botão do CONVIAS:
+  quem clicava entrava atrás da varredura. Provado no navegador
+  (`scripts/teste_visual/teste_convias_quem.js`): no código de antes o
+  pedido sai com `pedido_por: null`; no de agora, com o id.
+
+  **Por que nenhum teste pegou: TODOS montavam a sessão com
+  `user:{id:...}`, um campo inventado.** O teste do botão passou em
+  14/12 de manhã contra uma sessão que não existe. E o teste novo do
+  CONVIAS passou na primeira vez com os argumentos da conferência
+  trocados — sempre verdadeiro. **Dado de teste tem de ter o formato
+  do dado de verdade, copiado de onde ele nasce (`onOk({...})` no
+  login), não lembrado.** O campo foi tirado de todos os testes.
+
+  **O que eu não vi: o banco de verdade aceitar o id nessas colunas.**
+  São todas `UUID REFERENCES auth.users(id)` no repositório, e o id é
+  o da própria conta. Se algum botão do CONVIAS passar a dar erro ao
+  salvar, é por aqui.
+
 ## CONVIAS — coleta automática das fotos
 
 - **O robô passou a buscar as fotos sozinho, e o motor é a CARTEIRA.**
@@ -2149,6 +2179,18 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   passa por função nossa (`rua_miolo`), e a view do Mapa junta por
   ela. Montada num Postgres local com as 4.865 ruas e 239 mil pontos:
   0,34 s antes, 0,38 s depois, o mesmo plano. Não era isso.
+
+## Admin — uma caixinha, duas abas
+
+- **A caixinha "Produção" abre TAMBÉM o Itinerário, desde sempre** — as
+  duas abas olham `pode_producao`, e a regra de gravar do banco
+  (`grava_operacao()`) acompanha. *(Bryan, 14/12/2026: liberou Produção
+  e IDG para uma conta "e apareceu itinerário para ela".)* Não era
+  defeito, era nome que não dizia: a caixinha passou a se chamar
+  "Produção / Itinerário". **Separar em duas caixinhas é decisão dele,
+  e não foi tomada**: pede coluna nova (`pode_itinerario`, com a marca
+  `opcional`), a aba olhando para ela e a `grava_operacao()` também —
+  senão quem tem só Itinerário abre a tela e leva erro ao salvar.
 
 ## Itinerário — logins e serviços
 

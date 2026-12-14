@@ -11,7 +11,7 @@ const VER=Array.from({length:1203},(_,i)=>({id:i+1,foto_id:5000+i,veredito:['CON
 async function roda(perfil){
   const b=await chromium.launch(); const ctx=await b.newContext({viewport:{width:1500,height:950},acceptDownloads:true}); const page=await ctx.newPage();
   const erros=[]; page.on('pageerror',e=>erros.push(e.message)); const est={ver:[],sign:[]};
-  await page.addInitScript(([jwt])=>{ try{ sessionStorage.setItem('sabesp-auth-v1',JSON.stringify({access_token:jwt,refresh_token:'r',expires_at:Math.floor(Date.now()/1000)+86400,user:{id:'u-bryan'}})); }catch{} },[JWT]);
+  await page.addInitScript(([jwt])=>{ try{ sessionStorage.setItem('sabesp-auth-v1',JSON.stringify({access_token:jwt,refresh_token:'r',expires_at:Math.floor(Date.now()/1000)+86400})); }catch{} },[JWT]);
   await page.route(u=>/supabase\.co/.test(u.href),async route=>{
     const u=new URL(route.request().url()); const n=u.pathname.split('/').pop(); const met=route.request().method();
     const j=(o,st=200,h={})=>route.fulfill({status:st,contentType:'application/json',headers:{'content-range':'0-0/0','access-control-allow-origin':'*','access-control-expose-headers':'content-range',...h},body:JSON.stringify(o)});

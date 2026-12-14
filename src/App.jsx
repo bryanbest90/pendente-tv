@@ -983,6 +983,16 @@ function idDoToken(tok){
   }catch{ return null; }
 }
 
+/* QUEM É A CONTA DESTA SESSÃO. A sessão guardada é só
+   {access_token, refresh_token, expires_at, perfil} — NUNCA teve
+   `user`. Sete lugares liam `sess.user`, que é sempre vazio: o
+   botão de exportar as fotos julgadas parava em "não achei a sua
+   conta" (Bryan, 14/12/2026), e a aba CONVIAS gravava "quem fez" em
+   branco desde que nasceu — inclusive o pedido de fotos, que por
+   isso entrava na fila como se fosse do robô, atrás dele. Os testes
+   não pegavam porque montavam a sessão COM o campo inventado. */
+function idDaSessao(sess){ return idDoToken(sess?.access_token); }
+
 /* ⚠ ESTA CONSULTA FILTRA PELO ID, E O FILTRO NÃO É ENFEITE.
    Ela já leu `perfis?select=...` sem filtro nenhum, confiando na RLS
    devolver uma linha só — e isso era verdade enquanto a única
@@ -7584,7 +7594,10 @@ const PERMISSOES=[
   {k:"pode_carteira",t:"Carteira",       d:"a carteira diária por frente"},
   {k:"pode_etiquetas",t:"Etiquetas",     d:"o que fechou, por etiqueta"},
   {k:"pode_mapa",    t:"Mapa",           d:"onde estão os serviços"},
-  {k:"pode_producao",t:"Produção",       d:"a aba de execuções por equipe"},
+  /* Uma caixinha, DUAS abas: a Itinerário sempre abriu com a Produção
+     (`pode_producao`), e o nome não dizia. Bryan liberou Produção para
+     uma conta em 14/12/2026 e estranhou o Itinerário aparecer. */
+  {k:"pode_producao",t:"Produção / Itinerário",d:"as abas Produção e Itinerário — uma caixinha só para as duas"},
   {k:"pode_importar",t:"Importar",       d:"os botões de subir arquivo"},
   {k:"pode_cadastro",t:"Cadastro",       d:"RGI e dados do imóvel"},
   {k:"pode_idg",     t:"IDG / ISAP",     d:"o índice da Sabesp"},
@@ -8730,7 +8743,7 @@ function ConviasCaso({sess,casoChave,caso,outrosCasos,onVoltar}){
     setSalvando(true);
     try{
       await criarEtapa(sess.access_token,{numero_os,...form,
-        usuarioId:sess.user?.id,usuarioNome:sess.perfil?.nome||sess.perfil?.email});
+        usuarioId:idDaSessao(sess),usuarioNome:sess.perfil?.nome||sess.perfil?.email});
       setCriando(null); await recarregar();
     }catch(e){ setErro(String(e.message||e)); }
     setSalvando(false);
@@ -8750,7 +8763,7 @@ function ConviasCaso({sess,casoChave,caso,outrosCasos,onVoltar}){
        pessoa arrasta de novo. */
     setDados(d=>({...d,etapas:d.etapas.map(e=>e.numero_os===numero_os
       ?{...e,posicao:chaves.indexOf(e.etapa_chave)+1}:e)}));
-    try{ await salvarOrdem(sess.access_token,numero_os,chaves,sess.user?.id); }
+    try{ await salvarOrdem(sess.access_token,numero_os,chaves,idDaSessao(sess)); }
     catch(e){ setErro(String(e.message||e)); recarregar(); }
   }
 
@@ -8760,7 +8773,7 @@ function ConviasCaso({sess,casoChave,caso,outrosCasos,onVoltar}){
     try{
       for(const f of arquivos)
         await subirFotoConvias(sess.access_token,{numero_os,etapa_chave,arquivo:f.name,
-          blob:f,usuarioId:sess.user?.id});
+          blob:f,usuarioId:idDaSessao(sess)});
       await recarregarFotos(dados.os.map(o=>o.numero_os));
     }catch(err){ setErro(String(err.message||err)); }
     setSubindo(null);
@@ -8909,7 +8922,7 @@ function ConviasCaso({sess,casoChave,caso,outrosCasos,onVoltar}){
         <span style={{fontSize:11,color:C.textDim}}>entrou {fmtDia(o.primeira_entrada)}</span>
         <button disabled={!!o.pedido} onClick={async()=>{
             try{
-              const r=await pedirFotosConvias(sess.access_token,o.numero_os,sess.user?.id);
+              const r=await pedirFotosConvias(sess.access_token,o.numero_os,idDaSessao(sess));
               setErro(r.jaExistia?"Já existe um pedido na fila para esta OS — o robô vai chegar nela.":"");
               setPedidos(await fetchPedidosConvias(sess.access_token,dados.os.map(x=>x.numero_os)));
             }catch(err){ setErro(String(err.message||err)); }}}
@@ -8933,7 +8946,7 @@ function ConviasCaso({sess,casoChave,caso,outrosCasos,onVoltar}){
             if(!v) return;
             try{
               await moverOS(sess.access_token,o.numero_os,
-                v==="auto"?null:(v==="sozinha"?`SEPARADA ${o.numero_os}`:v),sess.user?.id);
+                v==="auto"?null:(v==="sozinha"?`SEPARADA ${o.numero_os}`:v),idDaSessao(sess));
               onVoltar();     // o grupo mudou: a lista de casos é quem sabe desenhar isso
             }catch(err){ setErro(String(err.message||err)); }}}
           title="tirar esta OS deste caso, ou juntá-la a outro"
@@ -9236,7 +9249,7 @@ function RelatorioConvias({casoChave,caso,porOS,fotos,urls,inicial,sess,onFechar
       const limpo=Object.fromEntries(Object.entries({...cab,nota})
         .map(([k,v])=>[k,typeof v==="string"&&!v.trim()?null:v]));
       await salvarRelatorio(sess?.access_token,casoChave,limpo,
-        sess?.user?.id,sess?.perfil?.nome||sess?.user?.email);
+        idDaSessao(sess),sess?.perfil?.nome||sess?.perfil?.email);
       await salvarRelatorioFotos(sess?.access_token,casoChave,escolhidas);
       await onGravou?.();
       setRecado("guardado — o cabeçalho e a escolha das fotos ficam salvos neste endereço");
@@ -10611,7 +10624,7 @@ async function assinarFotos(tok,caminhos,segundos=8*3600){
    Só o que EU julguei: duas pessoas podem discordar na mesma foto, e
    gabarito misturado mediria a IA contra uma régua que muda. */
 async function exportarJulgadas(sess){
-  const tok=sess.access_token, uid=sess.user?.id;
+  const tok=sess.access_token, uid=idDaSessao(sess);
   if(!uid) throw new Error("Não achei a sua conta na sessão. Saia e entre de novo.");
   const linhas=await lerAteOFim(SUPABASE_URL+"/rest/v1/analise_veredito?select=id,foto_id,veredito,superficie,piso_especial,observacao,julgado_em,analise_foto!inner(*)"+
     `&julgado_por=eq.${uid}&order=id.asc`,authHeaders(tok));
