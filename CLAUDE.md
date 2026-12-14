@@ -1605,6 +1605,41 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   juiz lê. O que não está em lugar nenhum é o programa que montava os
   lotes e comparava as respostas.
 
+- **PRIMEIRO LOTE DO TESTE (14/12/2026): A IA NUNCA ACUSOU QUEM FEZ
+  CERTO, E APROVOU QUASE METADE DO QUE ELE REPROVOU.** 27 fotos
+  sorteadas entre as 1.105 que ele julgou, às cegas, pela regra v6,
+  uma foto por vez. Igual a ele em 18. Das 21 que ele julgou
+  conforme/não conforme: 12 iguais, **5 opostas — as cinco são
+  remendo JÁ TAPADO que ele reprovou e a IA aprovou** —, e 4 que a IA
+  não julgou. Nenhuma vez reprovou o que ele aprovou. "Não serve": 6
+  de 6. Fui eu que julguei, na própria conversa, sem ajudante; é UM
+  lote, e as três repetidas não provam nada aqui (quem julga vê as
+  duas cópias na mesma conversa).
+
+  **O VEREDITO DELE É DO SERVIÇO, NÃO DA FOTO — medido nas 1.105.**
+  De 56 serviços (OS + superfície) com mais de uma foto julgada, 45
+  têm o MESMO veredito em todas; por etapa, 87 de 99. E ele escreve
+  isso: "Como o serviço principal não foi cortado com a serra
+  clipper, não tem como o asfalto ter ficado conforme", "Como a
+  primeira equipe não cortou o asfalto direito...". Ele olha o CORTE
+  (a vala aberta, numa foto de outra etapa) e reprova o remendo
+  bonito que veio depois. **Julgar foto por foto, sozinha, não tem
+  como reproduzir isso** — a foto do remendo tapado não carrega a
+  prova. É a regra de 23/11 ("uma foto ruim condena as outras do
+  mesmo serviço") vista pelo outro lado. O teste seguinte é POR
+  SERVIÇO: todas as fotos da OS juntas, em ordem, um veredito por
+  superfície; são 62 serviços julgados, 51 de veredito único (26
+  conformes, 25 não).
+
+  **"LEITO" NO ARQUIVO NÃO QUER DIZER ASFALTO.** É o valor que a tela
+  de julgar já traz marcado (`superficie ?? "LEITO"`): 3 das 27 eram
+  cimento no passeio, e as 695 "não serve" estão todas como leito.
+  Para separar asfalto de calçada, a etapa (`tss`) diz mais que esse
+  campo.
+
+  Os programas do teste ficam em `scripts/teste_ia/` (em novembro se
+  perderam). Fotos e vereditos NÃO vão para o repositório.
+
 - **A SESSÃO DO SITE NÃO TEM `user`. Quem é a conta sai do TOKEN
   (`idDaSessao(sess)`).** *(Bryan, 14/12/2026: clicou em "Exportar as
   que eu julguei" e a tela respondeu "Não achei a sua conta na sessão.
