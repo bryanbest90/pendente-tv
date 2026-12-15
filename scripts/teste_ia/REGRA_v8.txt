@@ -1,0 +1,29 @@
+REGRA v8 (15/12/2026) — a v7 com o que o Bryan corrigiu depois da rodada das 45 etapas.
+
+O QUE MUDOU, E POR QUE: a IA aprovou tres cortes imprecisos (fotos 599/598, 729/728, 630/629/628) olhando o
+FORMATO do remendo, em miniatura. De longe os tres parecem retangulos de lados retos; de perto a borda e mordida.
+E o mesmo erro da v6. "E so comparar com uma que nos dois aprovamos." (Bryan)
+
+COMO OLHAR
+1. Uma foto por vez, em tamanho cheio. NUNCA em miniatura nem em prancha de varias fotos.
+2. Com as pranchas de referencia ao lado (referencias/serra.jpg e referencias/manual.jpg): cortes que ele aprovou e
+   cortes que ele reprovou. A pergunta nao e "esta reto?", e "parece com qual das duas?".
+3. Olhe a BORDA de perto, nao o desenho do remendo.
+
+O QUE DECIDE (continua da v7): a foto da finalizacao do servico principal — base / provisorio, ou o requadro aberto.
+
+SO APROVA COM SINAL POSITIVO DE SERRA. Pelo menos um destes, visivel na foto:
+   - o risco do disco passando do canto;
+   - parede vertical e lisa, de espessura igual, no requadro aberto;
+   - borda que de perto continua sendo UMA linha, sem dente, com canto em esquadro.
+SINAL DE CORTE MANUAL (reprova, mesmo com o formato bom):
+   - borda em dentes: entra e sai, pedacos de asfalto quebrados na beirada;
+   - canto arredondado ou comido; remendo em trapezio; material espalhado por cima da borda sem linha embaixo.
+SEM SINAL POSITIVO E SEM SINAL DE MANUAL (foto de longe, borda coberta de terra): NAO_DA_PARA_JULGAR. Nunca CONFORME.
+
+O QUE A IA NAO JULGA
+   - leito terra, vala em terra ou grama, foto so de sinalizacao ou de fachada: nao ha corte para olhar;
+   - piso especial: e conforme sem requadro (basta a foto mostrar o piso) — a regra do corte nao se aplica;
+   - calcada / concreto: a regua dele e outra e ainda nao esta escrita; por ora a IA nao da veredito.
+
+Saida, uma linha por servico:  servico | veredito | sinal que viu

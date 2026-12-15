@@ -1714,31 +1714,55 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   | calçada / concreto | 15 | 11 | 2 | 2 |
   | serviço principal | 4 (5 sem julgar) | 3 | 1 | 0 |
 
-  **Somando com a terceira rodada, a foto da BASE deu 18 de 18
-  julgadas, nenhuma oposta** (mais 2 sem julgar). **Os dois erros do
-  asfalto final são da MESMA OS (26110479238), e a base dela eu tinha
-  reprovado certo** — o asfalto, olhado sozinho, parecia reto. É o
-  item 4 da v7 provado pelo erro: **asfalto final não se julga, herda
-  o veredito da base.** Herdando, o asfalto dá 11 de 11.
+  **O QUE ELE CORRIGIU NO DIA SEGUINTE (15/12/2026) — e ele já estava
+  sem paciência: "mais uma vez... já está acabando a paciência".**
+  Foi a terceira vez explicando a mesma coisa, e a culpa é minha.
+  - **Três cortes que aprovei estão errados** (fotos 599/598, 729/728,
+    630/629/628): "cortes imprecisos, é só comparar com uma que nós
+    dois aprovamos". Pus cada uma ao lado de uma aprovada, em tamanho
+    cheio, e a diferença aparece na hora: de longe são retângulos de
+    lados retos; de perto a borda é em DENTES, com pedaço de asfalto
+    quebrado na beirada, e nas aprovadas é uma linha só, com o risco
+    do disco passando do canto ou parede vertical lisa. **É o erro da
+    v6 de novo (julgar o FORMATO), agravado por eu ter olhado
+    miniaturas** — três fotos numa prancha, cada uma com ~520 px.
+  - **Na OS 26110479238 quem mudou foi ele**: reviu as outras fotos e
+    "aparentemente a equipe usou a serra" — o asfalto (485/484,
+    496/494/493) é conforme. **Isso DESFAZ o que escrevi aqui ontem**:
+    eu tinha chamado esses dois de "erros da IA" e de prova de que o
+    asfalto herda da base. Não são prova de nada. A base dessa OS
+    (471/470/469), que os dois reprovamos, ficou em aberto.
+  - **Leito terra, sinalização e fachada: NÃO SE JULGA** — nas cinco
+    que deixei sem veredito, "você está certo". Eu tinha escrito
+    "leito terra é conforme"; o certo é a IA não dar veredito.
+  - **Piso especial é conforme sem requadro** (foto 825): a régua do
+    corte não se aplica.
+  - 719/718/717 (concreto sobre terra): "talvez nem devesse ter sido
+    feito" — caso à parte, fora da conta.
 
-  **O que as observações dele ensinaram, e a v7 NÃO tem** (são regras
-  dele, tiradas do que escreveu; falta ele confirmar):
-  - **Leito terra é CONFORME**: "não tem asfalto, nem bloquete, nem
-    cimentado para fazer". As 5 que não julguei eram quase todas isso.
-  - **Piso especial**: "só precisa que a foto mostre o piso".
-  - **Calçada** aceita sem serra quando "cobriu a calçada do muro até
-    a guia"; remendo parcial sem serra reprova, mesmo reto ("poderia
-    ser mais ampla", "não foi cortada com serra clipper").
-  - Foto de **sinalização** ele julga como sinalização, não como vala.
-  Calçada não é a mesma régua do asfalto, e a IA não deve julgá-la
-  pela v7 enquanto essas regras não estiverem escritas com ele.
+  **A conta das 45 depois da correção:** 40 julgadas, 35 iguais, 3
+  aprovadas errado (as três acima), 1 reprovada errado (o piso
+  especial), 1 caso à parte. Não é rodada cega — é o mesmo teste com
+  o gabarito corrigido.
 
-  **Ressalvas:** 30 das 45 etapas são de OS "semi-cegas" (vi uma foto
-  delas na primeira rodada; o veredito não estava mais comigo, mas não
-  é tão limpo quanto OS nova) — nas 15 limpas: 7 iguais de 10
-  julgadas. Fui eu que julguei, na conversa. **Agora sim acabou:** não
-  sobra OS dele que eu não tenha visto com o veredito; medir de novo
-  só com OS que ele ainda vá julgar.
+  **A `REGRA_v8.txt` nasce disso, e muda o JEITO de olhar, não só o
+  texto:** uma foto por vez em tamanho cheio, nunca miniatura; com as
+  pranchas de referência dele ao lado (cortes que aprovou e que
+  reprovou — ficam em `referencias/`, fora do repositório); **só
+  aprova com sinal POSITIVO de serra** (risco do disco passando do
+  canto, parede vertical lisa, borda que de perto é uma linha só) —
+  sem sinal, "não dá para julgar", nunca "conforme". Calçada e
+  concreto a IA não julga enquanto a régua dele não estiver escrita.
+  **A v8 NÃO foi testada às cegas: não sobra material.** Só com OS
+  que ele ainda vá julgar.
+
+  **A lição, que é de método e não de regra: quando ele já explicou
+  uma coisa, a correção seguinte tem de mudar COMO eu olho, não só o
+  que está escrito.** Em 14/12 ele disse "as linhas não estão feitas
+  com a precisão da serra"; eu pus isso na v7 e continuei olhando
+  retângulos em miniatura. E não pedir a ele para rever foto por foto
+  de novo: o que ele mandou fazer — comparar com uma aprovada — eu
+  posso fazer sozinho.
 
 - **A SESSÃO DO SITE NÃO TEM `user`. Quem é a conta sai do TOKEN
   (`idDaSessao(sess)`).** *(Bryan, 14/12/2026: clicou em "Exportar as

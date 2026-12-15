@@ -100,19 +100,16 @@ deles como estimativa.
   estão baixadas em `/home/claude/teste_ia/fotos` (a área de trabalho
   dura até uns 30 dias; os links venceram em 16/12).
 
-  **REGRA v7 ESCRITA E TESTADA (14/12):** o que conta é a LINHA DO
-  CORTE na finalização do serviço principal (foto da base /
-  provisório). Duas rodadas às cegas: nessa foto, **18 de 18 julgadas
-  iguais a ele, nenhuma oposta**. Asfalto final sozinho erra (2 de
-  11) — tem de HERDAR da base. Calçada/concreto: 11 de 15, e as
-  observações dele mostram regras próprias (leito terra conforme, piso
-  especial, "do muro até a guia") que **faltam confirmar com ele e
-  escrever**. A regra está em `scripts/teste_ia/REGRA_v7.txt`.
-  **Esperando ele:** confirmar as regras de calçada/leito terra, e
-  dizer se já desenhamos a sugestão da IA na aba Análise. Onde a IA
-  roda no dia a dia (e quanto custa) ainda não foi conversado. Não
-  sobra OS dele para teste às cegas — só as que ele julgar daqui em
-  diante.
+  **REGRA v8 (15/12), NÃO TESTADA ÀS CEGAS.** Ele corrigiu a rodada
+  das 45 já sem paciência: aprovei três cortes imprecisos olhando o
+  formato em miniatura. A v8 (`scripts/teste_ia/REGRA_v8.txt`) manda
+  olhar a BORDA em tamanho cheio, com as fotos de referência dele ao
+  lado, e só aprovar com sinal positivo de serra. Leito terra,
+  sinalização, calçada e concreto a IA não julga. **Não pedir a ele
+  para rever foto por foto de novo.** O próximo teste só existe quando
+  ele tiver julgado OS novas no uso normal e exportar de novo — aí é
+  rodar a v8 e mostrar só o número e as diferenças. Em aberto: a base
+  da OS 26110479238 (ele mudou o asfalto dela para conforme).
 
   **O botão falhou na primeira vez que ele clicou** ("Não achei a sua
   conta na sessão") — erro meu, `sess.user` não existe. Consertado no
@@ -458,10 +455,11 @@ poupa a recontagem inteira na conversa seguinte.
 
 <!-- RETRATO AUTOMATICO - nao edite daqui para baixo, o script reescreve -->
 
-_Retrato de 14/12/2026 22:27, escrito por `scripts/onde_paramos.sh`._
+_Retrato de 15/12/2026 10:12, escrito por `scripts/onde_paramos.sh`._
 
 ### Últimos 12 commits
 
+- `8d6b668` Teste da IA: quarta rodada, 45 etapas em 31 OS — _14/12_
 - `c2f1f11` Teste da IA: regra v7 (a linha do corte na finalização do serviço principal) e a terceira rodada — _14/12_
 - `e4d557e` Teste da IA: segunda rodada, por serviço, e o item da regra que estava errado — _14/12_
 - `b57b9ce` Teste da IA nas fotos: programas do lote às cegas e o resultado do primeiro — _14/12_
@@ -473,7 +471,6 @@ _Retrato de 14/12/2026 22:27, escrito por `scripts/onde_paramos.sh`._
 - `0be9970` Projeção: uma lista só, data e hora separadas, várias famílias — _12/12_
 - `8e41098` Projeção: o botão da planilha diz qual lista leva — _12/12_
 - `289b4ad` Projeção: o que estará vencido numa data e hora à frente — _12/12_
-- `4062bfb` Produção: a série do gráfico num pedido só, e a view calcula cada pedaço uma vez — _11/12_
 
 ### Arquivos de SQL, do mais novo para o mais velho
 
@@ -498,8 +495,8 @@ mexido e ainda não rodado no Supabase é o que costuma faltar.
 
 ### Mexido nos últimos 7 dias
 
-- `ONDE_PARAMOS.md` — 51 commits
-- `CLAUDE.md` — 49 commits
+- `ONDE_PARAMOS.md` — 52 commits
+- `CLAUDE.md` — 50 commits
 - `src/App.jsx` — 34 commits
 - `scripts/teste_visual/teste_sugerir.js` — 4 commits
 - `scripts/teste_visual/teste_projecao.js` — 4 commits
