@@ -100,13 +100,15 @@ deles como estimativa.
   estão baixadas em `/home/claude/teste_ia/fotos` (a área de trabalho
   dura até uns 30 dias; os links venceram em 16/12).
 
-  **SEGUNDA RODADA, por serviço (8 OS, às cegas): 5 iguais; os 3
-  erros são reprovações indevidas**, todas de um item que eu inventei
-  ("buraco aberto quebrado reprova"). A serra entra no requadro, não
-  na abertura. **Esperando ele responder uma pergunta só:** o que ele
-  vê de diferente entre a OS da foto 704 (reprovou) e a 2644008887
-  (aprovou) — a imagem é a "Dois buracos abertos". Só depois escrever
-  a regra v7, provavelmente com pranchas de exemplo dele.
+  **REGRA v7 ESCRITA E TESTADA (14/12, 22h30):** ele explicou que o
+  que conta é a LINHA DO CORTE na finalização do serviço principal
+  (a foto da base / provisório). Às cegas em 10 OS novas: 8 iguais,
+  nenhuma oposta, 2 não julgadas (foto ruim). A regra está em
+  `scripts/teste_ia/REGRA_v7.txt`. **Esperando ele dizer o próximo
+  passo:** testar em mais OS (precisa de OS que ele ainda vá julgar —
+  o material às cegas acabou) ou já desenhar como a sugestão da IA
+  entra na aba Análise. Onde a IA roda no dia a dia (e quanto custa)
+  ainda não foi conversado.
 
   **O botão falhou na primeira vez que ele clicou** ("Não achei a sua
   conta na sessão") — erro meu, `sess.user` não existe. Consertado no
@@ -452,10 +454,11 @@ poupa a recontagem inteira na conversa seguinte.
 
 <!-- RETRATO AUTOMATICO - nao edite daqui para baixo, o script reescreve -->
 
-_Retrato de 14/12/2026 20:41, escrito por `scripts/onde_paramos.sh`._
+_Retrato de 14/12/2026 22:19, escrito por `scripts/onde_paramos.sh`._
 
 ### Últimos 12 commits
 
+- `e4d557e` Teste da IA: segunda rodada, por serviço, e o item da regra que estava errado — _14/12_
 - `b57b9ce` Teste da IA nas fotos: programas do lote às cegas e o resultado do primeiro — _14/12_
 - `f978daf` Itinerário: registra que o SQL da caixinha rodou no banco de verdade — _14/12_
 - `f7d007a` Itinerário: caixinha própria, separada da Produção — _14/12_
@@ -467,7 +470,6 @@ _Retrato de 14/12/2026 20:41, escrito por `scripts/onde_paramos.sh`._
 - `289b4ad` Projeção: o que estará vencido numa data e hora à frente — _12/12_
 - `4062bfb` Produção: a série do gráfico num pedido só, e a view calcula cada pedaço uma vez — _11/12_
 - `4f2466a` Produção: o gráfico avisa quando está na contagem antiga, e por quê — _11/12_
-- `4f532b4` Permissões: Etiquetas classifica à mão; fecha a pasta de fotos antiga — _11/12_
 
 ### Arquivos de SQL, do mais novo para o mais velho
 
@@ -492,8 +494,8 @@ mexido e ainda não rodado no Supabase é o que costuma faltar.
 
 ### Mexido nos últimos 7 dias
 
-- `ONDE_PARAMOS.md` — 49 commits
-- `CLAUDE.md` — 47 commits
+- `ONDE_PARAMOS.md` — 50 commits
+- `CLAUDE.md` — 48 commits
 - `src/App.jsx` — 34 commits
 - `scripts/teste_visual/teste_sugerir.js` — 4 commits
 - `scripts/teste_visual/teste_projecao.js` — 4 commits

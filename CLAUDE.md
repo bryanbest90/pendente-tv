@@ -1665,22 +1665,45 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   eu tinha lido o remendo como "de serra" e deixei a regra mandar
   mais que o olho.
 
-  **O que continua sem resposta, e é a pergunta que fiz a ele:** na OS
-  da foto 704 o buraco aberto (foto 692) é MAIS reto que o da OS
-  2644008887 (foto 722), e ele reprovou a primeira e aprovou a
-  segunda. O que ele vê de diferente é o que a regra tem de dizer.
-  A imagem das duas lado a lado está em `saida/Dois buracos abertos.jpg`
-  da pasta de trabalho. **Não escrever a v7 antes da resposta dele.**
-  O rascunho recusado fica em `scripts/teste_ia/`, com o nome dizendo.
+  **A RESPOSTA DELE, QUE É A REGRA (14/12/2026, 22:17): "é isso que
+  contamos, as linhas do corte".** Mostrei duas OS lado a lado — a da
+  foto 704, que ele reprovou, e a 2644008887, que aprovou — e
+  perguntei o que via de diferente. *"Veja a finalização, não da etapa
+  de repor asfalto, mas a finalização da equipe que fez o serviço
+  principal... no segundo caso a equipe não utilizou de início a
+  ferramenta de precisão, porém para finalizar é bem claro que usaram
+  alguma ferramenta para o corte no asfalto ficar praticamente
+  perfeito... no primeiro caso, apesar de 'bom', foi algo manual."*
 
-  **Duas rodadas, dois erros opostos:** foto sozinha com a v6, a IA
-  aprova demais (5 de 11 reprovadas); serviço inteiro com o item
-  errado, reprova demais (3 de 5 aprovadas). Nos dois casos o que
-  faltou foi a régua DELE do que é "linha de serra" — e o caminho mais
-  provável é mostrar ao juiz exemplos que ele julgou (pranchas de
-  conforme e de não conforme), em vez de descrever em palavras.
-  Amostras pequenas (27 fotos, 8 serviços), julgadas por mim na
-  conversa: servem para ver a direção, não para dar porcentagem.
+  **A FOTO QUE DECIDE é a da FINALIZAÇÃO DO SERVIÇO PRINCIPAL** — o
+  buraco já fechado com a base / reposição provisória (etapa
+  COMPACTAÇÃO E SELAGEM DA BASE, quase sempre com o carimbo), ou o
+  retângulo recortado ainda aberto. Olha-se só a LINHA que separa o
+  remendo do piso antigo: linha de régua e canto vivo é ferramenta;
+  "bom", até retangular, mas com ondinha, canto mole ou borda que
+  esfarela é manual. **O buraco aberto pela primeira equipe NÃO conta,
+  e o asfalto final não decide sozinho — herda.** É a
+  `scripts/teste_ia/REGRA_v7.txt`.
+
+  **TESTADA ÀS CEGAS em 10 OS que eu não tinha visto (as dez que
+  sobravam), só com as fotos dessa etapa: 8 iguais a ele, NENHUMA
+  oposta**, e 2 que não julguei (uma foto de longe na lama, uma
+  borrada). Nas duas a regra "na dúvida, não julga" fez o trabalho:
+  numa eu teria chutado conforme e ele tinha reprovado. Sete conformes
+  e três não; amostra pequena, julgada por mim na conversa.
+
+  **Três rodadas, e o que cada uma ensinou:** foto sozinha com a v6
+  aprova demais (5 de 11 reprovadas passaram); serviço inteiro com o
+  item do buraco aberto reprova demais (3 de 5 aprovadas caíram);
+  só a etapa certa, com a régua dele, acerta. **O ganho veio de
+  escolher QUAL foto olhar, não de olhar mais fotos** — e isso barateia
+  o uso de verdade: são duas a quatro fotos por OS, não doze.
+
+  **O material dele para teste às cegas ACABOU:** das 80 OS que ele
+  julgou, 41 eu já vi com o veredito. Para medir de novo é preciso OS
+  novas — as que ele julgar daqui para a frente servem, porque eu
+  nunca as vi. E a v7 ainda não foi testada onde NÃO há foto da base
+  (o item 5 dela), nem em calçada.
 
 - **A SESSÃO DO SITE NÃO TEM `user`. Quem é a conta sai do TOKEN
   (`idDaSessao(sess)`).** *(Bryan, 14/12/2026: clicou em "Exportar as

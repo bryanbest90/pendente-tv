@@ -1,0 +1,19 @@
+REGRA v7 (14/12/2026, com a explicacao do Bryan) — o que se julga e a LINHA DO CORTE na finalizacao do servico principal.
+
+"E isso que contamos, as linhas do corte." (Bryan)
+
+1. A FOTO QUE DECIDE e a do buraco ja fechado pela equipe do servico principal: a base / reposicao provisoria
+   (etapa COMPACTACAO E SELAGEM DA BASE; costuma ter o carimbo "REPOSICAO PROVISORIA" ou "SABESP"),
+   ou o retangulo ja recortado e ainda aberto.
+2. Olhe so a LINHA que separa o remendo do pavimento antigo:
+   - FERRAMENTA DE PRECISAO (serra): linha de regua no lado inteiro, cantos vivos, corte "praticamente perfeito";
+     as vezes o risco do disco passa um pouco do canto.  -> CONFORME
+   - MANUAL: pode estar "bom" e ate retangular, mas a linha tem pequenas ondas, entra e sai, canto mole ou
+     arredondado, borda que esfarela.  -> NAO_CONFORME
+   "Bom" nao basta: tem de parecer feito com ferramenta.
+3. O BURACO ABERTO pela primeira equipe NAO conta (pode ser redondo e quebrado, se depois recortaram com precisao).
+4. O ASFALTO FINAL nao decide sozinho: ele herda o veredito do corte.
+5. Sem foto da finalizacao do servico principal: use a mesma regua na foto que houver do remendo; na duvida,
+   NAO_DA_PARA_JULGAR.
+
+Saida, uma linha por servico:  servico | veredito | motivo em uma frase
