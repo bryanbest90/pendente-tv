@@ -461,10 +461,11 @@ poupa a recontagem inteira na conversa seguinte.
 
 <!-- RETRATO AUTOMATICO - nao edite daqui para baixo, o script reescreve -->
 
-_Retrato de 15/12/2026 10:46, escrito por `scripts/onde_paramos.sh`._
+_Retrato de 15/12/2026 10:54, escrito por `scripts/onde_paramos.sh`._
 
 ### Últimos 12 commits
 
+- `53c943b` Teste da IA: segundo teste da v8, o lado de aprovar (32 fotos de base) — _15/12_
 - `cbf3b76` Teste da IA: o Bryan conferiu as 43 fotos do teste da v8 e concordou — _15/12_
 - `8bc2d06` Teste da IA: página de comparação do teste da v8 — _15/12_
 - `17570c7` Teste da IA: primeiro teste da regra v8, 43 fotos nunca vistas — _15/12_
@@ -476,7 +477,6 @@ _Retrato de 15/12/2026 10:46, escrito por `scripts/onde_paramos.sh`._
 - `f978daf` Itinerário: registra que o SQL da caixinha rodou no banco de verdade — _14/12_
 - `f7d007a` Itinerário: caixinha própria, separada da Produção — _14/12_
 - `48348a5` Sessão: o id da conta sai do token, não de sess.user (que nunca existiu) — _14/12_
-- `86b2305` Análise: exportar as fotos que eu julguei, para o teste da IA — _14/12_
 
 ### Arquivos de SQL, do mais novo para o mais velho
 
@@ -501,8 +501,8 @@ mexido e ainda não rodado no Supabase é o que costuma faltar.
 
 ### Mexido nos últimos 7 dias
 
-- `ONDE_PARAMOS.md` — 55 commits
-- `CLAUDE.md` — 53 commits
+- `ONDE_PARAMOS.md` — 56 commits
+- `CLAUDE.md` — 54 commits
 - `src/App.jsx` — 34 commits
 - `scripts/teste_visual/teste_sugerir.js` — 4 commits
 - `scripts/teste_visual/teste_projecao.js` — 4 commits

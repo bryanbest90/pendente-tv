@@ -1845,6 +1845,18 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   e não há mais foto de base que eu não tenha visto com o veredito.
   O teste que sobra é com OS novas.
 
+  **ELE VIU AS TRÊS E FOI SECO (15/12, 10:53): "você errou nas três
+  primeiras, as bordas estão bem irregulares".** "Bem irregulares" —
+  para ele não é caso de fronteira, é evidente. Então o meu olho na
+  foto inteira não erra por pouco. **O "conforme" da IA é o lado
+  fraco:** nos dois testes da v8, quando ela disse "não conforme"
+  acertou 20 de 22 (e as duas são o clique trocado e o bloquete);
+  quando disse "conforme", 16 de 19. Enquanto isso não mudar com OS
+  novas, a IA não serve para APROVAR sozinha — só para apontar o que
+  reprovaria. Contei de novo o material: das 116 fotos de base, 15
+  nunca passaram por mim, mas só 4 são de etapa cujo veredito eu não
+  vi — não dá teste.
+
 - **A SESSÃO DO SITE NÃO TEM `user`. Quem é a conta sai do TOKEN
   (`idDaSessao(sess)`).** *(Bryan, 14/12/2026: clicou em "Exportar as
   que eu julguei" e a tela respondeu "Não achei a sua conta na sessão.
