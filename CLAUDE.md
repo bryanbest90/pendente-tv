@@ -1194,6 +1194,48 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   relatório do GEOCALL à mão para conferir uma equipe.
   *(30/11/2026)*
 
+- **O RELATÓRIO APARECE NA LISTA DO GEOCALL ANTES DE ESTAR PRONTO, e
+  "achei na lista" não é "pode baixar".** *(Bryan, 15/12/2026: "o robô
+  de execuções não rodou?" — tinha rodado às 00:30 e falhado.)* O xlsx
+  chegava em 3 segundos, sem o fim do zip, e não crescia mais: 1,80 MB
+  às 00:33 e 1,57 MB às 11:26, na rodada à mão. **O tamanho DIFERENTE
+  a cada rodada — e menor com MAIS ordens — era a pista:** não é
+  arquivo pronto nem rede caindo no mesmo ponto, é o GEOCALL entregando
+  o que tinha escrito até ali. A prova foi dele: baixou o MESMO
+  relatório à mão oito minutos depois e veio com 3,34 MB, fechado,
+  quatro abas, 6.366 linhas. ("pior que o arquivo está lá" — estava, e
+  pela metade.)
+
+  **Por que só agora:** as três abas a mais (08/12) engordaram o
+  arquivo, e ele cresce a cada dia do mês. Ia falhar toda noite até o
+  dia 1. O pendente não sofre disso porque espera 90 s antes de abrir
+  a lista e o arquivo dele é pequeno.
+
+  O conserto é o `baixarAteFechar` do `comum/arquivo.js`: baixa,
+  pergunta ao arquivo se fechou e, vindo pela metade e parado há 30 s,
+  apaga e pede de novo, até 15 minutos. **O erro final diz o tamanho
+  de cada tentativa**, porque é isso que separa as duas causas:
+  crescendo = faltou tempo (`espera_arquivo_inteiro`); igual = o
+  GEOCALL parou de gerar, e aí o caminho é pedir período menor.
+  Teste sem GEOCALL: `node comum/teste_arquivo.js`, sete cenários.
+
+  **A segunda tentativa que existia era CEGA, e é a quarta vez do
+  plano B que não funciona calado:** depois do duplo clique ela tentava
+  o "Abrir" com a mesma lista de "arquivos de antes" — achava o pedaço
+  da primeira e ficava dois minutos olhando para ele. Nunca poderia
+  dar certo.
+
+  **O que isto muda no que está escrito abaixo sobre 30/11:** lá eu
+  atribuí o arquivo de 781.939 bytes (de 999.083) à pausa de 20 s do
+  GEOCALL. Pode ter sido isto aqui. A pausa de 20 s foi medida nas
+  FOTOS; nas planilhas eu a supus.
+
+  **E o que eu fiz errado no caminho:** o primeiro comando que passei
+  para ele olhar o log pegava as últimas 80 linhas — e a rodada do
+  pendente das 00:50 ocupou as 80. Para ler o log do orquestrador,
+  primeiro as linhas dele (`grep -E 'iniciando|concluido|terminou com
+  erro|ENCERRADO'`), depois a janela do robô que falhou.
+
 - **O export de execuções tem QUATRO abas, e quem decide isso é a
   seção "Composição" da Busca Execução.** Marcadas as três caixas
   (Coordenadas, Hidrômetros, Recursos), o arquivo vem com
