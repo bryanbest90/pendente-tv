@@ -1699,11 +1699,46 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   escolher QUAL foto olhar, não de olhar mais fotos** — e isso barateia
   o uso de verdade: são duas a quatro fotos por OS, não doze.
 
-  **O material dele para teste às cegas ACABOU:** das 80 OS que ele
-  julgou, 41 eu já vi com o veredito. Para medir de novo é preciso OS
-  novas — as que ele julgar daqui para a frente servem, porque eu
-  nunca as vi. E a v7 ainda não foi testada onde NÃO há foto da base
-  (o item 5 dela), nem em calçada.
+  **QUARTA RODADA, a larga (14/12, 22h50) — ele perguntou "só
+  conseguiu julgar essas?" e tinha razão em estranhar.** Eu tinha dito
+  que o material às cegas acabara; era verdade só para foto de base em
+  OS nunca tocada. Tinha deixado de fora, por excesso de zelo, 18 OS
+  de que só vira UMA foto solta na primeira rodada. Julguei tudo o que
+  sobrava: **45 etapas em 31 OS** (`montar_etapas.py`), até 3 fotos por
+  etapa. Com isso passei pelas 54 OS que têm veredito dele.
+
+  | etapa | julguei | igual | aprovei o reprovado | reprovei o aprovado |
+  |---|---|---|---|---|
+  | base / provisório | 10 | **10** | 0 | 0 |
+  | asfalto final | 11 | 9 | 2 | 0 |
+  | calçada / concreto | 15 | 11 | 2 | 2 |
+  | serviço principal | 4 (5 sem julgar) | 3 | 1 | 0 |
+
+  **Somando com a terceira rodada, a foto da BASE deu 18 de 18
+  julgadas, nenhuma oposta** (mais 2 sem julgar). **Os dois erros do
+  asfalto final são da MESMA OS (26110479238), e a base dela eu tinha
+  reprovado certo** — o asfalto, olhado sozinho, parecia reto. É o
+  item 4 da v7 provado pelo erro: **asfalto final não se julga, herda
+  o veredito da base.** Herdando, o asfalto dá 11 de 11.
+
+  **O que as observações dele ensinaram, e a v7 NÃO tem** (são regras
+  dele, tiradas do que escreveu; falta ele confirmar):
+  - **Leito terra é CONFORME**: "não tem asfalto, nem bloquete, nem
+    cimentado para fazer". As 5 que não julguei eram quase todas isso.
+  - **Piso especial**: "só precisa que a foto mostre o piso".
+  - **Calçada** aceita sem serra quando "cobriu a calçada do muro até
+    a guia"; remendo parcial sem serra reprova, mesmo reto ("poderia
+    ser mais ampla", "não foi cortada com serra clipper").
+  - Foto de **sinalização** ele julga como sinalização, não como vala.
+  Calçada não é a mesma régua do asfalto, e a IA não deve julgá-la
+  pela v7 enquanto essas regras não estiverem escritas com ele.
+
+  **Ressalvas:** 30 das 45 etapas são de OS "semi-cegas" (vi uma foto
+  delas na primeira rodada; o veredito não estava mais comigo, mas não
+  é tão limpo quanto OS nova) — nas 15 limpas: 7 iguais de 10
+  julgadas. Fui eu que julguei, na conversa. **Agora sim acabou:** não
+  sobra OS dele que eu não tenha visto com o veredito; medir de novo
+  só com OS que ele ainda vá julgar.
 
 - **A SESSÃO DO SITE NÃO TEM `user`. Quem é a conta sai do TOKEN
   (`idDaSessao(sess)`).** *(Bryan, 14/12/2026: clicou em "Exportar as
