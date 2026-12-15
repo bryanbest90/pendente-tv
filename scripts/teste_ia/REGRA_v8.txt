@@ -27,3 +27,12 @@ O QUE A IA NAO JULGA
    - calcada / concreto: a regua dele e outra e ainda nao esta escrita; por ora a IA nao da veredito.
 
 Saida, uma linha por servico:  servico | veredito | sinal que viu
+
+ACRESCENTADO em 15/12/2026, depois do segundo teste (32 fotos de base; a IA aprovou 3 que ele reprovou: 678, 773, 772)
+4. ANTES DE APROVAR, AMPLIE CADA BORDA (2x ou mais) e olhe uma por uma. A foto inteira de 800 px ainda e miniatura
+   da borda: nas tres fotos erradas a borda parecia "uma linha" na foto inteira e ondulava no recorte ampliado.
+5. TODAS as bordas visiveis tem de ser linha de serra. UM lado de serra nao aprova: na OS 26110419142 a equipe
+   "comecou cortando uma parte com a serra clipper e as outras tres partes nao" (Bryan) — e e nao conforme.
+6. Nao explique borda irregular por conta propria ("encosta na sarjeta", "tem massa por cima"). Borda irregular sem
+   linha embaixo e sinal de manual; se a explicacao for necessaria para aprovar, o veredito e NAO_DA_PARA_JULGAR.
+7. Bloquete e piso especial: conforme sem requadro (foto 341 e foto 346).

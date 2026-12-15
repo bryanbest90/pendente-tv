@@ -100,12 +100,18 @@ deles como estimativa.
   estão baixadas em `/home/claude/teste_ia/fotos` (a área de trabalho
   dura até uns 30 dias; os links venceram em 16/12).
 
-  **REGRA v8 (15/12), TESTADA PELA METADE.** Às cegas em 43 fotos
-  nunca vistas: 17 julgadas, 15 iguais, nenhum corte ruim aprovado
-  (12 de 12 reprovados). **Falta o outro lado:** o lote não tinha
-  corte de serra aprovado, então não se sabe se a v8 reprova corte
-  bom. Só com OS que ele ainda vá julgar (ou com um juiz que nunca
-  viu os vereditos — ele não respondeu se quer ajudante). As outras
+  **REGRA v8 (15/12), DOIS TESTES.** Primeiro, 43 fotos nunca vistas:
+  17 julgadas, 15 iguais, 12 de 12 cortes ruins reprovados. Segundo,
+  o lado de aprovar, 32 fotos de base (20 já vistas na véspera):
+  **0 de 20 cortes bons reprovados** (16 aprovados, 4 sem veredito),
+  mas **3 cortes ruins aprovados** (678, 773, 772) de 11 julgados.
+  Somando: 20 de 23 cortes ruins pegos. A regra ganhou quatro itens
+  (ampliar cada borda; todas as bordas; um lado de serra não aprova;
+  não explicar borda torta) que **não foram testados** — não sobra
+  foto de base que eu não tenha visto com o veredito. O teste seguinte
+  é com OS novas, e o jeito barato é a IA dar o palpite ANTES de ele
+  julgar. **Perguntei a ele como quer usar a IA no dia a dia** (15/12,
+  sem resposta ainda). As outras
   26 fotos a IA não julga: fachada, sinalização, bloquete, calçada —
   ele julga essas por outras réguas, que não estão escritas. **Não
   pedir a ele para rever foto por foto.** Ele conferiu as 43 e
@@ -455,10 +461,11 @@ poupa a recontagem inteira na conversa seguinte.
 
 <!-- RETRATO AUTOMATICO - nao edite daqui para baixo, o script reescreve -->
 
-_Retrato de 15/12/2026 10:26, escrito por `scripts/onde_paramos.sh`._
+_Retrato de 15/12/2026 10:46, escrito por `scripts/onde_paramos.sh`._
 
 ### Últimos 12 commits
 
+- `cbf3b76` Teste da IA: o Bryan conferiu as 43 fotos do teste da v8 e concordou — _15/12_
 - `8bc2d06` Teste da IA: página de comparação do teste da v8 — _15/12_
 - `17570c7` Teste da IA: primeiro teste da regra v8, 43 fotos nunca vistas — _15/12_
 - `efc1e95` Teste da IA: regra v8, depois da correção do Bryan — _15/12_
@@ -470,7 +477,6 @@ _Retrato de 15/12/2026 10:26, escrito por `scripts/onde_paramos.sh`._
 - `f7d007a` Itinerário: caixinha própria, separada da Produção — _14/12_
 - `48348a5` Sessão: o id da conta sai do token, não de sess.user (que nunca existiu) — _14/12_
 - `86b2305` Análise: exportar as fotos que eu julguei, para o teste da IA — _14/12_
-- `c4caf4d` Projeção: registra as três correções do Bryan — _12/12_
 
 ### Arquivos de SQL, do mais novo para o mais velho
 
@@ -495,8 +501,8 @@ mexido e ainda não rodado no Supabase é o que costuma faltar.
 
 ### Mexido nos últimos 7 dias
 
-- `ONDE_PARAMOS.md` — 54 commits
-- `CLAUDE.md` — 52 commits
+- `ONDE_PARAMOS.md` — 55 commits
+- `CLAUDE.md` — 53 commits
 - `src/App.jsx` — 34 commits
 - `scripts/teste_visual/teste_sugerir.js` — 4 commits
 - `scripts/teste_visual/teste_projecao.js` — 4 commits

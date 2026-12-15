@@ -1808,6 +1808,43 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   de novo: o que ele mandou fazer — comparar com uma aprovada — eu
   posso fazer sozinho.
 
+  **SEGUNDO TESTE DA v8, O LADO DE APROVAR (15/12, 10h45) — ele
+  perguntou "o que fazer agora?" e eu fiz o que não dependia dele.**
+  32 fotos da etapa de base (compactar e selar) com veredito dele, 20
+  conformes e 12 não, sorteadas sem eu ver o veredito
+  (`montar_base_v8.py`), uma por vez em tamanho cheio. **Não é às
+  cegas por inteiro:** 20 das 32 já tinham passado por mim em 14/12,
+  com a v7, em pranchas; uma (3498) é a mesma cena de uma foto de
+  referência e não conta.
+
+  | ele julgou | a IA igual | a IA oposta | sem veredito |
+  |---|---|---|---|
+  | conforme (20) | 16 | **0** | 4 (fachada, de longe, borrada) |
+  | não conforme (12) | 8 | **3** | 1 |
+
+  **A pergunta do teste está respondida: a v8 NÃO reprova corte bom**
+  (0 em 20). **E apareceu o que o primeiro teste não mostrou: ela
+  ainda APROVA corte ruim** — fotos 678 (OS 2642942232, "não foi
+  utilizado serra clipper") e 773/772 (OS 26110419142, "equipe
+  começou cortando uma parte com a serra clipper e as outras três
+  partes não"). Somando os dois testes da v8: 23 cortes reprovados por
+  ele que a IA julgou, 20 reprovados e 3 aprovados. **A frase "não
+  aprovou nenhum corte ruim", que eu disse a ele de manhã, valia só
+  para o primeiro lote.**
+
+  **O que eu deixei passar, e é o mesmo erro pela terceira vez, um
+  degrau abaixo:** a foto inteira de 800 px ainda é miniatura DA
+  BORDA. Nas três, a borda parecia "uma linha" na foto inteira e
+  ondulava no recorte ampliado 2x — e eu só ampliei quando tive
+  dúvida. Na 773/772 vi a linha de serra de UM lado e aprovei,
+  explicando o lado torto por conta própria ("encosta na sarjeta").
+  Entrou na `REGRA_v8.txt`: ampliar CADA borda antes de aprovar; todas
+  as bordas visíveis têm de ser linha; um lado de serra não aprova;
+  se for preciso explicar uma borda irregular para aprovar, o veredito
+  é "não dá para julgar". **Esses quatro itens NÃO foram testados** —
+  e não há mais foto de base que eu não tenha visto com o veredito.
+  O teste que sobra é com OS novas.
+
 - **A SESSÃO DO SITE NÃO TEM `user`. Quem é a conta sai do TOKEN
   (`idDaSessao(sess)`).** *(Bryan, 14/12/2026: clicou em "Exportar as
   que eu julguei" e a tela respondeu "Não achei a sua conta na sessão.
