@@ -461,10 +461,11 @@ poupa a recontagem inteira na conversa seguinte.
 
 <!-- RETRATO AUTOMATICO - nao edite daqui para baixo, o script reescreve -->
 
-_Retrato de 15/12/2026 11:36, escrito por `scripts/onde_paramos.sh`._
+_Retrato de 15/12/2026 11:46, escrito por `scripts/onde_paramos.sh`._
 
 ### Últimos 12 commits
 
+- `71c2df9` Robos: o relatorio aparece na lista do GEOCALL antes de estar pronto (execucoes de 15/12) — _15/12_
 - `195fc7b` Teste da IA: o Bryan confirmou as tres aprovadas errado; o 'conforme' da IA e o lado fraco — _15/12_
 - `53c943b` Teste da IA: segundo teste da v8, o lado de aprovar (32 fotos de base) — _15/12_
 - `cbf3b76` Teste da IA: o Bryan conferiu as 43 fotos do teste da v8 e concordou — _15/12_
@@ -476,7 +477,6 @@ _Retrato de 15/12/2026 11:36, escrito por `scripts/onde_paramos.sh`._
 - `e4d557e` Teste da IA: segunda rodada, por serviço, e o item da regra que estava errado — _14/12_
 - `b57b9ce` Teste da IA nas fotos: programas do lote às cegas e o resultado do primeiro — _14/12_
 - `f978daf` Itinerário: registra que o SQL da caixinha rodou no banco de verdade — _14/12_
-- `f7d007a` Itinerário: caixinha própria, separada da Produção — _14/12_
 
 ### Arquivos de SQL, do mais novo para o mais velho
 
@@ -501,8 +501,8 @@ mexido e ainda não rodado no Supabase é o que costuma faltar.
 
 ### Mexido nos últimos 7 dias
 
-- `ONDE_PARAMOS.md` — 57 commits
-- `CLAUDE.md` — 55 commits
+- `ONDE_PARAMOS.md` — 58 commits
+- `CLAUDE.md` — 56 commits
 - `src/App.jsx` — 34 commits
 - `scripts/teste_visual/teste_sugerir.js` — 4 commits
 - `scripts/teste_visual/teste_projecao.js` — 4 commits

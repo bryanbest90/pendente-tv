@@ -1219,6 +1219,22 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   GEOCALL parou de gerar, e aí o caminho é pedir período menor.
   Teste sem GEOCALL: `node comum/teste_arquivo.js`, sete cenários.
 
+  **PROVADO NO GEOCALL em 15/12/2026, 11:37, na máquina da nuvem:** a
+  primeira tentativa veio com 2,27 MB sem o fim; 70 segundos depois a
+  segunda veio com 3,35 MB, fechada. 5.894 baixas de 01 a 15/12, as
+  quatro abas gravadas, a conferência em 100% (6.378 linhas para 6.379
+  anunciadas), 6,5 minutos no total. Três rodadas, três tamanhos de
+  pedaço (1,80 / 1,57 / 2,27 MB): o que o robô pega depende de quanto
+  o GEOCALL já escreveu naquele segundo.
+
+  **O aviso "a produção mudou 466 no período" dessa rodada NÃO é
+  defeito:** é o dia 14 inteiro mais a manhã do 15 entrando de uma vez,
+  porque a rodada da noite tinha falhado. O aviso dispara com mudança
+  acima de 10% (ou de 20, o que for maior) — então ele também grita em
+  toda rodada normal dos primeiros dias do mês, quando um dia novo é
+  mais que 10% do que havia. Alarme que toca por nada; não mexi sem
+  ele pedir.
+
   **A segunda tentativa que existia era CEGA, e é a quarta vez do
   plano B que não funciona calado:** depois do duplo clique ela tentava
   o "Abrir" com a mesma lista de "arquivos de antes" — achava o pedaço
