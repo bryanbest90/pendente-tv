@@ -1945,6 +1945,91 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   o da própria conta. Se algum botão do CONVIAS passar a dar erro ao
   salvar, é por aqui.
 
+## Análise — o relatório do pedido julgado
+
+- **A IA FICOU DE LADO, e quem julga é ele.** *(Bryan, 15/12/2026:
+  "decidi por hora deixar de lado o julgamento da IA, vou fazer eu
+  mesmo por enquanto".)* Os testes da v8 ficam como estão acima. **Não
+  voltar a oferecer a IA sem ele puxar o assunto.**
+
+- **O PEDIDO INTEIRO JULGADO GERA PDF E PLANILHA, com o ranking das
+  equipes.** *(Bryan, 15/12/2026: "as fotos que eu selecionar conforme
+  e não conforme devem gerar um relatório em pdf e com planilha também
+  mostrando qual equipe acertou e errou, como um ranking e também
+  mostrando cada erro e acerto".)* Dois botões no cartão do pedido
+  finalizado. A conta e os dois documentos moram no
+  `src/relatorioAnalise.js` (roda sozinha:
+  `node scripts/teste_relatorio_analise.mjs`); o PDF e a planilha
+  recebem o MESMO resultado e nenhum dos dois recalcula.
+
+  **Só entram "conforme" e "não conforme"** — é o pedido dele. "Não
+  serve" e "não dá para julgar" ficam de fora, e o relatório diz
+  quantas eram.
+
+  **TRÊS REGRAS SÃO PROPOSTA MINHA, e ele ainda não disse sim** — a
+  frase dele não decide nenhuma das três:
+
+  1. **O ranking conta SERVIÇO, não foto.** Serviço = OS + etapa +
+     equipe (+ superfície marcada). Contando foto, quem tira oito fotos
+     do mesmo remendo ruim leva oito erros. A contagem de fotos vai ao
+     lado, na mesma linha.
+  2. **Uma foto não conforme reprova o serviço** — a regra dele de
+     23/11. Pesa: no pedido 6 de verdade, as fotos dão 44% conformes e
+     os serviços 29%. Quase todo serviço "misto" é fachada conforme +
+     corte não conforme, então o serviço reprovado é o certo; mas uma
+     equipe com 7 fotos boas e 6 ruins saiu com 0 de 4.
+  3. **O erro fica com a equipe da etapa em que a foto foi marcada.**
+     Ele reprova o asfalto final quando quem não usou a serra foi a
+     equipe do serviço principal ("como a primeira equipe não cortou o
+     asfalto direito...") — e aí o erro cai na equipe do asfalto. O
+     dado não diz de quem é a culpa; a observação dele diz, e por isso
+     vai inteira no relatório. **Se ele reclamar que o ranking culpa a
+     equipe errada, é por aqui**, e o conserto pede um campo novo na
+     tela de julgar ("de quem é o erro"), não conta.
+
+  A ordem é do maior para o menor % de serviços conformes; empatando,
+  quem foi avaliado em mais serviços vem antes (5 de 5 pesa mais que 1
+  de 1). Dentro da equipe, os erros primeiro.
+
+  **O veredito que vale é o de quem gera.** Foto que só outra pessoa
+  julgou entra com o veredito dela, marcada. Duas pessoas discordando
+  na mesma foto: cada uma vê o seu no relatório que gerar.
+
+  **O PDF é o caminho do CONVIAS** (aba nova + impressão do navegador),
+  com três diferenças: **a aba abre NO CLIQUE**, antes de buscar as
+  fotos (aberta depois de uma espera o navegador a bloqueia como
+  pop-up), e nasce dizendo "montando"; **as fotos são as MINIATURAS**
+  de 320 px (13 KB contra 97 — o tráfego do Supabase é contado, e a 4
+  por linha a miniatura dá ~180 pontos por polegada no papel); e
+  **cada equipe começa numa página**, para dar para imprimir só as
+  folhas de uma. **Não leva a marca do relatório do CONVIAS**: aquela
+  é a da Sabesp, e isto é um documento interno sobre as nossas equipes.
+
+  **O botão só aparece no pedido finalizado** — de meio pedido sairia
+  um ranking com cara de pedido inteiro. Se um dia ele quiser o
+  relatório antes de terminar, o documento precisa dizer "parcial" no
+  topo.
+
+  **A `analise_foto.data_execucao` está vazia nas 1.105 fotos que ele
+  julgou**, e a hora das fotos de álbum é a do envio, não a do serviço.
+  O relatório não mostra data por serviço por isso; o dia é o do
+  pedido.
+
+  **O QUE EU VI E O QUE NÃO VI.** Vi: a conta com casos montados (40
+  verificações, oito sabotagens da regra, todas acusadas — a primeira
+  vez que tirei a equipe da chave o teste passou, porque no dado não
+  havia a mesma etapa feita por duas equipes; só com o caso montado
+  acusou); os botões num navegador
+  (`scripts/teste_visual/teste_relatorio_analise.js`); e o relatório
+  inteiro com os vereditos DE VERDADE dos pedidos 6 e 288 (27 páginas,
+  14 equipes, 154 fotos), página por página. **Não vi: a aba do PDF
+  carregando as fotos no navegador dele.** No navegador de teste, a
+  aba aberta pelo `window.open` não recebe as imagens da rota de
+  mentira (o pedido fica parado — medido à parte, até no caminho do
+  CONVIAS); o que conferi foi o MESMO documento numa aba comum, que
+  espera as cinco fotos e chama a impressão uma vez. O mecanismo é o
+  do CONVIAS, que funciona para ele.
+
 ## CONVIAS — coleta automática das fotos
 
 - **O robô passou a buscar as fotos sozinho, e o motor é a CARTEIRA.**

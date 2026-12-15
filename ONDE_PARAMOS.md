@@ -80,6 +80,21 @@ deles como estimativa.
 
 ## O que está aberto
 
+- **RELATÓRIO DO PEDIDO JULGADO (Bryan, 15/12/2026) — publicado,
+  esperando ele ver.** No cartão do pedido finalizado, na aba Análise,
+  há "Relatório PDF" e "Planilha": ranking das equipes e cada foto
+  conforme / não conforme com a observação dele. As regras são
+  proposta minha e estão abertas: o ranking conta SERVIÇO (OS + etapa
+  + equipe), uma foto não conforme reprova o serviço, e o erro fica
+  com a equipe da etapa em que a foto foi marcada. Mandei a ele uma
+  amostra feita com os vereditos de verdade do pedido 288. Ver
+  "Análise — o relatório do pedido julgado" no `CLAUDE.md`.
+
+- **A IA NAS FOTOS ESTÁ PARADA, por decisão dele** (15/12/2026: "decidi
+  por hora deixar de lado o julgamento da IA, vou fazer eu mesmo por
+  enquanto"). O que está escrito abaixo fica como registro de onde o
+  teste parou.
+
 - **TESTE DA IA NAS FOTOS (Bryan, 14/12/2026) — esperando o arquivo
   dele.** Ele já julgou mais de mil fotos e quer ver o que a IA diria
   delas. Publicado: o botão "Exportar as que eu julguei" na aba
@@ -461,10 +476,11 @@ poupa a recontagem inteira na conversa seguinte.
 
 <!-- RETRATO AUTOMATICO - nao edite daqui para baixo, o script reescreve -->
 
-_Retrato de 15/12/2026 11:46, escrito por `scripts/onde_paramos.sh`._
+_Retrato de 15/12/2026 12:14, escrito por `scripts/onde_paramos.sh`._
 
 ### Últimos 12 commits
 
+- `e1bc0f1` Robos: o conserto do download das execucoes provado no GEOCALL (15/12, 11:37) — _15/12_
 - `71c2df9` Robos: o relatorio aparece na lista do GEOCALL antes de estar pronto (execucoes de 15/12) — _15/12_
 - `195fc7b` Teste da IA: o Bryan confirmou as tres aprovadas errado; o 'conforme' da IA e o lado fraco — _15/12_
 - `53c943b` Teste da IA: segundo teste da v8, o lado de aprovar (32 fotos de base) — _15/12_
@@ -476,7 +492,6 @@ _Retrato de 15/12/2026 11:46, escrito por `scripts/onde_paramos.sh`._
 - `c2f1f11` Teste da IA: regra v7 (a linha do corte na finalização do serviço principal) e a terceira rodada — _14/12_
 - `e4d557e` Teste da IA: segunda rodada, por serviço, e o item da regra que estava errado — _14/12_
 - `b57b9ce` Teste da IA nas fotos: programas do lote às cegas e o resultado do primeiro — _14/12_
-- `f978daf` Itinerário: registra que o SQL da caixinha rodou no banco de verdade — _14/12_
 
 ### Arquivos de SQL, do mais novo para o mais velho
 
@@ -501,8 +516,8 @@ mexido e ainda não rodado no Supabase é o que costuma faltar.
 
 ### Mexido nos últimos 7 dias
 
-- `ONDE_PARAMOS.md` — 58 commits
-- `CLAUDE.md` — 56 commits
+- `ONDE_PARAMOS.md` — 59 commits
+- `CLAUDE.md` — 57 commits
 - `src/App.jsx` — 34 commits
 - `scripts/teste_visual/teste_sugerir.js` — 4 commits
 - `scripts/teste_visual/teste_projecao.js` — 4 commits

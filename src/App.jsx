@@ -10995,6 +10995,54 @@ function AnaliseView({sess}){
     }
   };
 
+  /* ---------- O RELATÓRIO DO PEDIDO JULGADO ----------
+     "quando um pedido está julgado, as fotos que eu selecionar
+      conforme e não conforme devem gerar um relatório em pdf e com
+      planilha também mostrando qual equipe acertou e errou, como um
+      ranking e também mostrando cada erro e acerto"
+                                                 (Bryan, 15/12/2026)
+     A conta e os dois documentos moram no src/relatorioAnalise.js —
+     as regras (o que é um serviço, quem leva o erro) estão escritas
+     lá. Aqui é só buscar e entregar.
+
+     A ABA DO PDF ABRE NO CLIQUE, antes de buscar qualquer coisa: aba
+     aberta depois de uma espera o navegador trata como pop-up e
+     bloqueia. Ela nasce dizendo "montando" e recebe o documento
+     quando as fotos têm link. */
+  const [relat,setRelat]=useState(null);        // {id,tipo} enquanto monta
+  const gerarRelatorio=async(p,tipo)=>{
+    if(relat) return;
+    let w=null;
+    if(tipo==="pdf"){
+      w=window.open("","_blank");
+      if(!w){ setErro("O navegador bloqueou a aba do relatório. Libere o pop-up deste site e clique de novo."); return; }
+      try{ w.document.write("<p style='font:15px sans-serif;padding:28px'>Montando o relatório…</p>"); }catch{}
+    }
+    setRelat({id:p.id,tipo}); setErro(null);
+    try{
+      const t=await nova();
+      const [f,v,mod]=await Promise.all([fetchFotos(t,p.id),fetchVereditos(t,p.id),import("./relatorioAnalise.js")]);
+      const rel=mod.montarRelatorioAnalise({pedido:p,fotos:f,vereditos:v,uid});
+      if(!rel.totais.servicos) throw new Error("este pedido não tem nenhuma foto marcada como conforme ou não conforme.");
+      const quem=sess?.perfil?.nome||sess?.perfil?.email||"";
+      if(tipo==="pdf"){
+        const u=await assinarFotos(t,mod.caminhosDoRelatorio(rel));
+        w.document.open(); w.document.write(mod.htmlRelatorioAnalise(rel,{urls:u,quem})); w.document.close();
+      }else{
+        const blob=await mod.gerarPlanilhaAnalise(rel,{quem});
+        const a=document.createElement("a");
+        a.href=URL.createObjectURL(blob);
+        a.download=`analise_reposicoes_${p.dia||("pedido_"+p.id)}.xlsx`;
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+      }
+    }catch(e){
+      if(w) try{ w.close(); }catch{}
+      setErro("Não consegui montar o relatório: "+(e?.message||e));
+    }
+    setRelat(null);
+  };
+
   // ---------- agrupamento por OS ----------
   const porOS=useMemo(()=>{
     const m=new Map();
@@ -11351,6 +11399,18 @@ function AnaliseView({sess}){
           color:apagando===p.id?C.red:C.textDim}}>
         {apagando===p.id?"apagar mesmo?":"apagar"}
       </button>}
+      {/* O RELATÓRIO, só no pedido inteiro julgado: saindo antes, o
+          ranking seria de meio pedido com cara de pedido inteiro. */}
+      {feito&&[["pdf","Relatório PDF","Abre o relatório numa aba nova, com o ranking das equipes e cada foto conforme e não conforme. Na janela de impressão, escolha “Salvar como PDF”."],
+               ["xlsx","Planilha","Baixa o Excel com o ranking, os serviços e as fotos avaliadas."]].map(([tipo,rot,dica])=>{
+        const indo=relat?.id===p.id&&relat?.tipo===tipo;
+        return <button key={tipo} data-relatorio={tipo} title={dica} disabled={!!relat}
+          onClick={()=>gerarRelatorio(p,tipo)}
+          style={{padding:"7px 13px",borderRadius:8,fontSize:12,fontWeight:600,
+            cursor:relat?"default":"pointer",border:`1px solid ${C.border}`,background:"transparent",
+            color:indo?C.textDim:C.text,opacity:relat&&!indo?0.5:1}}>
+          {indo?"montando…":rot}
+        </button>;})}
       {p.estado==="pronto"&&<>
         <span style={{fontSize:12,color:C.textDim,fontFamily:FONTE_NUM}}>{p.fotos??"?"} fotos</span>
         <button onClick={()=>abrir(p)} disabled={carregando}
