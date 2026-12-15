@@ -1756,6 +1756,43 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   **A v8 NÃO foi testada às cegas: não sobra material.** Só com OS
   que ele ainda vá julgar.
 
+  **PRIMEIRO TESTE DA v8 (15/12, 10h40) — ele pediu "faz mais um
+  teste com as novas regras?", e havia material que eu não tinha
+  visto:** as 43 fotos das 11 etapas de veredito MISTO (a rodada das
+  45 só pegou etapa de veredito único). Uma por vez, tamanho cheio,
+  às cegas (`montar_fotos_v8.py`). **Julguei 17: 15 iguais, NENHUMA
+  aprovada que ele reprovou**, 2 reprovadas que ele aprovou; 26 sem
+  veredito. Os 12 cortes de asfalto do lote ele reprovou, e a IA
+  reprovou os 12 — inclusive os de longe.
+
+  **O QUE ESSE TESTE NÃO PROVA, e é a metade que falta: não havia
+  NENHUM corte de serra aprovado no lote.** Os "conforme" dele ali são
+  fachada, sinalização, bloquete e piso especial. A v8 ficou mais
+  dura; se ela passou a reprovar corte bom, este teste não tinha como
+  mostrar. **"Passou" só vale se o teste tinha como falhar** — e do
+  lado de aprovar, este não tinha.
+
+  **As duas diferenças:** a 650 está como conforme com a observação
+  "não foi cortado com serra clipper", igual à da 648, da mesma etapa,
+  que ele reprovou — parece clique trocado dele. A 341 é minha: li
+  bloquete como concreto e reprovei um buraco que ele aceita ("a rua
+  não é de asfalto, é de bloquete").
+
+  **POR QUE AS ETAPAS SÃO MISTAS: O VEREDITO DELE NÃO É SÓ SOBRE O
+  CORTE.** Nas 26 que a IA não julgou ele julgou outra coisa, e as
+  observações dizem o quê:
+  - **foto da fachada**: conforme se mostra como estava antes; não
+    conforme se "poderia ser mais ampla" ou "não mostra a calçada";
+  - **sinalização**: conforme se a foto existe;
+  - **bloquete**: conforme — "a rua não é de asfalto", não há serra;
+  - **passeio cimentado sem requadro**: não conforme, "totalmente
+    fora do decreto";
+  - **cimentado do cavalete**: julga o capricho.
+  **Sessenta por cento das fotos dessas etapas a IA não julga pela
+  regra do corte.** Se a ideia for a IA cobrir o julgamento dele
+  inteiro, são outras réguas (a da foto, a da calçada), e nenhuma
+  está escrita. A do corte de asfalto é a única que tem regra.
+
   **A lição, que é de método e não de regra: quando ele já explicou
   uma coisa, a correção seguinte tem de mudar COMO eu olho, não só o
   que está escrito.** Em 14/12 ele disse "as linhas não estão feitas

@@ -100,16 +100,16 @@ deles como estimativa.
   estão baixadas em `/home/claude/teste_ia/fotos` (a área de trabalho
   dura até uns 30 dias; os links venceram em 16/12).
 
-  **REGRA v8 (15/12), NÃO TESTADA ÀS CEGAS.** Ele corrigiu a rodada
-  das 45 já sem paciência: aprovei três cortes imprecisos olhando o
-  formato em miniatura. A v8 (`scripts/teste_ia/REGRA_v8.txt`) manda
-  olhar a BORDA em tamanho cheio, com as fotos de referência dele ao
-  lado, e só aprovar com sinal positivo de serra. Leito terra,
-  sinalização, calçada e concreto a IA não julga. **Não pedir a ele
-  para rever foto por foto de novo.** O próximo teste só existe quando
-  ele tiver julgado OS novas no uso normal e exportar de novo — aí é
-  rodar a v8 e mostrar só o número e as diferenças. Em aberto: a base
-  da OS 26110479238 (ele mudou o asfalto dela para conforme).
+  **REGRA v8 (15/12), TESTADA PELA METADE.** Às cegas em 43 fotos
+  nunca vistas: 17 julgadas, 15 iguais, nenhum corte ruim aprovado
+  (12 de 12 reprovados). **Falta o outro lado:** o lote não tinha
+  corte de serra aprovado, então não se sabe se a v8 reprova corte
+  bom. Só com OS que ele ainda vá julgar (ou com um juiz que nunca
+  viu os vereditos — ele não respondeu se quer ajudante). As outras
+  26 fotos a IA não julga: fachada, sinalização, bloquete, calçada —
+  ele julga essas por outras réguas, que não estão escritas. **Não
+  pedir a ele para rever foto por foto.** Em aberto: a base da OS
+  26110479238, e a foto 650 (conforme com observação de reprovada).
 
   **O botão falhou na primeira vez que ele clicou** ("Não achei a sua
   conta na sessão") — erro meu, `sess.user` não existe. Consertado no
@@ -455,10 +455,11 @@ poupa a recontagem inteira na conversa seguinte.
 
 <!-- RETRATO AUTOMATICO - nao edite daqui para baixo, o script reescreve -->
 
-_Retrato de 15/12/2026 10:12, escrito por `scripts/onde_paramos.sh`._
+_Retrato de 15/12/2026 10:21, escrito por `scripts/onde_paramos.sh`._
 
 ### Últimos 12 commits
 
+- `efc1e95` Teste da IA: regra v8, depois da correção do Bryan — _15/12_
 - `8d6b668` Teste da IA: quarta rodada, 45 etapas em 31 OS — _14/12_
 - `c2f1f11` Teste da IA: regra v7 (a linha do corte na finalização do serviço principal) e a terceira rodada — _14/12_
 - `e4d557e` Teste da IA: segunda rodada, por serviço, e o item da regra que estava errado — _14/12_
@@ -470,7 +471,6 @@ _Retrato de 15/12/2026 10:12, escrito por `scripts/onde_paramos.sh`._
 - `c4caf4d` Projeção: registra as três correções do Bryan — _12/12_
 - `0be9970` Projeção: uma lista só, data e hora separadas, várias famílias — _12/12_
 - `8e41098` Projeção: o botão da planilha diz qual lista leva — _12/12_
-- `289b4ad` Projeção: o que estará vencido numa data e hora à frente — _12/12_
 
 ### Arquivos de SQL, do mais novo para o mais velho
 
@@ -495,8 +495,8 @@ mexido e ainda não rodado no Supabase é o que costuma faltar.
 
 ### Mexido nos últimos 7 dias
 
-- `ONDE_PARAMOS.md` — 52 commits
-- `CLAUDE.md` — 50 commits
+- `ONDE_PARAMOS.md` — 53 commits
+- `CLAUDE.md` — 51 commits
 - `src/App.jsx` — 34 commits
 - `scripts/teste_visual/teste_sugerir.js` — 4 commits
 - `scripts/teste_visual/teste_projecao.js` — 4 commits
