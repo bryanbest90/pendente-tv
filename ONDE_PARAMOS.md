@@ -108,8 +108,8 @@ deles como estimativa.
   viu os vereditos — ele não respondeu se quer ajudante). As outras
   26 fotos a IA não julga: fachada, sinalização, bloquete, calçada —
   ele julga essas por outras réguas, que não estão escritas. **Não
-  pedir a ele para rever foto por foto.** Em aberto: a base da OS
-  26110479238, e a foto 650 (conforme com observação de reprovada).
+  pedir a ele para rever foto por foto.** Ele conferiu as 43 e
+  concordou com todas (15/12). Em aberto: a base da OS 26110479238.
 
   **O botão falhou na primeira vez que ele clicou** ("Não achei a sua
   conta na sessão") — erro meu, `sess.user` não existe. Consertado no
@@ -455,10 +455,12 @@ poupa a recontagem inteira na conversa seguinte.
 
 <!-- RETRATO AUTOMATICO - nao edite daqui para baixo, o script reescreve -->
 
-_Retrato de 15/12/2026 10:21, escrito por `scripts/onde_paramos.sh`._
+_Retrato de 15/12/2026 10:26, escrito por `scripts/onde_paramos.sh`._
 
 ### Últimos 12 commits
 
+- `8bc2d06` Teste da IA: página de comparação do teste da v8 — _15/12_
+- `17570c7` Teste da IA: primeiro teste da regra v8, 43 fotos nunca vistas — _15/12_
 - `efc1e95` Teste da IA: regra v8, depois da correção do Bryan — _15/12_
 - `8d6b668` Teste da IA: quarta rodada, 45 etapas em 31 OS — _14/12_
 - `c2f1f11` Teste da IA: regra v7 (a linha do corte na finalização do serviço principal) e a terceira rodada — _14/12_
@@ -469,8 +471,6 @@ _Retrato de 15/12/2026 10:21, escrito por `scripts/onde_paramos.sh`._
 - `48348a5` Sessão: o id da conta sai do token, não de sess.user (que nunca existiu) — _14/12_
 - `86b2305` Análise: exportar as fotos que eu julguei, para o teste da IA — _14/12_
 - `c4caf4d` Projeção: registra as três correções do Bryan — _12/12_
-- `0be9970` Projeção: uma lista só, data e hora separadas, várias famílias — _12/12_
-- `8e41098` Projeção: o botão da planilha diz qual lista leva — _12/12_
 
 ### Arquivos de SQL, do mais novo para o mais velho
 
@@ -495,8 +495,8 @@ mexido e ainda não rodado no Supabase é o que costuma faltar.
 
 ### Mexido nos últimos 7 dias
 
-- `ONDE_PARAMOS.md` — 53 commits
-- `CLAUDE.md` — 51 commits
+- `ONDE_PARAMOS.md` — 54 commits
+- `CLAUDE.md` — 52 commits
 - `src/App.jsx` — 34 commits
 - `scripts/teste_visual/teste_sugerir.js` — 4 commits
 - `scripts/teste_visual/teste_projecao.js` — 4 commits

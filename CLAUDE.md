@@ -1778,6 +1778,13 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   bloquete como concreto e reprovei um buraco que ele aceita ("a rua
   não é de asfalto, é de bloquete").
 
+  **ELE CONFERIU AS 43 (15/12, 10:26): "todo o restante, você tem
+  razão".** Só comentou a 283, que a IA deixou sem veredito: "dá para
+  ver que não está bem recortada, porém você tem razão quanto a foto
+  estar ruim" — ou seja, em foto ruim ele ainda enxerga o corte, e a
+  IA se abster ali é aceito. A 650 fica como clique trocado e a 341
+  como erro meu (bloquete).
+
   **POR QUE AS ETAPAS SÃO MISTAS: O VEREDITO DELE NÃO É SÓ SOBRE O
   CORTE.** Nas 26 que a IA não julgou ele julgou outra coisa, e as
   observações dizem o quê:
