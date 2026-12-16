@@ -45,6 +45,7 @@ async function abrir({perfil={pode_reincidencias:true},responder}={}){
     if(n==='perfis'){ est.perfis.push(u.search);
       // banco SEM a coluna: o PostgREST recusa a consulta inteira que a pedir
       if(perfil.semColuna&&/pode_reincidencias/.test(u.search)) return j({code:'42703',message:'column perfis.pode_reincidencias does not exist'},400);
+      if(perfil.semColuna){ const p={email:'b@x.com',nome:'Bryan',pode_mapa:true,...perfil}; delete p.semColuna; delete p.pode_reincidencias; return j([p]); }
       return j([{email:'b@x.com',nome:'Bryan',pode_mapa:true,...perfil}]); }
     if(n==='pendente_meta') return j([{id:1,updated_at:new Date().toISOString(),total_rows:0}]);
     if(n==='reincidencias_dados'){ est.dados++; const r=responder?responder(est.dados,met):{corpo:pacote()}; return j(r.corpo,r.status||200); }
@@ -67,7 +68,7 @@ const celula=(page,rua,c,i=0)=>page.locator(`tr[data-rua="${rua}"]`).nth(i).loca
   { const {b,page,est}=await abrir({perfil:{semColuna:true,pode_reincidencias:undefined}});
     ok(await page.locator('button',{hasText:'Reincidências'}).count()===0&&await page.locator('button',{hasText:'Mapa'}).count()>0,
        'banco sem a coluna (SQL ainda nao rodado): o site entra igual, so sem a aba');
-    ok(est.perfis.length>=2&&/pode_reincidencias/.test(est.perfis[0])&&!/pode_reincidencias/.test(est.perfis[est.perfis.length-1]),'…porque o perfil foi lido de novo sem a coluna');
+    ok(est.perfis.length>=1&&/select=\*/.test(decodeURIComponent(est.perfis[0])),'…porque o perfil é lido com select=* e a coluna que falta chega vazia');
     await b.close(); }
 
   console.log('\n2. a lista');

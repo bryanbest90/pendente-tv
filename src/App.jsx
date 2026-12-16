@@ -1144,7 +1144,20 @@ async function fetchPerfil(tok){
   /* `pode_santo_amaro` (16/12/2026): mesmo degrau, mesma razão. Sem o
      sql/regional.sql a primeira tentativa é recusada e a de baixo entra
      — o site abre igual, só sem a entrada Santo Amaro na lateral. */
-  return (await puxar(base+",pode_analise,analise_admin,pode_convias,admin,visual_novo,pode_projecao,pode_itinerario,pode_reincidencias,pode_santo_amaro,"+abas))
+  /* PRIMEIRO, `select=*` — e é ele que resolve de vez o problema dos
+     degraus. (Bryan, 16/12/2026, depois de rodar o sql/regional.sql:
+     "atualizei e rodei o sql, não apareceu".) Os degraus abaixo são
+     CUMULATIVOS: a caixinha nova só existia no degrau de cima, junto
+     com a das Reincidências, e num banco sem o sql/reincidencias.sql
+     esse degrau era recusado e todos os de baixo vinham SEM a caixinha
+     Santo Amaro — rodar o SQL dela não adiantava nada. Cada caixinha
+     nova passava a depender de todas as anteriores.
+     Com `*` o banco devolve as colunas que EXISTEM, sem recusar nada:
+     coluna ausente chega `undefined`, que é o mesmo "não pode" de
+     sempre. É a linha da própria conta (`id=eq.` do token). Os degraus
+     ficam como reserva, se um dia o `*` for recusado. */
+  return (await puxar("*"))
+      ?? (await puxar(base+",pode_analise,analise_admin,pode_convias,admin,visual_novo,pode_projecao,pode_itinerario,pode_reincidencias,pode_santo_amaro,"+abas))
       ?? (await puxar(base+",pode_analise,analise_admin,pode_convias,admin,visual_novo,pode_projecao,pode_itinerario,pode_reincidencias,"+abas))
       ?? (await puxar(base+",pode_analise,analise_admin,pode_convias,admin,visual_novo,pode_projecao,pode_itinerario,"+abas))
       ?? (await puxar(base+",pode_analise,analise_admin,pode_convias,admin,visual_novo,pode_projecao,"+abas))

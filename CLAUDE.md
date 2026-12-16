@@ -3258,6 +3258,27 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   antigas nunca guardaram o ATO 50. O resgate de foto
   (`foto_resgate.sh`) e o `importar_historico.js` NÃO gravam a regional.
 
+- **NA PRIMEIRA VEZ NÃO APARECEU, e o defeito era antigo, dos
+  "degraus" do perfil.** *(Bryan, 16/12/2026, 20:18: "atualizei e rodei
+  o sql, não apareceu".)* O `fetchPerfil` pedia uma lista fixa de
+  colunas e, recusado, tentava listas menores — e os degraus eram
+  CUMULATIVOS: a caixinha nova só existia no degrau de cima, junto com
+  a `pode_reincidencias`. Num banco sem o `sql/reincidencias.sql` o
+  degrau de cima era recusado e todos os de baixo vinham sem a
+  caixinha Santo Amaro. **Toda caixinha nova dependia, calada, de
+  todas as anteriores estarem no banco.**
+
+  **O conserto: o perfil é lido primeiro com `select=*`** — o banco
+  devolve as colunas que existem e não recusa nada; a que falta chega
+  `undefined`, o mesmo "não pode". Os degraus ficam de reserva.
+  **Caixinha nova não precisa mais de degrau novo.**
+
+  **E o teste passou com o código errado na primeira vez:** o banco de
+  mentira devolvia o perfil inteiro mesmo quando a coluna não tinha
+  sido pedida. Só devolvendo SÓ as colunas pedidas, como o PostgREST,
+  ele acusou o código antigo. "Passou" só vale se o teste tinha como
+  falhar — de novo.
+
 - **ESCOLHAS MINHAS que ele ainda não viu:** o nome "À parte" do bloco
   na lateral; admin ver sem a caixinha; a TV lembrar a vista; e o que
   sumiu da tela (acima). Conferido num navegador com banco de mentira

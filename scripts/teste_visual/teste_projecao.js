@@ -124,7 +124,9 @@ const num=async(p,a)=>+(await p.locator('['+a+']').getAttribute(a));
 
   console.log('\n3. banco SEM a coluna (antes do sql/projecao.sql)');
   { const {page,erros,est}=await abrir(b,{semColuna:true});
-    ok(est.perfisRecusados>=1,'o primeiro pedido do perfil foi recusado, e o site abriu mesmo assim');
+    // Desde 16/12/2026 o perfil é lido com select=*: a coluna que falta
+    // chega vazia, sem pedido recusado. O que importa é o site abrir.
+    ok(await page.locator('button',{hasText:'Pendente'}).count()>0,'o site abriu, com o perfil sem a coluna');
     ok(await page.locator('[data-projecao-abrir]').count()===0,'sem botao');
     await page.locator('button',{hasText:'Admin'}).first().click(); await page.waitForTimeout(1500);
     const t=await page.innerText('body');

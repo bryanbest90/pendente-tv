@@ -502,10 +502,11 @@ poupa a recontagem inteira na conversa seguinte.
 
 <!-- RETRATO AUTOMATICO - nao edite daqui para baixo, o script reescreve -->
 
-_Retrato de 16/12/2026 16:31, escrito por `scripts/onde_paramos.sh`._
+_Retrato de 16/12/2026 20:24, escrito por `scripts/onde_paramos.sh`._
 
 ### Últimos 12 commits
 
+- `9b37be5` Regional Santo Amaro: carteira a parte (ATO 50), so a aba Pendente, nao conta no Geral — _16/12_
 - `fa90e72` Reincidencias: sai o paragrafo que explicava as colunas embaixo da lista (pedido do Bryan) — _16/12_
 - `0a586cd` Reincidencias: aba nova com as ruas que mais pedem vazamento de agua e esgoto — _16/12_
 - `3e5c3ef` Analise: relatorio do pedido julgado, em PDF e planilha, com o ranking das equipes — _15/12_
@@ -517,7 +518,6 @@ _Retrato de 16/12/2026 16:31, escrito por `scripts/onde_paramos.sh`._
 - `8bc2d06` Teste da IA: página de comparação do teste da v8 — _15/12_
 - `17570c7` Teste da IA: primeiro teste da regra v8, 43 fotos nunca vistas — _15/12_
 - `efc1e95` Teste da IA: regra v8, depois da correção do Bryan — _15/12_
-- `8d6b668` Teste da IA: quarta rodada, 45 etapas em 31 OS — _14/12_
 
 ### Arquivos de SQL, do mais novo para o mais velho
 
@@ -525,6 +525,7 @@ A data é a do último commit que mexeu no arquivo. Arquivo novo ou
 mexido e ainda não rodado no Supabase é o que costuma faltar.
 
 - `sql/reincidencias.sql` — 16/12/2026
+- `sql/regional.sql` — 16/12/2026
 - `sql/itinerario_caixinha.sql` — 14/12/2026
 - `sql/projecao.sql` — 12/12/2026
 - `sql/producao_dia_leve.sql` — 11/12/2026
@@ -538,13 +539,12 @@ mexido e ainda não rodado no Supabase é o que costuma faltar.
 - `sql/mapa_padrao.sql` — 10/12/2026
 - `sql/idg_periodo.sql` — 10/12/2026
 - `sql/diag_producao.sql` — 10/12/2026
-- `sql/pendente_troca.sql` — 09/12/2026
 
 ### Mexido nos últimos 7 dias
 
-- `ONDE_PARAMOS.md` — 46 commits
-- `CLAUDE.md` — 43 commits
-- `src/App.jsx` — 29 commits
+- `ONDE_PARAMOS.md` — 47 commits
+- `CLAUDE.md` — 44 commits
+- `src/App.jsx` — 30 commits
 - `scripts/teste_visual/teste_sugerir.js` — 4 commits
 - `scripts/teste_visual/teste_projecao.js` — 4 commits
 - `scripts/teste_visual/teste_escala.js` — 4 commits
@@ -553,5 +553,5 @@ mexido e ainda não rodado no Supabase é o que costuma faltar.
 - `scripts/teste_visual/teste_mapa_grande.js` — 3 commits
 - `src/projecao.js` — 2 commits
 - `sql/mapa_padrao.sql` — 2 commits
-- `scripts/teste_visual/teste_producao.js` — 2 commits
+- `scripts/teste_visual/teste_reincidencias.js` — 2 commits
 

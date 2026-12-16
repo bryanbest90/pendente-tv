@@ -38,8 +38,22 @@ async function abrir({perfil={pode_santo_amaro:true},semTabelas=false,regionalSa
     est.pedidos.push({n,met,q:decodeURIComponent(u.search)});
     if(met==='POST') est.posts.push({n,q:decodeURIComponent(u.search),corpo:req.postData()});
     if(n==='perfis'){
-      if(perfil.semColuna&&/pode_santo_amaro/.test(u.search)) return j({code:'42703',message:'column perfis.pode_santo_amaro does not exist'},400);
-      return j([{email:'b@x.com',nome:'Bryan',pode_mapa:true,pode_carteira:true,pode_importar:true,...perfil}]); }
+      // O banco de mentira faz o que o PostgREST faz: pedir coluna que
+      // não existe recusa a consulta inteira; `select=*` devolve só as
+      // que existem.
+      const existe={email:'b@x.com',nome:'Bryan',pode_mapa:true,pode_carteira:true,pode_importar:true,pode_reincidencias:false,pode_santo_amaro:false,...perfil};
+      delete existe.semColuna; delete existe.semReinc;
+      if(perfil.semColuna) delete existe.pode_santo_amaro;
+      if(perfil.semReinc) delete existe.pode_reincidencias;
+      const pede=(u.searchParams.get('select')||'').split(',');
+      if(!pede.includes('*')){
+        const falta=pede.find(c=>/^pode_|^admin$/.test(c)&&!(c in existe)&&['pode_santo_amaro','pode_reincidencias'].includes(c));
+        if(falta) return j({code:'42703',message:`column perfis.${falta} does not exist`},400);
+        // ...e devolve SÓ as colunas pedidas (sem isto o teste passava
+        // até com o código antigo, que nunca pedia a caixinha)
+        return j([Object.fromEntries(pede.filter(c=>c in existe).map(c=>[c,existe[c]]))]);
+      }
+      return j([existe]); }
     if(n==='pendente_meta') return j([{id:1,updated_at:'2026-12-16T12:00:00Z',total_rows:POLO.length}]);
     if(n==='pendente_os') return j(POLO.map(d=>({dados:d})));
     if(semTabelas&&/^regional_/.test(n)) return j({code:'PGRST205',message:`Could not find the table 'public.${n}'`},404);
@@ -67,6 +81,9 @@ const nums=async(page,sel)=>(await page.locator(sel).innerText()).replace(/\s+/g
   { const {b,page,erros}=await abrir({perfil:{semColuna:true}});
     ok(await lateral(page).count()===0&&await page.locator('button',{hasText:'Carteira'}).count()>0,'banco sem a coluna (SQL não rodado): o site entra igual, sem a entrada');
     ok(!erros.length,'sem erro de página'); await b.close(); }
+  { const {b,page}=await abrir({perfil:{pode_santo_amaro:true,semReinc:true}});
+    ok(await lateral(page).count()===1,'banco SEM a coluna das Reincidências (o sql/reincidencias.sql não rodado) e COM a de Santo Amaro: a entrada aparece — era o defeito de 16/12');
+    await b.close(); }
   { const {b,page}=await abrir({perfil:{pode_santo_amaro:false,admin:true}});
     ok(await lateral(page).count()===1,'admin vê, mesmo sem a caixinha (é a regra do banco)'); await b.close(); }
 
