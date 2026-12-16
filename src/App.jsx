@@ -12405,12 +12405,6 @@ function ReincidenciasView({sess}){
           Mostrar mais 200 (estão aparecendo {mostrar} de {lista.length.toLocaleString("pt-BR")})</button>}
       </div>}
 
-    <div style={{fontSize:11.5,color:C.textDim,lineHeight:1.6}}>
-      <b style={{color:C.textMuted}}>Pedidos</b> são as OS de vazamento de água e de esgoto (desobstrução e conserto) abertas na rua — uma OS conta uma vez.
-      {" "}<b style={{color:C.textMuted}}>Reparos</b> são as que tiveram execução, separadas em rede e ramal pelo resultado da baixa.
-      {" "}O <b style={{color:C.textMuted}}>trecho</b> é a faixa de {JANELA_TRECHO} números de porta com mais reparos na mesma rua — uns {JANELA_TRECHO} metros, porque o número da porta é mais ou menos a distância do começo da rua.
-    </div>
-
     {aberta&&<ReincidenciaRua pac={pac} chave={aberta} filtro={filtro} rotulo={rotuloFiltro} linha={rank.linhas.find(r=>r.chave===aberta)} onClose={()=>setAberta(null)}/>}
   </div>;
 }

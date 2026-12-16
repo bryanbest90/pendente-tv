@@ -3072,7 +3072,15 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   escolha minha.** **O NÚMERO DA PORTA É, MAIS OU MENOS, METRO:**
   medido nos 16 meses, casas da mesma rua a 400–600 números uma da
   outra ficam a 469 m, na mediana (324 mil pares). Então 200 números
-  são uns 200 metros, e a tela diz isso — com "uns".
+  são uns 200 metros.
+
+  **A LISTA NÃO TEM PARÁGRAFO EXPLICANDO AS COLUNAS, e foi ele que
+  tirou.** *(Bryan, 16/12/2026, colando o texto "Pedidos são as OS...
+  Reparos são as que tiveram execução... O trecho é a faixa de 200
+  números de porta": "Tira isso".)* Ficava embaixo da tabela. O que
+  cada coluna conta continua na dica de cada cabeçalho (passando o
+  mouse) e na aba "Sobre" da planilha. **Não pôr o parágrafo de
+  volta**; os "uns 200 metros" saíram da tela junto com ele.
 
 - **A RUA É O NOME + O MUNICÍPIO + O LUGAR, E O LUGAR É O SETOR.** Só
   pelo nome, ruas diferentes somam: "RUA SAO PAULO" são três em São
