@@ -2998,6 +2998,11 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   achava que só existia depois da execução, por um comentário do
   `convias_casos.sql`.
 
+- **A reincidência POR RUA é outra coisa e tem aba própria** desde
+  16/12/2026 — ver "Reincidências — a aba das ruas", abaixo. Aqui é o
+  imóvel; lá é a rua, com régua própria (só vazamento de água e
+  esgoto).
+
 - **O botão conta TUDO, e isso ainda não é a régua.** Cerca de 44%
   dos pedidos no histórico são rotina ou administrativo (HIDRÔMETRO
   PREVENTIVO, RELIGAÇÃO, SUPRESSÃO A PEDIDO). Quais famílias contam
@@ -3007,6 +3012,167 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   seria cortada em mil linhas (ver PostgREST). E o cache do navegador
   vale 30 minutos — a `execucao` cresce todo dia e a página fica
   aberta por horas.
+
+## Reincidências — a aba das ruas
+
+- **A ABA MOSTRA AS RUAS QUE MAIS PEDEM VAZAMENTO DE ÁGUA E ESGOTO, e
+  serve para um argumento.** *(Bryan, 16/12/2026: "ruas que já tiveram
+  muitas reclamações de vazamento de água, ou de esgoto, o intuito é
+  mostrar para Sabesp que nesses lugares, compensa trocar a rede,
+  porque fazer reparo não está compensando".)* É outra coisa que o
+  histórico do ponto (acima), que é por imóvel e mora nos modais: esta
+  é por RUA, tem aba própria e caixinha própria
+  (`perfis.pode_reincidencias`, marcada para quem é admin na primeira
+  rodada do `sql/reincidencias.sql`).
+
+- **UM PACOTE PRONTO, E NÃO UMA VIEW.** A `execucao` tem ~240 mil
+  linhas e toda view que a relê a cada abertura de aba já estourou os
+  8 s da conta logada com o banco frio (CONVIAS, Cadastro, Produção,
+  IDG). Aqui a conta pesada é feita UMA vez por quem gravou: o
+  `robo-execucoes` chama a `reincidencias_refazer()` no fim de cada
+  rodada, e ela deixa uma linha na `reincidencia_pronta` — uma linha
+  por OS, ~1,9 MB de texto (500 KB no fio). A aba lê essa linha
+  (`reincidencias_dados()`, 9 ms no teste) e **toda a conta é feita na
+  tela** (`src/reincidencias.js`, roda sozinha:
+  `node scripts/teste_reincidencias.mjs`). Trocar filtro, período ou
+  ordem não pergunta nada ao banco.
+
+  **O pacote diz de quando é, e a tela fica âmbar depois de dois
+  dias.** Quem o refaz é o robô; pacote velho com cara de novo é o
+  defeito que este projeto mais repetiu.
+
+  **O limite de tempo é da própria rotina:**
+  `ALTER FUNCTION ... SET statement_timeout TO '120s'`. O PostgREST
+  aplica o limite escrito na função antes de chamá-la ("hoisted
+  function settings" — conferido na documentação dele); sem isso o
+  robô herdaria os 8 s da conexão. **No banco dele eu não vi isso
+  valer.** Se o log do robô disser `57014`, é por aqui.
+
+- **O QUE ENTRA: as famílias VAZAMENTO DE ÁGUA (água) e DESOBSTRUÇÃO +
+  CONSERTO DE ESGOTO (esgoto).** Escolha minha, feita olhando os
+  serviços de cada família nos 16 meses; ele não disse quais. Uma
+  linha por OS (não por passagem), datada pela COMPETÊNCIA.
+
+  **PEDIDOS E REPAROS SÃO DOIS NÚMEROS, e o segundo é o do argumento.**
+  Medido nos 16 exports (ago/2025 a dez/2026): 27.318 OS em 3.668
+  nomes de rua; **56% terminam SEM execução** — um terço disso é
+  "trata-se de outro serviço", e em 28% desses casos o mesmo imóvel
+  ganha outra OS em dez dias. Então "pedidos" conta o mesmo vazamento
+  mais de uma vez (mais duplicidade, mais "executado anteriormente").
+  O que sustenta "reparar não compensa" são os REPAROS (12.144),
+  separados em REDE (3.670) e RAMAL (8.444) pelo resultado da baixa.
+  A lista abre ordenada por pedidos porque foi o que ele pediu
+  ("muitas reclamações"); as outras colunas ordenam com um clique.
+
+  **O TRECHO É O QUE MAIS SERVE AO ARGUMENTO:** a faixa de 200 números
+  de porta, na mesma rua, com mais reparos. A avenida de dez
+  quilômetros lidera qualquer contagem só por ser comprida; o que pede
+  troca de rede é muito reparo JUNTO (ex. de verdade: Giuseppe
+  Tartini, 28 reparos entre o nº 707 e o 890). **A janela de 200 é
+  escolha minha.** **O NÚMERO DA PORTA É, MAIS OU MENOS, METRO:**
+  medido nos 16 meses, casas da mesma rua a 400–600 números uma da
+  outra ficam a 469 m, na mediana (324 mil pares). Então 200 números
+  são uns 200 metros, e a tela diz isso — com "uns".
+
+- **A RUA É O NOME + O MUNICÍPIO + O LUGAR, E O LUGAR É O SETOR.** Só
+  pelo nome, ruas diferentes somam: "RUA SAO PAULO" são três em São
+  Paulo, "RUA TRES" são sete, todas começando no nº 1 — e o "trecho"
+  delas seria a soma de ruas que nem se encostam. É o número que vai
+  para a Sabesp. Três coisas foram medidas antes de escolher:
+
+  - **O BAIRRO NÃO SEPARA.** Na mesma rua, imóveis vizinhos vêm com
+    bairros diferentes (Tartini: V PETRONITA e JD S BERNARDO do nº 9 ao
+    890, intercalados; e "V NATAL" / "VILA NATAL" / "VL NATAL"). Eu
+    cheguei a escrever o trecho por bairro: a Tartini caía de 28
+    reparos para 14.
+  - **A COORDENADA DAS OS NÃO SEPARA, porque uma em cada sete é
+    lixo** (`exec_coordenada`, "Chegada ao Local" — é onde o PDA
+    estava quando a equipe apertou). Medido em 28 mil pares de OS do
+    MESMO imóvel: a mediana é 44 m e 52% ficam a menos de 50 m, mas
+    **27% dos pares ficam a mais de 1 km** (uns 15% dos pontos). Para
+    agrupar por proximidade isso é veneno: um ponto errado emenda duas
+    ruas ou parte uma ao meio. **Isto qualifica o que está no
+    `ANALISE_EXPORT_EXECUCOES.md`** ("o marco que É o endereço do
+    serviço"): é, na metade dos casos. Quem for usar essa coordenada
+    para pôr OS no mapa precisa de uma regra para o ponto que caiu
+    longe — a caixa do polo (6%) não pega esses.
+  - **O SETOR (a coluna SF do relatório) SEPARA.** Estável por
+    endereço (383 de 66 mil com mais de um), a Tartini inteira no
+    176, as três "RUA SAO PAULO" em setores que não se encostam.
+
+  **A REGRA, que mora no `prepararPacote`:** as OS de um mesmo nome são
+  agrupadas pelos setores em que caem; setores VIZINHOS são a mesma rua
+  (a Teotônio Vilela atravessa sete), setores que não se encostam são
+  ruas diferentes. A vizinhança vem do desenho do Mapa
+  (`src/data/setoresVizinhos.json`, feito pelo
+  `scripts/setores_vizinhos.mjs` — rodar de novo só se o
+  `mapaSetores.js` mudar). **É calculada UMA vez, no pacote inteiro**:
+  se dependesse do período escolhido, a avenida viraria duas ao filtrar
+  três meses (bastaria o setor do meio não ter pedido naqueles meses —
+  está no teste). Com os dados de verdade: 96 nomes se dividem, e as
+  avenidas ficam inteiras.
+
+  **O erro que sobra, e eu sei:** duas ruas de mesmo nome em setores
+  VIZINHOS ainda somam ("RUA TRES" de dois loteamentos do setor 259), e
+  a Estrada Ecoturística de Parelheiros tem um trecho "nº 11 a 210" que
+  parece ser de duas pontas com numeração própria. O conserto de
+  verdade é a rua do CADASTRO (`ligacao.codlog`, pelo PDE = RGI) — a
+  conferência do fim do SQL mede se o PDE das OS casa com o RGI, e é
+  esse número que decide se o caminho existe. **Não escrever esse passo
+  antes de ler a medida.**
+
+- **A `execucao` NÃO GUARDA O SETOR — por isso a `os_setor`** (OS,
+  setor, iniciativa). O robô a alimenta a cada rodada
+  (`robo-execucoes/reincidencias.js`), e o passado entra por um CSV dos
+  16 meses que eu gerei dos exports e mandei a ele (Table Editor →
+  `os_setor` → Import data from CSV; 145.728 OS). **O setor sai A PARTE
+  das baixas no leitor do robô**: a `execucao` não tem a coluna, e
+  mandar coluna que não existe faz o PostgREST recusar o lote inteiro.
+  E o robô **nunca manda setor nulo** — o upsert apagaria o que já
+  estava gravado.
+
+  **SEM A `os_setor` NADA QUEBRA**, e a ordem de rodar não importa:
+  todo setor chega nulo, as ruas de mesmo nome somam como antes, e a
+  aba diz isso numa faixa âmbar ("N% das OS têm setor"). O robô separa
+  "não instalado" (tabela ou função ausente: uma linha no log, código
+  0) de "quebrou" (grita, código 1).
+
+  A **iniciativa** (cliente ou administrativa) é guardada e a aba ainda
+  não a usa: o relatório traz, a `execucao` joga fora, e buscar o
+  passado depois custaria outra carga. O `carregar_historico.js` NÃO
+  grava a `os_setor`; se um dia a carga for refeita, o CSV é o caminho.
+
+- **A HORA DO GEOCALL É GRAVADA SEM FUSO, E O BANCO A GUARDA COMO UTC —
+  o relógio gravado JÁ É o de São Paulo.** O robô manda
+  `"2026-07-29T02:46:00"`. Então o dia certo é
+  `(data_competencia AT TIME ZONE 'UTC')::date`; com
+  `'America/Sao_Paulo'` o pedido das 02:46 cai às 23:46 da véspera —
+  145 das 27 mil OS mudavam de dia. **Quem achou foi a conferência
+  independente, e só depois de eu pôr o banco de teste em UTC**: no
+  meu Postgres o fuso era o de São Paulo, e certo e errado davam o
+  mesmo. Banco de teste deste projeto se cria em UTC, como o Supabase.
+  Vale para qualquer `AT TIME ZONE` em cima de data da `execucao`.
+
+- **O QUE EU VI E O QUE NÃO VI.** Vi: o SQL num Postgres local com os
+  **16 meses de verdade** (lidos dos exports pelo leitor do próprio
+  robô, 235.654 linhas): refazer em ~1,5 s, e o pacote conferido **OS
+  a OS contra uma conta independente** em pandas — 27.318 de 27.318
+  iguais em rua, número, grupo, desfecho, PDE e dia; quatro sabotagens
+  do SQL, todas acusadas. As travas (anônimo, conta sem caixinha, conta
+  logada tentando refazer), a recusa de pacote vazio por cima de pacote
+  bom, e rodar de novo sem remarcar a caixinha. A conta da tela com 47
+  verificações e dez sabotagens; a aba num navegador
+  (`scripts/teste_visual/teste_reincidencias.js`) e com o pacote de
+  verdade. **Não vi: nada disso no banco dele** — quanto o refazer leva
+  lá, se o limite de 120 s vale pela API, e a primeira rodada do robô.
+  **E não medi se o PDE das OS é o RGI do cadastro**: a conferência do
+  SQL diz.
+
+  **O que é escolha minha e ele ainda não viu:** as três famílias, a
+  janela de 200, a caixinha própria (em vez de abrir para todos), a
+  ordem padrão, e nada de PDF — a entrega para a Sabesp hoje é a
+  planilha (as ruas na ordem da tela + todas as OS delas + a aba
+  "Sobre" dizendo o que cada coluna conta).
 
 ## Busca nos executados
 

@@ -80,6 +80,22 @@ deles como estimativa.
 
 ## O que está aberto
 
+- **ABA REINCIDÊNCIAS (Bryan, 16/12/2026) — publicada, falta ele ligar
+  no banco.** Ruas com mais pedidos e reparos de vazamento de água e
+  esgoto, para mostrar à Sabesp onde compensa trocar a rede. Ordem dos
+  passos dele: (1) rodar o `sql/reincidencias.sql`; (2) importar o
+  `os_setor.csv` que mandei na tabela `os_setor` (Table Editor →
+  Import data from CSV); (3) rodar o SQL de novo e me mandar a
+  tabela do resultado; (4) `git pull` do robô na nuvem. Sem o passo 2
+  a aba funciona, com um aviso de que as ruas de mesmo nome estão
+  somadas. **Esperando dele:** a tabela do resultado (diz quanto o
+  refazer leva no banco de verdade e se o PDE das OS casa com o RGI
+  do cadastro — é o que decide o passo seguinte, a rua pelo código do
+  cadastro), e o que ele achar da tela. Escolhas minhas que ele ainda
+  não viu: as três famílias, a janela de 200 números, a caixinha
+  própria. Sem PDF por enquanto: a entrega é a planilha. Ver
+  "Reincidências — a aba das ruas" no `CLAUDE.md`.
+
 - **RELATÓRIO DO PEDIDO JULGADO (Bryan, 15/12/2026) — publicado,
   esperando ele ver.** No cartão do pedido finalizado, na aba Análise,
   há "Relatório PDF" e "Planilha": ranking das equipes e cada foto
@@ -476,10 +492,11 @@ poupa a recontagem inteira na conversa seguinte.
 
 <!-- RETRATO AUTOMATICO - nao edite daqui para baixo, o script reescreve -->
 
-_Retrato de 15/12/2026 12:14, escrito por `scripts/onde_paramos.sh`._
+_Retrato de 16/12/2026 11:43, escrito por `scripts/onde_paramos.sh`._
 
 ### Últimos 12 commits
 
+- `3e5c3ef` Analise: relatorio do pedido julgado, em PDF e planilha, com o ranking das equipes — _15/12_
 - `e1bc0f1` Robos: o conserto do download das execucoes provado no GEOCALL (15/12, 11:37) — _15/12_
 - `71c2df9` Robos: o relatorio aparece na lista do GEOCALL antes de estar pronto (execucoes de 15/12) — _15/12_
 - `195fc7b` Teste da IA: o Bryan confirmou as tres aprovadas errado; o 'conforme' da IA e o lado fraco — _15/12_
@@ -491,7 +508,6 @@ _Retrato de 15/12/2026 12:14, escrito por `scripts/onde_paramos.sh`._
 - `8d6b668` Teste da IA: quarta rodada, 45 etapas em 31 OS — _14/12_
 - `c2f1f11` Teste da IA: regra v7 (a linha do corte na finalização do serviço principal) e a terceira rodada — _14/12_
 - `e4d557e` Teste da IA: segunda rodada, por serviço, e o item da regra que estava errado — _14/12_
-- `b57b9ce` Teste da IA nas fotos: programas do lote às cegas e o resultado do primeiro — _14/12_
 
 ### Arquivos de SQL, do mais novo para o mais velho
 
@@ -516,9 +532,9 @@ mexido e ainda não rodado no Supabase é o que costuma faltar.
 
 ### Mexido nos últimos 7 dias
 
-- `ONDE_PARAMOS.md` — 59 commits
-- `CLAUDE.md` — 57 commits
-- `src/App.jsx` — 34 commits
+- `ONDE_PARAMOS.md` — 48 commits
+- `CLAUDE.md` — 45 commits
+- `src/App.jsx` — 29 commits
 - `scripts/teste_visual/teste_sugerir.js` — 4 commits
 - `scripts/teste_visual/teste_projecao.js` — 4 commits
 - `scripts/teste_visual/teste_escala.js` — 4 commits
@@ -527,5 +543,5 @@ mexido e ainda não rodado no Supabase é o que costuma faltar.
 - `scripts/teste_visual/teste_mapa_grande.js` — 3 commits
 - `src/projecao.js` — 2 commits
 - `sql/mapa_padrao.sql` — 2 commits
-- `sql/historico_ponto.sql` — 2 commits
+- `scripts/teste_visual/teste_producao.js` — 2 commits
 

@@ -7,6 +7,10 @@ import { XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Area, AreaCh
 import { SUPABASE_URL, SUPABASE_KEY, HEADERS, authHeaders, usarSessao } from "./supabase.js";
 import { distribuir, gruposDaRota } from "./itinerarioDistribuir.js";
 import { criarRede } from "./itinerarioRede.js";
+import { pacoteValido, prepararPacote, montarRanking, ordenarRanking, detalheDaRua, gerarPlanilhaReincidencias,
+         mesesAntes, dataBR as diaReinc, mesBR as mesReinc, GRUPOS as GRUPOS_REINC, DESFECHOS as DESFECHOS_REINC,
+         JANELA_TRECHO }  from "./reincidencias.js";
+import SETORES_VIZINHOS from "./data/setoresVizinhos.json";
 
 /* O `xlsx` PESA ~870 KB e é usado em quatro cliques: três importações
    de planilha e a exportação das Etiquetas. Como `import` estático, no
@@ -1052,7 +1056,11 @@ async function fetchPerfil(tok){
      sql/itinerario_caixinha.sql a primeira tentativa é recusada, a de
      baixo entra, e o campo chega `undefined` — que o `veItinerario`
      lê como "segue a Produção", o comportamento de sempre. */
-  return (await puxar(base+",pode_analise,analise_admin,pode_convias,admin,visual_novo,pode_projecao,pode_itinerario,"+abas))
+  /* `pode_reincidencias` (16/12/2026): mesmo degrau, mesma razão. Sem
+     o sql/reincidencias.sql a primeira tentativa é recusada e a de
+     baixo entra — o site abre igual, só sem a aba Reincidências. */
+  return (await puxar(base+",pode_analise,analise_admin,pode_convias,admin,visual_novo,pode_projecao,pode_itinerario,pode_reincidencias,"+abas))
+      ?? (await puxar(base+",pode_analise,analise_admin,pode_convias,admin,visual_novo,pode_projecao,pode_itinerario,"+abas))
       ?? (await puxar(base+",pode_analise,analise_admin,pode_convias,admin,visual_novo,pode_projecao,"+abas))
       ?? (await puxar(base+",pode_analise,analise_admin,pode_convias,admin,visual_novo,"+abas))
       ?? (await puxar(base+",pode_analise,analise_admin,pode_convias,admin,"+abas))
@@ -6148,6 +6156,7 @@ const ICONE_ABA={
   producao:"M5 20V11|M12 20V4|M19 20v-6", itinerario:"M6 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4z|M18 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4z|M6 8v5a5 5 0 0 0 5 5h5",
   idg:"M4 17a8 8 0 1 1 16 0|M12 17l4.5-6", analise:"M4 8h3.5l1.5-2h6l1.5 2H20v11H4z|M12 16a3 3 0 1 0 0-6 3 3 0 0 0 0 6z",
   convias:"M6 21L10 3|M18 21L14 3|M12 5v2|M12 11v2|M12 17v2", cadastro:"M4 11l8-7 8 7v9H4z|M10 20v-6h4v6",
+  reincidencias:"M4 12a8 8 0 0 1 14-5.3|M18 3v4h-4|M20 12a8 8 0 0 1-14 5.3|M6 21v-4h4",
   lua:"M20 14.5A8 8 0 0 1 9.5 4a7 7 0 1 0 10.5 10.5z", sol:"M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8z|M12 2v2|M12 20v2|M2 12h2|M20 12h2|M5 5l1.4 1.4|M17.6 17.6L19 19|M5 19l1.4-1.4|M17.6 6.4L19 5",
 };
 function Icone({d,s=18}){
@@ -7630,6 +7639,10 @@ const PERMISSOES=[
      `soConta`: não entra no convite (a tabela `convite` e a rotina que
      cria o perfil não conhecem a coluna); marca-se na conta, depois. */
   {k:"pode_projecao",t:"Projeção",       d:"o botão que mostra o que estará vencido numa data à frente",opcional:true,soConta:true},
+  /* A aba Reincidências (16/12/2026). `opcional` e `soConta` pelos
+     mesmos motivos da Projeção: a coluna só existe depois do
+     sql/reincidencias.sql, e o convite não a conhece. */
+  {k:"pode_reincidencias",t:"Reincidências",d:"as ruas com mais pedidos e reparos de vazamento e esgoto",opcional:true,soConta:true},
 ];
 
 /* ── A ABA ADMIN ──────────────────────────────────────────
@@ -12185,6 +12198,333 @@ function IdgView({sess,rawRows}){
 }
 
 
+/* ══════════════════════════════════════════════════════════
+   A ABA REINCIDÊNCIAS
+   "preciso de uma aba que vamos chamar de reincidências... ruas que
+    já tiveram muitas reclamações de vazamento de água, ou de esgoto,
+    o intuito é mostrar para Sabesp que nesses lugares, compensa trocar
+    a rede, porque fazer reparo não está compensando"
+                                              (Bryan, 16/12/2026)
+
+   UMA LEITURA, E O RESTO É CONTA NA TELA. O banco entrega um pacote
+   pronto (sql/reincidencias.sql, refeito pelo robô de execuções a
+   cada rodada); filtro, período, ordem e a rua aberta saem dele, no
+   src/reincidencias.js. Trocar de "tudo" para "6 meses" não pergunta
+   nada ao banco.
+
+   A LEITURA É FEITA AQUI, e não no reincidencias.js, de propósito: o
+   `fetch` do topo deste arquivo dá a segunda chance quando o banco
+   demora, e ele só vale dentro deste arquivo.
+
+   O PACOTE DIZ DE QUANDO É, e a tela fica âmbar quando ele passa de
+   dois dias: quem o refaz é o robô, e pacote velho com cara de novo é
+   o defeito que este projeto mais repetiu. */
+async function fetchReincidencias(tok){
+  let res;
+  try{ res=await fetch(SUPABASE_URL+"/rest/v1/rpc/reincidencias_dados",{headers:authHeaders(tok)}); }
+  catch(e){ return {ok:false,motivo:"conexao"}; }
+  if(!res.ok){
+    const txt=await res.text().catch(()=>"");
+    if(res.status===404||/PGRST202/.test(txt)) return {ok:false,motivo:"ausente"};
+    if(res.status===401||/JWT|PGRST301/.test(txt)) return {ok:false,motivo:"sessao"};
+    if(/57014|PGRST003/.test(txt)||res.status>=502) return {ok:false,motivo:"demora"};
+    return {ok:false,motivo:"outro",detalhe:res.status+" "+txt.slice(0,160)};
+  }
+  const p=await res.json().catch(()=>null);
+  if(p&&p.vazio) return {ok:false,motivo:"vazio"};
+  if(!pacoteValido(p)) return {ok:false,motivo:"semAcesso"};
+  return {ok:true,pac:prepararPacote(p,SETORES_VIZINHOS)};
+}
+const FRASE_REINC={
+  conexao:"Não consegui falar com o banco. Confira a internet e tente de novo.",
+  ausente:"A aba ainda não foi ligada no banco: falta rodar o sql/reincidencias.sql no SQL Editor do Supabase.",
+  sessao:"A sessão venceu. Saia e entre de novo.",
+  demora:"O banco demorou para responder. Tente de novo — não há nada quebrado.",
+  vazio:"O banco ainda não montou o pacote das reincidências. Ele é feito ao rodar o sql/reincidencias.sql e refeito pelo robô de execuções.",
+  semAcesso:"Esta conta não tem a caixinha Reincidências marcada (aba Admin).",
+};
+
+function ReincidenciasView({sess}){
+  const nova=useCallback(()=>tokenFresco(sess),[sess]);
+  const [est,setEst]=useState({carregando:true});
+  const [grupo,setGrupo]=useState("T");          // T, A (água), E (esgoto)
+  const [meses,setMeses]=useState(0);            // 0 = tudo
+  const [atc,setAtc]=useState(null);
+  const [busca,setBusca]=useState("");
+  const [ord,setOrd]=useState({col:"pedidos",desc:true});
+  const [mostrar,setMostrar]=useState(100);
+  const [aberta,setAberta]=useState(null);       // a chave da rua aberta
+  const [baixando,setBaixando]=useState(false);
+  const [erroPlan,setErroPlan]=useState(null);
+
+  const ler=useCallback(async()=>{
+    setEst(e=>({...e,carregando:true}));
+    const t=await nova();
+    const r=await fetchReincidencias(t);
+    setEst(r.ok?{pac:r.pac}:{falha:r});
+  },[nova]);
+  useEffect(()=>{ler();},[ler]);
+
+  const pac=est.pac;
+  const filtro=useMemo(()=>({grupo,atc,desde:pac&&meses?mesesAntes(pac.exec_ate||pac.ate,meses):0}),[grupo,atc,meses,pac]);
+  const rank=useMemo(()=>pac?montarRanking(pac,filtro):null,[pac,filtro]);
+  const lista=useMemo(()=>{
+    if(!rank) return [];
+    const q=norm(busca).trim();
+    const l=q?rank.linhas.filter(r=>r.nome.includes(q)||norm(r.bairro).includes(q)):rank.linhas;
+    return ordenarRanking(l,ord.col,ord.desc);
+  },[rank,busca,ord]);
+  useEffect(()=>{setMostrar(100);},[grupo,meses,atc,busca,ord]);
+
+  if(est.carregando&&!pac) return <div data-reinc-carregando style={{padding:"40px 0",color:C.textDim,fontSize:13}}>Lendo as reincidências…</div>;
+  if(est.falha) return <div data-reinc-falha={est.falha.motivo} style={{padding:"16px 18px",borderRadius:12,border:`1px solid ${A(C.amber,"55")}`,background:C.amberBg,color:C.amber,fontSize:13,lineHeight:1.55}}>
+    {FRASE_REINC[est.falha.motivo]||("O banco respondeu com um erro que eu não conheço: "+(est.falha.detalhe||""))}
+    {["conexao","demora","outro"].includes(est.falha.motivo)&&<button onClick={ler} style={{marginLeft:12,padding:"4px 12px",borderRadius:7,fontSize:12,fontWeight:700,cursor:"pointer",border:`1px solid ${A(C.amber,"66")}`,background:"transparent",color:C.amber}}>Tentar de novo</button>}
+  </div>;
+
+  const t=rank.totais;
+  const geradoMs=Date.parse(pac.gerado_em||"")||0;
+  const velho=geradoMs&&Date.now()-geradoMs>48*3600000;
+  const rotuloFiltro=[grupo==="A"?"só água":grupo==="E"?"só esgoto":"água e esgoto",
+    meses?`pedidos dos últimos ${meses} meses (desde ${diaReinc(filtro.desde)})`:"todo o período",
+    atc?UNITS.find(u=>u.atc===atc)?.label:null,busca.trim()?`busca “${busca.trim()}”`:null].filter(Boolean).join(" · ");
+
+  const baixar=async()=>{
+    if(baixando||!lista.length) return;
+    setBaixando(true); setErroPlan(null);
+    try{
+      const blob=await gerarPlanilhaReincidencias(pac,lista,filtro,rotuloFiltro);
+      const a=document.createElement("a");
+      a.href=URL.createObjectURL(blob); a.download=`reincidencias_${new Date().toISOString().slice(0,10)}.xlsx`;
+      document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+    }catch(e){ setErroPlan("Não consegui montar a planilha: "+(e?.message||e)); }
+    setBaixando(false);
+  };
+
+  const chip=on=>({fontSize:12,fontWeight:on?700:600,cursor:"pointer",padding:"5px 11px",borderRadius:7,
+    border:`1px solid ${on?A(C.accent,"77"):C.border}`,background:on?C.accentBg:"transparent",color:on?C.accent:C.text,whiteSpace:"nowrap"});
+  const grupoDe=(rot,itens)=><div style={{display:"flex",alignItems:"center",gap:5,flexWrap:"wrap"}}>
+    <span style={{fontSize:11,color:C.textDim,fontWeight:600,marginRight:2}}>{rot}</span>{itens}</div>;
+  const cartao=(rotulo,n,cor,sub,attr)=><div {...{[attr]:n}} style={{flex:"1 1 150px",padding:"10px 14px",borderRadius:10,border:`1px solid ${C.border}`,background:C.card}}>
+    <div style={{fontSize:11,color:C.textDim,fontWeight:600}}>{rotulo}</div>
+    <div style={{...numStyle,fontSize:26,fontWeight:700,color:cor,lineHeight:1.2}}>{n.toLocaleString("pt-BR")}</div>
+    <div style={{fontSize:10.5,color:C.textDim}}>{sub}</div></div>;
+  const td={padding:"8px 10px",borderBottom:`1px solid ${C.border}`,fontSize:12.5,verticalAlign:"middle"};
+  const tdn={...td,...numStyle,textAlign:"right",fontWeight:600};
+  const COLS=[["pedidos","Pedidos","Toda OS de vazamento ou esgoto aberta na rua. O mesmo vazamento pode aparecer em mais de um pedido."],
+    ["agua","Água",null],["esgoto","Esgoto",null],
+    ["reparos","Reparos","As OS em que a equipe consertou alguma coisa."],
+    ["rede","Na rede","Reparo ou desobstrução de REDE."],["ramal","No ramal","Troca, reparo ou supressão de RAMAL."],
+    ["sem","Sem exec.","Pedido encerrado sem serviço: outro serviço, duplicidade, nada consta…"],
+    ["repetiram","Imóveis que repetiram","Imóveis (PDE) com dois ou mais pedidos."],
+    ["trecho",`Trecho com mais reparos`,`A faixa de ${JANELA_TRECHO} números de porta, na mesma rua, com mais reparos.`]];
+  const th=(col,rot,dica)=><th key={col} data-ordenar={col} title={(dica?dica+" ":"")+"Clique para ordenar."}
+    onClick={()=>setOrd(o=>o.col===col?{col,desc:!o.desc}:{col,desc:col!=="nome"})}
+    style={{padding:"7px 10px",fontSize:11,fontWeight:700,color:ord.col===col?C.accent:C.textDim,textAlign:col==="nome"||col==="trecho"?"left":"right",
+      borderBottom:`1px solid ${C.border}`,cursor:"pointer",whiteSpace:"nowrap",userSelect:"none",background:C.card}}>
+    {rot}{ord.col===col?(ord.desc?" ▾":" ▴"):""}</th>;
+
+  return <div data-reinc style={{display:"flex",flexDirection:"column",gap:12}}>
+    <div style={{fontSize:12,color:C.textDim,lineHeight:1.55}}>
+      Execuções de <b style={{color:C.textMuted}}>{diaReinc(pac.exec_de)}</b> a <b style={{color:C.textMuted}}>{diaReinc(pac.exec_ate)}</b>
+      {" · "}<span data-reinc-gerado style={{color:velho?C.amber:C.textDim,fontWeight:velho?700:400}}>
+        {velho?"⚠ ":""}atualizado em {geradoMs?new Date(geradoMs).toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"}):"?"}
+        {velho?" — o robô de execuções não refez a conta desde então":""}</span>
+      {est.carregando&&<span> · relendo…</span>}
+    </div>
+    {pac.comSetor<0.9&&<div data-reinc-sem-setor style={{padding:"9px 13px",borderRadius:9,border:`1px solid ${A(C.amber,"55")}`,background:C.amberBg,color:C.amber,fontSize:12.5,lineHeight:1.5}}>
+      ⚠ Ruas de mesmo nome em lugares diferentes estão <b>somadas</b>: o setor das OS ainda não foi carregado
+      ({Math.round(pac.comSetor*100)}% das OS têm setor). Falta importar o arquivo dos setores na tabela <b>os_setor</b>.</div>}
+
+    <div style={{display:"flex",gap:14,flexWrap:"wrap",alignItems:"center"}}>
+      {grupoDe("Tipo",[["T","Água e esgoto"],["A","Só água"],["E","Só esgoto"]].map(([k,r])=>
+        <button key={k} data-grupo={k} data-on={grupo===k?"1":"0"} onClick={()=>setGrupo(k)} style={chip(grupo===k)}>{r}</button>))}
+      {grupoDe("Pedidos de",[[0,"Todo o período"],[12,"12 meses"],[6,"6 meses"],[3,"3 meses"]].map(([k,r])=>
+        <button key={k} data-meses={k} data-on={meses===k?"1":"0"} onClick={()=>setMeses(k)} style={chip(meses===k)}>{r}</button>))}
+      {grupoDe("Unidade",UNITS.map(u=>
+        <button key={u.id} data-atc={u.atc??""} data-on={atc===u.atc?"1":"0"} onClick={()=>setAtc(u.atc)} style={chip(atc===u.atc)}>{u.atc?u.label:"Todas"}</button>))}
+    </div>
+
+    <div style={{display:"flex",gap:10,flexWrap:"wrap"}}>
+      {cartao("Ruas com pedido",t.ruas,C.text,"vazamento de água ou esgoto","data-n-ruas")}
+      {cartao("Pedidos",t.pedidos,C.accent,`${t.agua.toLocaleString("pt-BR")} de água · ${t.esgoto.toLocaleString("pt-BR")} de esgoto`,"data-n-pedidos")}
+      {cartao("Reparos feitos",t.reparos,C.red,`${t.rede.toLocaleString("pt-BR")} na rede · ${t.ramal.toLocaleString("pt-BR")} no ramal`,"data-n-reparos")}
+      {cartao("Sem execução",t.sem,C.textMuted,"outro serviço, duplicidade, nada consta…","data-n-sem")}
+    </div>
+
+    <div style={{display:"flex",gap:10,alignItems:"center",flexWrap:"wrap"}}>
+      <input data-reinc-busca value={busca} onChange={e=>setBusca(e.target.value)} placeholder="Procurar rua ou bairro…"
+        style={{flex:"1 1 260px",maxWidth:380,padding:"8px 12px",borderRadius:8,border:`1px solid ${C.border}`,background:C.card,color:C.text,fontSize:13,fontFamily:FONTE_UI}}/>
+      <span data-reinc-nlista style={{fontSize:12,color:C.textDim}}>{lista.length.toLocaleString("pt-BR")} rua(s) na lista · clique numa rua para abrir, e no título de uma coluna para ordenar</span>
+      <button data-reinc-planilha onClick={baixar} disabled={baixando||!lista.length}
+        title="Baixa a lista como está na tela — as ruas, nesta ordem, e todas as OS delas."
+        style={{marginLeft:"auto",fontSize:12,fontWeight:700,cursor:baixando||!lista.length?"default":"pointer",opacity:lista.length?1:.45,padding:"7px 14px",borderRadius:8,border:`1px solid ${A(C.green,"66")}`,background:"transparent",color:C.green,whiteSpace:"nowrap"}}>
+        {baixando?"montando…":`⤓ Planilha (${lista.length.toLocaleString("pt-BR")} ruas)`}</button>
+    </div>
+    {erroPlan&&<div style={{fontSize:12,color:C.red}}>{erroPlan}</div>}
+
+    {lista.length===0
+      ? <div data-reinc-vazio style={{fontSize:13,color:C.textDim,padding:"18px 0"}}>Nenhuma rua com pedido nesse filtro.</div>
+      : <div style={{border:`1px solid ${C.border}`,borderRadius:12,overflow:"auto",background:C.card}}>
+        <table style={{width:"100%",borderCollapse:"collapse"}}>
+          <thead><tr>
+            <th style={{padding:"7px 10px",fontSize:11,fontWeight:700,color:C.textDim,textAlign:"right",borderBottom:`1px solid ${C.border}`,width:34}}>#</th>
+            {th("nome","Rua",null)}
+            {COLS.map(c=>th(...c))}
+          </tr></thead>
+          <tbody>
+            {lista.slice(0,mostrar).map((r,i)=><tr key={r.chave} data-rua={r.nome} data-chave={r.chave} onClick={()=>setAberta(r.chave)}
+              style={{cursor:"pointer",background:i%2?C.cardAlt:"transparent"}}
+              onMouseEnter={e=>(e.currentTarget.style.background=C.rowHover)} onMouseLeave={e=>(e.currentTarget.style.background=i%2?C.cardAlt:"transparent")}>
+              <td style={{...tdn,color:C.textDim,fontWeight:400}}>{i+1}</td>
+              <td style={td}>
+                <div style={{fontWeight:700,fontSize:13}}>{r.nome}</div>
+                <div style={{fontSize:11,color:C.textDim,marginTop:1}}>
+                  {r.bairro}{r.nBairros>1?` +${r.nBairros-1}`:""} · {r.mun}
+                  {r.setores.length>0&&<span> · setor {r.setores.join(", ")}</span>}
+                  {r.semSetor&&<span style={{color:C.amber}}> · sem setor</span>}
+                  {r.homonimas>1&&<span data-homonima title="Existe mais de uma rua com este nome, em setores que não se encostam. Cada uma tem a sua linha." style={{color:C.amber}}> · {r.homonimas} ruas com este nome</span>}
+                </div>
+              </td>
+              <td data-c="pedidos" style={{...tdn,color:C.accent,fontSize:14}}>{r.pedidos}</td>
+              <td style={{...tdn,color:C.textMuted,fontWeight:400}}>{r.agua||"·"}</td>
+              <td style={{...tdn,color:C.textMuted,fontWeight:400}}>{r.esgoto||"·"}</td>
+              <td data-c="reparos" style={{...tdn,color:C.red,fontSize:14}}>{r.reparos||"·"}</td>
+              <td data-c="rede" style={tdn}>{r.rede||"·"}</td>
+              <td data-c="ramal" style={tdn}>{r.ramal||"·"}</td>
+              <td style={{...tdn,color:C.textDim,fontWeight:400}}>{r.sem||"·"}</td>
+              <td style={tdn} title={`${r.repetiram} de ${r.imoveis} imóveis pediram duas vezes ou mais`}>{r.repetiram||"·"}<span style={{color:C.textDim,fontWeight:400}}> / {r.imoveis}</span></td>
+              <td data-c="trecho" style={{...td,whiteSpace:"nowrap"}}>{r.trecho
+                ? <span><b style={{...numStyle,color:C.red}}>{r.trecho.n}</b> <span style={{color:C.textMuted}}>· nº {r.trecho.de} a {r.trecho.ate}</span></span>
+                : <span style={{color:C.textDim}}>·</span>}</td>
+            </tr>)}
+          </tbody>
+        </table>
+        {lista.length>mostrar&&<button data-reinc-mais onClick={()=>setMostrar(m=>m+200)}
+          style={{width:"100%",padding:"10px",fontSize:12,fontWeight:700,cursor:"pointer",border:"none",borderTop:`1px solid ${C.border}`,background:"transparent",color:C.accent}}>
+          Mostrar mais 200 (estão aparecendo {mostrar} de {lista.length.toLocaleString("pt-BR")})</button>}
+      </div>}
+
+    <div style={{fontSize:11.5,color:C.textDim,lineHeight:1.6}}>
+      <b style={{color:C.textMuted}}>Pedidos</b> são as OS de vazamento de água e de esgoto (desobstrução e conserto) abertas na rua — uma OS conta uma vez.
+      {" "}<b style={{color:C.textMuted}}>Reparos</b> são as que tiveram execução, separadas em rede e ramal pelo resultado da baixa.
+      {" "}O <b style={{color:C.textMuted}}>trecho</b> é a faixa de {JANELA_TRECHO} números de porta com mais reparos na mesma rua — uns {JANELA_TRECHO} metros, porque o número da porta é mais ou menos a distância do começo da rua.
+    </div>
+
+    {aberta&&<ReincidenciaRua pac={pac} chave={aberta} filtro={filtro} rotulo={rotuloFiltro} linha={rank.linhas.find(r=>r.chave===aberta)} onClose={()=>setAberta(null)}/>}
+  </div>;
+}
+
+/* A RUA ABERTA. Tudo sai do mesmo pacote e do mesmo filtro da lista —
+   os números de cima são os da linha clicada. */
+function ReincidenciaRua({pac,chave,filtro,rotulo,linha,onClose}){
+  const d=useMemo(()=>detalheDaRua(pac,chave,filtro),[pac,chave,filtro]);
+  useEffect(()=>{
+    const f=e=>{ if(e.key==="Escape") onClose(); };
+    window.addEventListener("keydown",f); return ()=>window.removeEventListener("keydown",f);
+  },[onClose]);
+  if(!d||!linha) return null;
+  const maxMes=Math.max(1,...d.meses.map(m=>m.agua+m.esgoto));
+  const maxFx=Math.max(1,...d.faixas.map(f=>f.pedidos));
+  const COR_DSF=[C.red,C.amber,C.textMuted,C.border];
+  const td={padding:"6px 10px",borderBottom:`1px solid ${C.border}`,fontSize:12};
+  const th={padding:"6px 10px",fontSize:11,fontWeight:600,color:C.textDim,textAlign:"left",borderBottom:`1px solid ${C.border}`,position:"sticky",top:0,background:C.card};
+  const tit=t=><div style={{fontSize:12,fontWeight:700,color:C.textMuted,margin:"18px 0 8px",letterSpacing:".02em"}}>{t}</div>;
+  const leg=(cor,t)=><span style={{display:"inline-flex",alignItems:"center",gap:5,marginRight:12}}><span style={{width:10,height:10,borderRadius:2,background:cor,display:"inline-block",border:`1px solid ${C.border}`}}/>{t}</span>;
+  const num=(rot,n,cor,sub)=><div style={{flex:"1 1 120px",padding:"9px 13px",borderRadius:10,border:`1px solid ${C.border}`,background:C.cardAlt}}>
+    <div style={{fontSize:11,color:C.textDim,fontWeight:600}}>{rot}</div>
+    <div style={{...numStyle,fontSize:22,fontWeight:700,color:cor,lineHeight:1.2}}>{n}</div>
+    {sub&&<div style={{fontSize:10.5,color:C.textDim}}>{sub}</div>}</div>;
+
+  return <div onClick={onClose} style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.7)",zIndex:1000,display:"flex",alignItems:"center",justifyContent:"center",padding:16,backdropFilter:"blur(4px)"}}>
+    <div data-reinc-rua={linha.nome} onClick={e=>e.stopPropagation()} style={{background:C.card,borderRadius:16,border:`1px solid ${C.border}`,width:"100%",maxWidth:1120,maxHeight:"92vh",display:"flex",flexDirection:"column",overflow:"hidden",animation:"modalIn 0.2s ease",fontFamily:FONTE_UI,color:C.text}}>
+      <div style={{padding:"14px 20px",borderBottom:`1px solid ${C.border}`,display:"flex",alignItems:"flex-start",justifyContent:"space-between",gap:12,flexShrink:0}}>
+        <div>
+          <div style={{fontSize:17,fontWeight:700}}>{linha.nome}</div>
+          <div style={{fontSize:12,color:C.textDim,marginTop:2}}>
+            {linha.mun} · {d.bairros.map(b=>b.nome).slice(0,4).join(", ")}{d.bairros.length>4?` +${d.bairros.length-4}`:""}
+            {linha.setores.length>0&&` · setor ${linha.setores.join(", ")}`} · {rotulo}</div>
+        </div>
+        <button data-reinc-fechar onClick={onClose} style={{padding:"6px 14px",borderRadius:8,fontSize:12,fontWeight:700,cursor:"pointer",background:"transparent",color:C.textMuted,border:`1px solid ${C.border}`,whiteSpace:"nowrap"}}>✕ Fechar</button>
+      </div>
+
+      <div style={{overflowY:"auto",padding:"14px 20px 20px"}}>
+        <div style={{display:"flex",gap:10,flexWrap:"wrap"}}>
+          {num("Pedidos",linha.pedidos,C.accent,`${linha.agua} água · ${linha.esgoto} esgoto`)}
+          {num("Reparos feitos",linha.reparos,C.red,`${linha.rede} na rede · ${linha.ramal} no ramal`)}
+          {num("Sem execução",linha.sem,C.textMuted,null)}
+          {num("Imóveis que repetiram",linha.repetiram,C.amber,`de ${linha.imoveis} imóveis`)}
+          {num("Trecho com mais reparos",d.trecho?d.trecho.n:"—",C.red,d.trecho?`nº ${d.trecho.de} a ${d.trecho.ate}`:"menos de 2 reparos com número")}
+        </div>
+        {linha.homonimas>1&&<div style={{fontSize:11.5,color:C.amber,marginTop:8}}>Existem {linha.homonimas} ruas com este nome em {linha.mun}, em setores que não se encostam. Esta é a {linha.semSetor?"parte sem setor informado":"do setor "+linha.setores.join(", ")}.</div>}
+
+        {tit("MÊS A MÊS — quando pediram")}
+        <div data-reinc-meses style={{display:"flex",alignItems:"flex-end",gap:3,height:120,padding:"0 2px"}}>
+          {d.meses.map(m=>{const tot=m.agua+m.esgoto;
+            return <div key={m.mes} data-mes={m.mes} data-n={tot} title={`${mesReinc(m.mes)}: ${tot} pedido(s) — ${m.agua} de água, ${m.esgoto} de esgoto; ${m.reparos} com reparo`}
+              style={{flex:"1 1 0",minWidth:0,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"flex-end",height:"100%"}}>
+              <div style={{...numStyle,fontSize:10,color:tot?C.textMuted:"transparent",marginBottom:2}}>{tot||0}</div>
+              <div style={{width:"100%",maxWidth:38,display:"flex",flexDirection:"column",borderRadius:"3px 3px 0 0",overflow:"hidden"}}>
+                <div style={{height:Math.round(86*m.esgoto/maxMes),background:C.amber}}/>
+                <div style={{height:Math.round(86*m.agua/maxMes),background:C.accent}}/>
+              </div>
+              <div style={{width:"100%",maxWidth:38,height:1,background:C.border}}/>
+            </div>;})}
+        </div>
+        <div style={{display:"flex",gap:3,padding:"3px 2px 0"}}>
+          {d.meses.map(m=><div key={m.mes} style={{...numStyle,flex:"1 1 0",minWidth:0,textAlign:"center",fontSize:9.5,color:C.textDim,overflow:"hidden"}}>{String(m.mes).slice(4)}/{String(m.mes).slice(2,4)}</div>)}
+        </div>
+        <div style={{fontSize:11,color:C.textDim,marginTop:6}}>{leg(C.accent,"água")}{leg(C.amber,"esgoto")}
+          {d.antesDoPeriodo>0&&<span>· {d.antesDoPeriodo} pedido(s) são de antes de {mesReinc(d.meses[0].mes)} e não aparecem no gráfico</span>}</div>
+
+        {tit("POR NUMERAÇÃO — onde na rua")}
+        <div data-reinc-faixas style={{display:"flex",flexDirection:"column",gap:3}}>
+          {d.faixas.map(f=>{const noTrecho=d.trecho&&f.ate>=d.trecho.de&&f.de<=d.trecho.ate;
+            return <div key={f.de} data-faixa={f.de} data-n={f.pedidos} style={{display:"flex",alignItems:"center",gap:8,fontSize:11.5}}>
+              <div style={{...numStyle,width:104,textAlign:"right",color:noTrecho?C.red:C.textMuted,fontWeight:noTrecho?700:400}}>nº {f.de} a {f.ate}</div>
+              <div style={{flex:1,display:"flex",height:14,borderRadius:3,overflow:"hidden",background:"transparent"}}>
+                {[f.rede,f.ramal,f.outro,f.sem].map((n,k)=>n>0&&<div key={k} title={`${n} — ${DESFECHOS_REINC[k].toLowerCase()}`} style={{width:`${100*n/maxFx}%`,background:COR_DSF[k]}}/>)}
+              </div>
+              <div style={{...numStyle,width:150,color:C.textMuted,whiteSpace:"nowrap"}}><b style={{color:C.text}}>{f.pedidos}</b> pedidos · <b style={{color:C.red}}>{f.rede+f.ramal+f.outro}</b> reparos</div>
+            </div>;})}
+        </div>
+        <div style={{fontSize:11,color:C.textDim,marginTop:6}}>{leg(C.red,"reparo na rede")}{leg(C.amber,"reparo no ramal")}{leg(C.border,"sem execução")}
+          {d.trecho&&<span>· em vermelho, as faixas do trecho com mais reparos</span>}
+          {d.semNumero>0&&<span> · {d.semNumero} pedido(s) sem número de porta</span>}</div>
+
+        {d.repetiram.length>0&&<>
+          {tit(`IMÓVEIS QUE REPETIRAM — ${d.repetiram.length}`)}
+          <div style={{border:`1px solid ${C.border}`,borderRadius:10,overflow:"auto",maxHeight:220}}>
+            <table data-reinc-repetiram style={{width:"100%",borderCollapse:"collapse"}}>
+              <thead><tr><th style={th}>Nº</th><th style={th}>PDE</th><th style={{...th,textAlign:"right"}}>Pedidos</th><th style={{...th,textAlign:"right"}}>Reparos</th><th style={th}>Último pedido</th></tr></thead>
+              <tbody>{d.repetiram.map(p=><tr key={p.pde}>
+                <td style={{...td,...numStyle,fontWeight:700}}>{p.numero??"s/n"}</td><td style={{...td,...numStyle,color:C.textMuted}}>{p.pde}</td>
+                <td style={{...td,...numStyle,textAlign:"right",color:C.accent,fontWeight:700}}>{p.pedidos}</td>
+                <td style={{...td,...numStyle,textAlign:"right",color:C.red,fontWeight:700}}>{p.reparos||"·"}</td>
+                <td style={{...td,...numStyle}}>{diaReinc(p.ultimo)}</td></tr>)}</tbody>
+            </table>
+          </div></>}
+
+        {tit(`AS OS — ${d.lista.length}, pelo número da porta`)}
+        <div style={{border:`1px solid ${C.border}`,borderRadius:10,overflow:"auto",maxHeight:360}}>
+          <table data-reinc-os style={{width:"100%",borderCollapse:"collapse"}}>
+            <thead><tr><th style={th}>Nº</th><th style={th}>Pedido em</th><th style={th}>Tipo</th><th style={th}>Serviço pedido</th><th style={th}>O que foi feito</th><th style={th}>Bairro</th><th style={th}>OS</th></tr></thead>
+            <tbody>{d.lista.map(o=><tr key={o.os} data-os={o.os}>
+              <td style={{...td,...numStyle,fontWeight:700}}>{o.numero??"s/n"}</td>
+              <td style={{...td,...numStyle}}>{diaReinc(o.dia)}</td>
+              <td style={{...td,color:o.grupo===0?C.accent:C.amber,fontWeight:600}}>{GRUPOS_REINC[o.grupo]}</td>
+              <td style={td}>{o.tss}</td>
+              <td style={{...td,color:o.desfecho===3?C.textDim:C.text,fontWeight:o.desfecho===0?700:400}}>
+                {o.desfecho===0&&<span style={{color:C.red}}>● </span>}{o.desfecho===1&&<span style={{color:C.amber}}>● </span>}{o.res}</td>
+              <td style={{...td,color:C.textDim}}>{o.bairro}</td>
+              <td style={{...td,...numStyle,color:C.textMuted,userSelect:"all"}}>{o.os}</td></tr>)}</tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>;
+}
+
 function CadastroView({sess,rawRows}){
   const [ruas,setRuas]=useState(null);
   const [rua,setRua]=useState("");
@@ -14290,6 +14630,7 @@ export default function App(){
               ...(sess?.perfil?.pode_idg?[{id:"idg",label:"IDG",icon:"🎯"}]:[]),
               ...(sess?.perfil?.pode_analise?[{id:"analise",label:"Análise",icon:"📷"}]:[]),
               ...(sess?.perfil?.pode_convias?[{id:"convias",label:"CONVIAS",icon:"🚧"}]:[]),
+              ...(sess?.perfil?.pode_reincidencias?[{id:"reincidencias",label:"Reincidências",icon:"🔁"}]:[]),
               ...(sess?.perfil?.pode_cadastro?[{id:"cadastro",label:"Cadastro",icon:"🚰"}]:[])];
 
   return <SessaoCtx.Provider value={sess}><div style={{minHeight:"100vh",background:C.bg,color:C.text,fontFamily:FONTE_UI,display:"flex"}}>
@@ -14316,7 +14657,7 @@ export default function App(){
         Os outros sticky do site são cabeçalhos de tabela dentro de
         modais, que têm área de rolagem própria — esses não mudam. */}
     <div style={{flex:1,padding:"24px 16px",minHeight:"100vh"}}>
-      <div style={{maxWidth:activeTab==="producao"||activeTab==="itinerario"||activeTab==="etiquetas"||activeTab==="cadastro"||activeTab==="idg"||activeTab==="analise"||activeTab==="convias"?1180:960,margin:"0 auto"}}>
+      <div style={{maxWidth:activeTab==="producao"||activeTab==="itinerario"||activeTab==="etiquetas"||activeTab==="cadastro"||activeTab==="idg"||activeTab==="analise"||activeTab==="convias"||activeTab==="reincidencias"?1180:960,margin:"0 auto"}}>
 
         {/* Tarja da subida recusada.
             Relatório recusado deixa a carteira parada no horário
@@ -14344,10 +14685,10 @@ export default function App(){
           <h1 style={visualNovo
             ? {fontSize:26,fontWeight:600,margin:0,letterSpacing:"-0.02em",color:C.text,fontFamily:"var(--f-tit)",lineHeight:1.15}
             : {fontSize:17,fontWeight:500,margin:0,letterSpacing:"0.2em",textTransform:"uppercase",color:C.text,fontFamily:FONTE_NUM}}>
-            {activeTab==="pendente"?"Controle de Prazos — OS Pendentes":activeTab==="carteira"?"Acompanhamento de Carteira":activeTab==="etiquetas"?"Etiquetas — o que fechou":activeTab==="mapa"?"Mapa de Ocorrências":activeTab==="itinerario"?"Itinerário das Equipes":activeTab==="cadastro"?"Cadastro — quem é o imóvel":activeTab==="idg"?"IDG — Índice de Demandas Global":activeTab==="analise"?"Análise das Fotos":activeTab==="convias"?"CONVIAS — o que a prefeitura cobra":"Produção por Equipes"}
+            {activeTab==="pendente"?"Controle de Prazos — OS Pendentes":activeTab==="carteira"?"Acompanhamento de Carteira":activeTab==="etiquetas"?"Etiquetas — o que fechou":activeTab==="mapa"?"Mapa de Ocorrências":activeTab==="itinerario"?"Itinerário das Equipes":activeTab==="cadastro"?"Cadastro — quem é o imóvel":activeTab==="idg"?"IDG — Índice de Demandas Global":activeTab==="analise"?"Análise das Fotos":activeTab==="convias"?"CONVIAS — o que a prefeitura cobra":activeTab==="reincidencias"?"Reincidências — onde o reparo se repete":"Produção por Equipes"}
           </h1>
           <p style={{color:C.textDim,margin:"6px 0 0",fontSize:13}}>
-            {activeTab==="pendente"?"Análise por família de serviço":activeTab==="carteira"?"Carteira diária por frente de serviço":activeTab==="etiquetas"?"Executadas e encerradas sem execução, por etiqueta, no período":activeTab==="mapa"?"Onde estão os serviços da carteira, por família e por setor":activeTab==="itinerario"?"O dia de cada equipe — sugerido pelo sistema, fechado por você":activeTab==="cadastro"?"RGI, fornecimento e hidrômetro do endereço e dos vizinhos":activeTab==="idg"?"Água, esgoto e reposição — a conta da Sabesp, antes de a Sabesp enviar":activeTab==="analise"?"O recorte da vala, foto a foto, julgado por quem entende":activeTab==="convias"?"A história de cada buraco cobrado, por endereço":"Execuções confirmadas por equipe e tipo de serviço"}
+            {activeTab==="pendente"?"Análise por família de serviço":activeTab==="carteira"?"Carteira diária por frente de serviço":activeTab==="etiquetas"?"Executadas e encerradas sem execução, por etiqueta, no período":activeTab==="mapa"?"Onde estão os serviços da carteira, por família e por setor":activeTab==="itinerario"?"O dia de cada equipe — sugerido pelo sistema, fechado por você":activeTab==="cadastro"?"RGI, fornecimento e hidrômetro do endereço e dos vizinhos":activeTab==="idg"?"Água, esgoto e reposição — a conta da Sabesp, antes de a Sabesp enviar":activeTab==="analise"?"O recorte da vala, foto a foto, julgado por quem entende":activeTab==="convias"?"A história de cada buraco cobrado, por endereço":activeTab==="reincidencias"?"Ruas com mais pedidos e reparos de vazamento de água e de esgoto":"Execuções confirmadas por equipe e tipo de serviço"}
           </p>
           {/* Tabs */}
           <div style={{display:visualNovo?"none":"flex",justifyContent:"center",gap:4,marginTop:14}}>
@@ -14383,6 +14724,7 @@ export default function App(){
         {activeTab==="analise"&&sess?.perfil?.pode_analise&&<AnaliseView sess={sess}/>}
         {activeTab==="convias"&&sess?.perfil?.pode_convias&&<ConviasView sess={sess}/>}
         {activeTab==="itinerario"&&veItinerario(sess?.perfil)&&<ItinerarioView rawRows={rawRows} notas={notas} sess={sess}/>}
+        {activeTab==="reincidencias"&&sess?.perfil?.pode_reincidencias&&<ReincidenciasView sess={sess}/>}
         {activeTab==="cadastro"&&sess?.perfil?.pode_cadastro&&<CadastroView sess={sess} rawRows={rawRows}/>}
         {showLogin&&<LoginModal onClose={()=>setShowLogin(false)} onOk={entrar}/>}
         {showAdmin&&sess?.perfil?.admin&&<AdminPainel sess={sess} onFechar={()=>setShowAdmin(false)}/>}
