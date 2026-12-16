@@ -516,6 +516,88 @@ async function fetchRows(){
   return ultimo;
 }
 const avisoIncompleta=d=>`Carteira incompleta no servidor: ${d.rows.length} de ${d.esperado} serviços — o robô pode estar gravando.`;
+
+/* ── REGIONAIS À PARTE ─────────────────────────────────────
+   (Bryan, 16/12/2026: "mais uma regional ao pendente, porém essa
+    ficará separada em tudo, ela nem deverá contar no geral, será uma
+    vista separada, por enquanto só com a aba pendente... se chamará
+    Santo Amaro, e quem pode visualizar eu decido nas caixinhas".)
+
+   O recorte é o ATO 50 do mesmo relatório que o robô já baixa (ele
+   escreveu "SF 50" e corrigiu: "é o ATO 50"). A carteira mora em
+   tabelas PRÓPRIAS (sql/regional.sql): `regional_os`, `regional_meta`,
+   `regional_historico` e `regional_nota`. Nada dela passa pela
+   `pendente_os`, então o Geral, o Mapa, o Itinerário, a coluna
+   Entradas, a foto diária e o CONVIAS não a enxergam — sem ninguém
+   precisar lembrar de filtrar.
+
+   A TRAVA É DO BANCO: só lê quem tem a caixinha `pode_santo_amaro` (ou
+   é admin). Aqui a caixinha só decide se a entrada aparece na lateral.
+   OUTRA REGIONAL: uma linha nesta lista, a caixinha no banco e a
+   linha dela no `regras.js` do robô. */
+const REGIONAIS=[
+  { id:"santo_amaro", label:"Santo Amaro", sigla:"SA", caixinha:"pode_santo_amaro", ato:50 },
+];
+/* Quem vê a regional. A caixinha AUSENTE (o sql/regional.sql ainda não
+   rodou) esconde a entrada até para o admin: sem as tabelas, ela só
+   abriria um erro. */
+function veRegional(perfil,reg){
+  if(!perfil||!reg) return false;
+  const v=perfil[reg.caixinha];
+  if(v===undefined||v===null) return false;
+  return !!v||!!perfil.admin;
+}
+/* A mesma conferência do `fetchRows` (carteira lida pela metade), com a
+   testemunha da regional. Devolve também o MOTIVO quando não há
+   carteira, porque "não instalado", "ainda não gravada" e "sem acesso"
+   pedem coisas diferentes de quem está olhando. */
+async function fetchRegional(reg){
+  let ultimo=null;
+  for(let tentativa=1;tentativa<=4;tentativa++){
+    const mr=await fetch(SUPABASE_URL+`/rest/v1/regional_meta?regional=eq.${reg}&select=updated_at,total_rows`,{headers:HEADERS});
+    if(!mr.ok){
+      const t=await mr.text().catch(()=>"");
+      if(mr.status===404||/PGRST205|42P01/.test(t)) return {rows:null,motivo:"ausente"};
+      if(mr.status===401||mr.status===403) return {rows:null,motivo:"sessao"};
+      throw new Error("Erro "+mr.status);
+    }
+    const meta=(await mr.json())[0]||null;
+    if(!meta) return {rows:null,motivo:"vazia"};
+    const rows=[];let de=0;const ps=1000;
+    while(true){
+      const r=await fetch(SUPABASE_URL+`/rest/v1/regional_os?regional=eq.${reg}&select=dados&order=id.asc`,{headers:{...HEADERS,"Range":de+"-"+(de+ps-1)}});
+      if(!r.ok&&r.status!==206) throw new Error("Erro "+r.status);
+      const d=await r.json();
+      if(!d?.length) break;
+      for(const x of d) rows.push(x.dados);
+      if(d.length<ps) break;
+      de+=ps;
+    }
+    const esperado=Number(meta.total_rows);
+    ultimo={rows,updatedAt:meta.updated_at,esperado,incompleta:Number.isFinite(esperado)&&esperado!==rows.length};
+    if(!ultimo.incompleta) return ultimo;
+    if(tentativa<4) await new Promise(r=>setTimeout(r,2500));
+  }
+  return ultimo;
+}
+/* O retrato de cada dia da regional, na MESMA forma da
+   `pendente_historico` — o gráfico da Pendente lê sem saber a
+   diferença. A coluna `unidade` vem "Santo Amaro"; o gráfico é chamado
+   com a unidade "geral", que soma tudo o que vier. */
+async function fetchRegionalHistorico(reg){
+  const todas=[];let de=0;const ps=1000;
+  while(true){
+    const r=await fetch(SUPABASE_URL+`/rest/v1/regional_historico?regional=eq.${reg}&select=dia,unidade,familia,no_prazo,fora_prazo,total&order=dia.asc,unidade.asc,familia.asc`,
+      {headers:{...HEADERS,"Range":de+"-"+(de+ps-1)}});
+    if(!r.ok&&r.status!==206) return null;
+    const d=await r.json();
+    if(!d?.length) break;
+    for(const x of d) todas.push(x);
+    if(d.length<ps) break;
+    de+=ps;
+  }
+  return todas;
+}
 // Pagina de 1000 em 1000 como as demais buscas.
 // Sem isso o Supabase devolve so as 1000 primeiras linhas e, como a ordem
 // e dia.asc, quem fica de fora sao os dias MAIS RECENTES — o grafico
@@ -1059,7 +1141,11 @@ async function fetchPerfil(tok){
   /* `pode_reincidencias` (16/12/2026): mesmo degrau, mesma razão. Sem
      o sql/reincidencias.sql a primeira tentativa é recusada e a de
      baixo entra — o site abre igual, só sem a aba Reincidências. */
-  return (await puxar(base+",pode_analise,analise_admin,pode_convias,admin,visual_novo,pode_projecao,pode_itinerario,pode_reincidencias,"+abas))
+  /* `pode_santo_amaro` (16/12/2026): mesmo degrau, mesma razão. Sem o
+     sql/regional.sql a primeira tentativa é recusada e a de baixo entra
+     — o site abre igual, só sem a entrada Santo Amaro na lateral. */
+  return (await puxar(base+",pode_analise,analise_admin,pode_convias,admin,visual_novo,pode_projecao,pode_itinerario,pode_reincidencias,pode_santo_amaro,"+abas))
+      ?? (await puxar(base+",pode_analise,analise_admin,pode_convias,admin,visual_novo,pode_projecao,pode_itinerario,pode_reincidencias,"+abas))
       ?? (await puxar(base+",pode_analise,analise_admin,pode_convias,admin,visual_novo,pode_projecao,pode_itinerario,"+abas))
       ?? (await puxar(base+",pode_analise,analise_admin,pode_convias,admin,visual_novo,pode_projecao,"+abas))
       ?? (await puxar(base+",pode_analise,analise_admin,pode_convias,admin,visual_novo,"+abas))
@@ -2175,17 +2261,28 @@ const HOVER_NOTA="rgba(233,185,73,0.07)";
 // (sql/os_nota_prioridade.sql): no primeiro 400 a coluna sai da lista e
 // nao volta a ser pedida — sem isso a falha derrubaria TODAS as notas,
 // que e o oposto do que a nota existe para fazer.
+/* AS NOTAS DA REGIONAL MORAM NA `regional_nota`, não na `os_nota`
+   (sql/regional.sql): uma etiqueta CONVIAS de Santo Amaro na `os_nota`
+   entraria na aba CONVIAS do polo e no robô de fotos. Quem troca a
+   tabela é a troca de vista (`usarNotasDe`), no mesmo molde do
+   `usarSessao`: todas as leituras e gravações de nota passam por aqui. */
+let NOTA_TAB="os_nota", NOTA_REG=null;
+const filtroNotaReg=()=>NOTA_REG?`&regional=eq.${NOTA_REG}`:"";
 let SEL_NOTA="numero_os,tss,nota,autor_nome,autor_email,atualizado_em,endereco,bairro,municipio,familia,tags,agendado_para,prioridade_por";
 const SEL_NOTA_ANTIGO=SEL_NOTA.replace(",prioridade_por","");
 async function buscaNota(qs){
-  let r=await fetch(SUPABASE_URL+"/rest/v1/os_nota?select="+SEL_NOTA+qs,{headers:HEADERS});
+  let r=await fetch(SUPABASE_URL+"/rest/v1/"+NOTA_TAB+"?select="+SEL_NOTA+filtroNotaReg()+qs,{headers:HEADERS});
   if(!r.ok&&SEL_NOTA!==SEL_NOTA_ANTIGO){
     SEL_NOTA=SEL_NOTA_ANTIGO;
-    r=await fetch(SUPABASE_URL+"/rest/v1/os_nota?select="+SEL_NOTA+qs,{headers:HEADERS});
+    r=await fetch(SUPABASE_URL+"/rest/v1/"+NOTA_TAB+"?select="+SEL_NOTA+filtroNotaReg()+qs,{headers:HEADERS});
   }
   return r;
 }
 const notaCache=new Map();   // numero_os -> [ {tss, nota, autor_nome, atualizado_em} ]
+function usarNotasDe(reg){
+  NOTA_TAB=reg?"regional_nota":"os_nota"; NOTA_REG=reg||null;
+  notaCache.clear(); cacheNomesPrio=null;
+}
 async function carregarNotas(numeros){
   const faltam=[...new Set(numeros.filter(Boolean))].filter(n=>!notaCache.has(n));
   if(!faltam.length) return;
@@ -2313,7 +2410,7 @@ let cacheNomesPrio=null;
 async function nomesPrioridade(){
   if(cacheNomesPrio) return cacheNomesPrio;
   try{
-    const r=await fetch(SUPABASE_URL+"/rest/v1/os_nota?select=prioridade_por&prioridade_por=not.is.null",{headers:HEADERS});
+    const r=await fetch(SUPABASE_URL+"/rest/v1/"+NOTA_TAB+"?select=prioridade_por&prioridade_por=not.is.null"+filtroNotaReg(),{headers:HEADERS});
     if(!r.ok) return (cacheNomesPrio=[]);
     const s=new Set();for(const x of await r.json()) if(x.prioridade_por) s.add(String(x.prioridade_por).trim().toUpperCase());
     return (cacheNomesPrio=[...s].sort());
@@ -2334,8 +2431,9 @@ async function salvarNota(numeroOS,tss,texto,sess,linha,tags,dia,quem){
     autor_nome:sess?.perfil?.nome||null,autor_email:sess?.perfil?.email||null,
     endereco:end||null,bairro:linha?.["Bairro"]||null,
     municipio:linha?.["Município"]||null,familia:linha?.["Família"]||null,
-    atualizado_em:new Date().toISOString()};
-  const manda=async cab=>fetch(SUPABASE_URL+"/rest/v1/os_nota?on_conflict=numero_os,tss",{
+    atualizado_em:new Date().toISOString(),
+    ...(NOTA_REG?{regional:NOTA_REG}:{})};
+  const manda=async cab=>fetch(SUPABASE_URL+"/rest/v1/"+NOTA_TAB+"?on_conflict=numero_os,tss",{
     method:"POST",headers:{...cab,"Prefer":"return=minimal,resolution=merge-duplicates"},
     body:JSON.stringify([corpo])});
   // Sem login grava com a chave anonima: quem sabe do impedimento
@@ -2357,7 +2455,7 @@ async function salvarNota(numeroOS,tss,texto,sess,linha,tags,dia,quem){
 }
 async function apagarNota(numeroOS,tss,sess){
   const cab=sess?.access_token?authHeaders(await tokenFresco(sess)):HEADERS;
-  const res=await fetch(SUPABASE_URL+`/rest/v1/os_nota?numero_os=eq.${encodeURIComponent(String(numeroOS).trim())}&tss=eq.${encodeURIComponent(String(tss).trim())}`,
+  const res=await fetch(SUPABASE_URL+`/rest/v1/${NOTA_TAB}?numero_os=eq.${encodeURIComponent(String(numeroOS).trim())}&tss=eq.${encodeURIComponent(String(tss).trim())}`,
     {method:"DELETE",headers:cab});
   if(!res.ok) throw new Error(`${res.status} ${await res.text()}`);
   notaCache.delete(String(numeroOS).trim());
@@ -2425,11 +2523,11 @@ function padronizarNota(txt){
 async function fetchTodasNotas(){
   const todas=[];let de=0;const ps=1000;
   while(true){
-    let res=await fetch(SUPABASE_URL+"/rest/v1/os_nota?select="+SEL_NOTA+"&order=atualizado_em.desc,numero_os.asc,tss.asc",
+    let res=await fetch(SUPABASE_URL+"/rest/v1/"+NOTA_TAB+"?select="+SEL_NOTA+filtroNotaReg()+"&order=atualizado_em.desc,numero_os.asc,tss.asc",
       {headers:{...HEADERS,"Range":de+"-"+(de+ps-1)}});
     if(!res.ok&&res.status!==206&&SEL_NOTA!==SEL_NOTA_ANTIGO){
       SEL_NOTA=SEL_NOTA_ANTIGO;
-      res=await fetch(SUPABASE_URL+"/rest/v1/os_nota?select="+SEL_NOTA+"&order=atualizado_em.desc,numero_os.asc,tss.asc",
+      res=await fetch(SUPABASE_URL+"/rest/v1/"+NOTA_TAB+"?select="+SEL_NOTA+filtroNotaReg()+"&order=atualizado_em.desc,numero_os.asc,tss.asc",
         {headers:{...HEADERS,"Range":de+"-"+(de+ps-1)}});
     }
     if(!res.ok&&res.status!==206) throw new Error("Erro notas "+res.status);
@@ -5407,7 +5505,7 @@ function OSExitModal({diaA,diaB,activeUnit,familyFilter,onClose}){
   </div>;
 }
 
-function HistoricoChart({historico,entradaSerie,execucaoSerie,movimentoSerie,producaoSerie,serieFalha,aoReler,sess,activeUnit,abrirPlanilhaEntradas}){
+function HistoricoChart({historico,entradaSerie,execucaoSerie,movimentoSerie,producaoSerie,serieFalha,aoReler,sess,activeUnit,abrirPlanilhaEntradas,semSaidas}){
   const [showChart,setShowChart]=useState(true);
   const [diffModal,setDiffModal]=useState(null);
   const [exitModal,setExitModal]=useState(null);
@@ -5779,7 +5877,9 @@ function HistoricoChart({historico,entradaSerie,execucaoSerie,movimentoSerie,pro
           )}
         </div>
         <div style={{display:"flex",justifyContent:"center",gap:12,padding:"6px 0 4px"}}>
-          {chartData.length>=2&&<button onClick={()=>{
+          {/* Na regional não: a lista sai da `pendente_diario_os`, que é
+              a foto do POLO, e mostraria OS de outro lugar. */}
+          {chartData.length>=2&&!semSaidas&&<button onClick={()=>{
             const dA=chartData[0].dia, dB=chartData[chartData.length-1].dia;
             setExitModal({diaA:dA,diaB:dB});
           }} style={{fontSize:11,color:C.green,fontWeight:600,cursor:"pointer",padding:"3px 12px",borderRadius:6,border:`1px solid ${C.greenBorder}`,background:C.greenBg}}>
@@ -6180,7 +6280,8 @@ function BotaoTema({tema,setTema}){
         <Icone d={ICONE_ABA[ic]} s={14}/>{rot}</button>;})}
   </div>;
 }
-function Sidebar({novo,abas,activeTab,setActiveTab,activeUnit,setActiveUnit,unitCounts,collapsed,setCollapsed,nNotas,onNotas,tagsNotas,onBuscarOS,onBuscarEndereco,onSair,onAdmin}){
+function Sidebar({novo,abas,activeTab,setActiveTab,activeUnit,setActiveUnit,unitCounts,collapsed,setCollapsed,nNotas,onNotas,tagsNotas,onBuscarOS,onBuscarEndereco,onSair,onAdmin,
+                  regionais=[],regional=null,setRegional=()=>{},regCounts={}}){
   const [busca,setBusca]=useState("");
   const [avisoBusca,setAvisoBusca]=useState("");
   const [rua,setRua]=useState("");
@@ -6229,7 +6330,7 @@ function Sidebar({novo,abas,activeTab,setActiveTab,activeUnit,setActiveUnit,unit
       <button onClick={()=>setCollapsed(!collapsed)} title={collapsed?"Abrir o menu":"Recolher o menu"} style={{background:"transparent",border:"none",color:C.textDim,cursor:"pointer",fontSize:novo?11:16,padding:4,display:"flex"}}>{collapsed?"▶":"◀"}</button>
     </div>
     <div style={{padding:novo?"2px 0 6px":"8px 0"}}>
-      {UNITS.map(u=>{const active=activeUnit===u.id;const counts=unitCounts[u.id]||{total:0,prazo:0,fora:0};
+      {UNITS.map(u=>{const active=!regional&&activeUnit===u.id;const counts=unitCounts[u.id]||{total:0,prazo:0,fora:0};
         return <div key={u.id} onClick={()=>setActiveUnit(u.id)} style={{padding:novo?(collapsed?"7px 0":"6px 10px"):(collapsed?"12px 0":"10px 16px"),margin:novo?(collapsed?"1px 6px":"1px 8px"):(collapsed?"2px 6px":"2px 8px"),borderRadius:RAIO,cursor:"pointer",background:active?C.sideActive:"transparent",borderLeft:`2px solid ${active?C.accent:"transparent"}`,transition:"all 0.15s",display:"flex",alignItems:"center",justifyContent:collapsed?"center":"flex-start",gap:10}}
           onMouseEnter={e=>{if(!active)e.currentTarget.style.background=C.sideHover;}} onMouseLeave={e=>{if(!active)e.currentTarget.style.background="transparent";}}>
           {collapsed&&<span style={{fontSize:12,fontWeight:600,color:active?C.accent:C.textDim,...numStyle}}>{u.sigla}</span>}
@@ -6244,6 +6345,26 @@ function Sidebar({novo,abas,activeTab,setActiveTab,activeUnit,setActiveUnit,unit
           </div>}
         </div>;})}
     </div>
+    {/* AS REGIONAIS À PARTE (Santo Amaro, 16/12/2026). Ficam num bloco
+        PRÓPRIO, embaixo das unidades, com um traço separando: elas não
+        entram no Geral, e a lateral tem de dizer isso sem palavra. Só
+        aparece para quem tem a caixinha. */}
+    {regionais.length>0&&<div data-regionais style={{borderTop:`1px solid ${C.border}`,padding:novo?"2px 0 6px":"6px 0 8px"}}>
+      {!collapsed&&<div style={{padding:novo?"6px 18px 2px":"8px 16px 4px",fontSize:novo?11:11,fontWeight:600,color:C.textDim,letterSpacing:"0.04em",textTransform:"uppercase"}}>À parte</div>}
+      {regionais.map(r=>{const active=regional===r.id;const counts=regCounts[r.id]||{total:0,prazo:0,fora:0};
+        return <div key={r.id} data-regional={r.id} onClick={()=>setRegional(r.id)} title={`${r.label} — carteira à parte, não conta no Geral`}
+          style={{padding:novo?(collapsed?"7px 0":"6px 10px"):(collapsed?"12px 0":"10px 16px"),margin:novo?(collapsed?"1px 6px":"1px 8px"):(collapsed?"2px 6px":"2px 8px"),borderRadius:RAIO,cursor:"pointer",
+            background:active?C.sideActive:"transparent",borderLeft:`2px solid ${active?C.accent:"transparent"}`,transition:"all 0.15s",display:"flex",alignItems:"center",justifyContent:collapsed?"center":"flex-start",gap:10}}
+          onMouseEnter={e=>{if(!active)e.currentTarget.style.background=C.sideHover;}} onMouseLeave={e=>{if(!active)e.currentTarget.style.background="transparent";}}>
+          {collapsed&&<span style={{fontSize:12,fontWeight:600,color:active?C.accent:C.textDim,...numStyle}}>{r.sigla}</span>}
+          {!collapsed&&<div style={novo?{flex:1,minWidth:0,display:"flex",alignItems:"baseline",justifyContent:"space-between",gap:8}:{flex:1,minWidth:0}}>
+            <div style={{fontSize:13,fontWeight:novo?600:700,color:active?C.text:C.textMuted,whiteSpace:"nowrap"}}>{r.label}</div>
+            <div style={{fontSize:11,color:C.textDim,marginTop:novo?0:2,display:"flex",gap:novo?6:8}}>
+              <span style={{color:C.green,...numStyle}}>{counts.prazo}</span><span style={{color:C.red,...numStyle}}>{counts.fora}</span><span style={numStyle}>({counts.total})</span>
+            </div>
+          </div>}
+        </div>;})}
+    </div>}
     {/* O MENU DO VISUAL NOVO. As abas saem da fileira do topo e vêm
         para cá — eram dez botões numa linha. É a MESMA lista
         (`abasVisiveis`), então quem não vê uma aba no topo também não
@@ -6429,7 +6550,7 @@ function Inicial({perfil,tam=30}){
 
 /* ── Dashboard ── */
 function Dashboard({rows,excludedTSS,sortBy,onToggleTSS,onToggleAll,onSort,unitLabel,historico,entradaSerie,activeUnit,
-                    diaEntrada,setDiaEntrada,entradaInfo,entradaMin,abrirPlanilhaEntradas}){
+                    diaEntrada,setDiaEntrada,entradaInfo,entradaMin,abrirPlanilhaEntradas,semSaidas}){
   const totalEntradas=entradaInfo?.total??0;
   const {familyMap,totalPrazo,totalFora,total}=useMemo(()=>{
     const fm={};let tp=0,tf=0;
@@ -6457,7 +6578,7 @@ function Dashboard({rows,excludedTSS,sortBy,onToggleTSS,onToggleAll,onSort,unitL
       <Bar prazo={totalPrazo} fora={totalFora} total={total}/>
     </div>
     {historico&&historico.length>0&&<HistoricoChart historico={historico} entradaSerie={entradaSerie} activeUnit={activeUnit}
-      abrirPlanilhaEntradas={abrirPlanilhaEntradas}/>}
+      abrirPlanilhaEntradas={abrirPlanilhaEntradas} semSaidas={semSaidas}/>}
     <div style={{fontSize:12,color:C.textDim,marginBottom:10,padding:"0 4px",display:"flex",gap:16,flexWrap:"wrap"}}>
       <span>Clique na família para filtrar TSS</span>
       <span>Clique nos números para ver as OS</span>
@@ -7643,6 +7764,13 @@ const PERMISSOES=[
      mesmos motivos da Projeção: a coluna só existe depois do
      sql/reincidencias.sql, e o convite não a conhece. */
   {k:"pode_reincidencias",t:"Reincidências",d:"as ruas com mais pedidos e reparos de vazamento e esgoto",opcional:true,soConta:true},
+  /* A regional Santo Amaro (16/12/2026) — uma carteira à parte, que não
+     conta no Geral. `opcional` e `soConta` pelos motivos de sempre. A
+     trava é do banco (sql/regional.sql): só lê quem tem esta caixinha
+     ou é admin. O nome começa com `pode_`, então quem tem SÓ esta
+     caixinha é conta liberada e também lê o polo — como toda conta
+     criada já lê desde 10/12. */
+  {k:"pode_santo_amaro",t:"Santo Amaro",d:"a regional Santo Amaro (ATO 50), vista à parte",opcional:true,soConta:true},
 ];
 
 /* ── A ABA ADMIN ──────────────────────────────────────────
@@ -14028,6 +14156,11 @@ export default function App(){
   const [notaAberta,setNotaAberta]=useState(null);   // edicao vinda do modal de Notas
   const [buscaModal,setBuscaModal]=useState(null);   // {rows,familia} da OS pesquisada
   const [activeTab,setActiveTab]=useState("pendente");
+  /* A REGIONAL À PARTE que está na tela (null = o polo, como sempre).
+     `regDados[id]` = {rows, updatedAt, motivo, historico}. Ver
+     REGIONAIS. */
+  const [regional,setRegional]=useState(null);
+  const [regDados,setRegDados]=useState({});
   // Dia da coluna Entradas. Começa em hoje: o robô do pendente roda de
   // hora em hora, então o que entrou de manhã já está lá.
   const [diaEntrada,setDiaEntrada]=useState(()=>diaISO(new Date()));
@@ -14237,6 +14370,7 @@ export default function App(){
      a cópia lá contradizia a própria mudança. (07/12/2026) */
   const sair=useCallback(()=>{
     usarSessao(null);saveSess(null);setSess(null);setRawRows(null);
+    usarNotasDe(null);setRegional(null);setRegDados({});
     try{localStorage.removeItem("sabesp-cache-v2");}catch{}
     setActiveTab("pendente");flash("Sessão encerrada");
   },[]);
@@ -14315,7 +14449,73 @@ export default function App(){
   const toggleTSS=useCallback(tss=>{setExcludedTSS(prev=>{const n=new Set(prev);n.has(tss)?n.delete(tss):n.add(tss);saveFilters(n,sortBy,activeUnit);return n;});},[saveFilters,sortBy,activeUnit]);
   const toggleAllTSS=useCallback((names,on)=>{setExcludedTSS(prev=>{const n=new Set(prev);names.forEach(nm=>on?n.delete(nm):n.add(nm));saveFilters(n,sortBy,activeUnit);return n;});},[saveFilters,sortBy,activeUnit]);
   const doSort=useCallback(key=>{setSortBy(key);saveFilters(excludedTSS,key,activeUnit);},[saveFilters,excludedTSS,activeUnit]);
-  const switchUnit=useCallback(id=>{setActiveUnit(id);saveFilters(excludedTSS,sortBy,id);},[saveFilters,excludedTSS,sortBy]);
+  const switchUnit=useCallback(id=>{setActiveUnit(id);saveFilters(excludedTSS,sortBy,id);if(regional)trocarVista(null);},[saveFilters,excludedTSS,sortBy,regional]);
+
+  const currentUnit=UNITS.find(u=>u.id===activeUnit)||UNITS[0];
+  /* ── A VISTA: o polo ou uma regional à parte ──
+     Tudo o que a aba Pendente desenha sai daqui. Na regional as linhas
+     são as da `regional_os` e NENHUMA conta do polo as vê: o Geral, as
+     unidades da lateral, o Mapa e o resto continuam lendo `rawRows`. */
+  const regionaisVisiveis=useMemo(()=>REGIONAIS.filter(r=>veRegional(sess?.perfil,r)),[sess?.perfil]);
+  const regAtual=regional?regionaisVisiveis.find(r=>r.id===regional)||null:null;
+  const emRegional=!!regAtual;
+  const dadosReg=emRegional?(regDados[regAtual.id]||{}):null;
+  const linhasVista=emRegional?(dadosReg.rows||null):rawRows;
+  const updatedVista=emRegional?dadosReg.updatedAt:updatedAt;
+  const labelVista=emRegional?regAtual.label:currentUnit.label;
+  /* TROCAR DE VISTA. As notas mudam de tabela (`usarNotasDe`) e são
+     relidas: a nota do polo não pode aparecer em Santo Amaro, nem o
+     contrário. A escolha fica no navegador (`pt-regional`), para a TV
+     que mostra a regional voltar nela depois de um F5. */
+  const trocarVista=useCallback(async id=>{
+    usarNotasDe(id);
+    setRegional(id);
+    setActiveTab("pendente");
+    setBuscaModal(null);setShowNotas(false);setNotaAberta(null);setShowProjecao(false);
+    try{id?localStorage.setItem("pt-regional",id):localStorage.removeItem("pt-regional");}catch{}
+    setNotas([]);
+    try{setNotas(await fetchTodasNotas());}catch(e){console.warn("Notas:",e.message);}
+  },[]);
+
+  /* A CARGA DA REGIONAL, para cada uma que a conta vê — a lateral mostra
+     os números dela mesmo com o polo na tela. Lê de novo a cada minuto
+     só se a `regional_meta` mudou: são duas consultas minúsculas por
+     minuto, como o vigia do polo. */
+  const lerRegional=useCallback(async(id,comHistorico)=>{
+    try{
+      const d=await fetchRegional(id);
+      if(d.incompleta){ setRegDados(m=>({...m,[id]:{...(m[id]||{}),aviso:avisoIncompleta(d)}})); return; }
+      const rows=d.rows?aplicarPrazoIsap(d.rows):null;
+      const hist=comHistorico?await fetchRegionalHistorico(id):undefined;
+      setRegDados(m=>({...m,[id]:{...(m[id]||{}),rows,updatedAt:d.updatedAt||null,motivo:d.motivo||null,aviso:null,
+        ...(hist!==undefined?{historico:hist}:{})}}));
+    }catch(e){
+      setRegDados(m=>({...m,[id]:{...(m[id]||{}),motivo:m[id]?.rows?m[id].motivo:"erro",erro:String(e.message||e)}}));
+    }
+  },[]);
+  const idsReg=regionaisVisiveis.map(r=>r.id).join(",");
+  useEffect(()=>{
+    if(!sess?.access_token||!idsReg) return;
+    let vivo=true; const visto={};
+    const ler=async(forcar)=>{
+      if(!vivo||document.hidden) return;
+      if(!await tokenValido()||!vivo) return;
+      for(const id of idsReg.split(",")){
+        let m=null;
+        try{const r=await fetch(SUPABASE_URL+`/rest/v1/regional_meta?regional=eq.${id}&select=updated_at`,{headers:HEADERS});
+          if(r.ok) m=(await r.json())[0]?.updated_at||"-";}catch{}
+        if(forcar||(m&&m!==visto[id])){visto[id]=m;await lerRegional(id,true);}
+      }
+    };
+    /* Volta à regional que estava na tela antes do F5 — só se a conta
+       ainda a vê. */
+    try{const sal=localStorage.getItem("pt-regional");if(sal&&idsReg.split(",").includes(sal))trocarVista(sal);}catch{}
+    ler(true);
+    const t=setInterval(()=>ler(false),60000);
+    return()=>{vivo=false;clearInterval(t);};
+  },[sess?.access_token,idsReg,tokenValido,lerRegional,trocarVista]);
+  // Sem a caixinha (tirada no Admin, ou conta trocada), a vista volta ao polo.
+  useEffect(()=>{if(regional&&!emRegional&&sess?.perfil)trocarVista(null);},[regional,emRegional,sess?.perfil,trocarVista]);
 
   /* O RELÓGIO DA TELA. A cada minuto: refaz o prazo das linhas do
      contrato (ver reaplicarPrazoIsap) e atualiza a idade da carteira.
@@ -14328,12 +14528,17 @@ export default function App(){
     const t=setInterval(()=>{
       if(document.hidden) return;
       setAgoraMs(Date.now());
+      const forca=Date.now()-ultimo>=5*60000;
       setRawRows(prev=>{
-        const novo=reaplicarPrazoIsap(prev,Date.now()-ultimo>=5*60000);
+        const novo=reaplicarPrazoIsap(prev,forca);
         if(!novo) return prev;
         ultimo=Date.now();
         return novo;
       });
+      // A mesma régua nas linhas das regionais.
+      setRegDados(m=>{let mudou=false;const n={...m};
+        for(const k of Object.keys(m)){const nv=reaplicarPrazoIsap(m[k]?.rows,forca);if(nv){n[k]={...m[k],rows:nv};mudou=true;}}
+        return mudou?n:m;});
     },60000);
     return()=>clearInterval(t);
   },[]);
@@ -14370,7 +14575,7 @@ export default function App(){
         if(!await tokenValido()){rodando=false;return;}
         const [m,n]=await Promise.all([
           fetch(SUPABASE_URL+"/rest/v1/pendente_meta?id=eq.1&select=updated_at",{headers:HEADERS}).then(r=>r.ok?r.json():null),
-          fetch(SUPABASE_URL+"/rest/v1/os_nota?select=atualizado_em&order=atualizado_em.desc&limit=1",
+          fetch(SUPABASE_URL+"/rest/v1/"+NOTA_TAB+"?select=atualizado_em"+filtroNotaReg()+"&order=atualizado_em.desc&limit=1",
             {headers:{...HEADERS,"Prefer":"count=exact"}}).then(async r=>r.ok?`${r.headers.get("content-range")}|${(await r.json())[0]?.atualizado_em||""}`:null),
         ]);
         const pend=m?.[0]?.updated_at||null;
@@ -14426,14 +14631,14 @@ export default function App(){
     return()=>{vivo=false;};
   },[desde]);
 
-  const currentUnit=UNITS.find(u=>u.id===activeUnit)||UNITS[0];
   const filteredRows=useMemo(()=>{
+    if(emRegional) return (linhasVista||[]).filter(r=>familiaTssVisivel(r["Família"],r["TSS"]));
     if(!rawRows)return[];
     const dig=v=>String(v??"").replace(/\D/g,"");
     return rawRows.filter(r=>(currentUnit.atc===null?VALID_ATCS.includes(Number(r["ATC"])):Number(r["ATC"])===currentUnit.atc)
       &&familiaTssVisivel(r["Família"],r["TSS"])
       &&(!entrada||entrada.osSet.has(dig(r["Número OS"]))));
-  },[rawRows,currentUnit,entrada]);
+  },[rawRows,currentUnit,entrada,emRegional,linhasVista]);
   const unitCounts=useMemo(()=>{
     if(!rawRows)return{};const out={};
     // O filtro de data vale aqui tambem: lateral dizendo 174 e lista
@@ -14443,6 +14648,17 @@ export default function App(){
       const p=ur.filter(r=>tempo(r["Tempo Residual"])==="prazo").length;const f=ur.filter(r=>tempo(r["Tempo Residual"])==="fora").length;out[u.id]={total:p+f,prazo:p,fora:f};});
     return out;
   },[rawRows,excludedTSS,entrada]);
+  // As contagens da lateral para cada regional — a mesma conta das
+  // unidades, nas linhas DELA, sem o filtro de data (que é do polo).
+  const regCounts=useMemo(()=>{
+    const out={};
+    for(const r of regionaisVisiveis){
+      const ur=(regDados[r.id]?.rows||[]).filter(x=>familiaTssVisivel(x["Família"],x["TSS"])&&!excludedTSS.has(String(x["TSS"]||"").trim()));
+      const p=ur.filter(x=>tempo(x["Tempo Residual"])==="prazo").length,f=ur.filter(x=>tempo(x["Tempo Residual"])==="fora").length;
+      out[r.id]={total:p+f,prazo:p,fora:f};
+    }
+    return out;
+  },[regionaisVisiveis,regDados,excludedTSS]);
 
   // Uma conta so, usada pela lateral E pelo modal. Se cada um
   // filtrasse por conta propria, o menu diria 8 e a lista abriria
@@ -14450,6 +14666,7 @@ export default function App(){
   // contagem nenhuma. Casa pelos digitos, pelo mesmo motivo do
   // modal: espaco sobrando nao pode esconder informacao.
   const notasDoPendente=useMemo(()=>{
+    const rawRows=linhasVista;
     if(!rawRows?.length) return [];
     const digitos=v=>String(v??"").replace(/\D/g,"");
     // Pelo par OS+TSS, nao so pela OS: resolvida a TSS da nota, ela
@@ -14501,7 +14718,7 @@ export default function App(){
         herdadas:[...daOS],soHerdada:true});
     }
     return comHerdadas.concat(soEtiqueta);
-  },[notas,rawRows]);
+  },[notas,linhasVista]);
 
   // Etiquetas da lateral: so as que tem alguma OS hoje, na ordem
   // em que TAGS as declara — ordem fixa e mais facil de decorar do
@@ -14520,9 +14737,12 @@ export default function App(){
   // encontrada" por causa de um filtro esquecido seria resposta errada.
   // Devolve null quando abre o modal, ou o aviso para mostrar.
   const buscarOS=useCallback(q=>{
+    /* Na regional a busca é nas linhas DELA, e sem os executados: a
+       `execucao` só tem o que a conta do polo exporta. */
+    const rawRows=linhasVista;
     if(!rawRows?.length) return "Pendente ainda carregando";
     const dig=v=>String(v??"").replace(/\D/g,"");
-    const validas=rawRows.filter(r=>VALID_ATCS.includes(Number(r["ATC"])));
+    const validas=emRegional?rawRows:rawRows.filter(r=>VALID_ATCS.includes(Number(r["ATC"])));
     let achou=validas.filter(r=>dig(r["Número OS"])===q);
     // Sem o numero exato, aceita parte dele (os ultimos digitos,
     // que e como se fala a OS no dia a dia) — so com 5+ digitos,
@@ -14534,7 +14754,8 @@ export default function App(){
        um aviso na lateral e a pessoa ia procurar no GEOCALL. Agora o
        modal abre mesmo sem nada aberto, com o histórico embaixo.
        (Bryan, 09/12/2026) */
-    const exec={os:q};
+    const exec=emRegional?undefined:{os:q};
+    if(!achou.length&&emRegional) return "Esta OS não está na carteira de "+labelVista;
     if(!achou.length){ setBuscaModal({rows:[],familia:"OS "+q,exec,aviso:"Esta OS não está no pendente (carteira aberta)."}); return null; }
     const visiveis=achou.filter(r=>familiaTssVisivel(r["Família"],r["TSS"]));
     if(!visiveis.length){ setBuscaModal({rows:[],familia:"OS "+q,exec,
@@ -14544,7 +14765,7 @@ export default function App(){
     const fams=[...new Set(visiveis.map(r=>String(r["Família"]||"").trim()))];
     setBuscaModal({rows:visiveis,familia:fams.length===1?fams[0]:fams.join(" · "),exec});
     return null;
-  },[rawRows]);
+  },[linhasVista,emRegional,labelVista]);
 
   // Busca por endereço. Nenhum dos dois campos é obrigatório: quem tem
   // só a rua vê a rua inteira (é assim que se descobre que há três OS
@@ -14552,23 +14773,26 @@ export default function App(){
   // O nome da rua é comparado sem acento e sem o tipo de logradouro,
   // porque o GEOCALL escreve RUA, R., AVENIDA e AV para a mesma via.
   const buscarEndereco=useCallback((rua,num)=>{
+    const rawRows=linhasVista;
+    const daVista=r=>emRegional||VALID_ATCS.includes(Number(r["ATC"]));
     if(!rawRows?.length) return "Pendente ainda carregando";
     const q=norm(rua).replace(/^(RUA|R|AVENIDA|AV|ALAMEDA|AL|TRAVESSA|TV|PRACA|PC|ESTRADA|EST|RODOVIA|VIELA|VL)\.?\s+/,"").trim();
     const n=String(num??"").replace(/\D/g,"");
     if(!q&&!n) return "Preencha a rua, o número, ou os dois";
     if(q&&q.length<3) return "Escreva pelo menos 3 letras da rua";
     const dig=v=>String(v??"").replace(/\D/g,"");
-    let achou=(rawRows||[]).filter(r=>VALID_ATCS.includes(Number(r["ATC"]))
+    let achou=(rawRows||[]).filter(r=>daVista(r)
       &&(!q||norm(r["Endereço"]).includes(q))
       &&(!n||dig(r["Número"])===n));
     // Número que não bate exato ainda pode ser 120-A, 120 FUNDOS etc.
-    if(!achou.length&&n) achou=(rawRows||[]).filter(r=>VALID_ATCS.includes(Number(r["ATC"]))
+    if(!achou.length&&n) achou=(rawRows||[]).filter(r=>daVista(r)
       &&(!q||norm(r["Endereço"]).includes(q))&&dig(r["Número"]).startsWith(n));
     // Como na busca por OS: nada aberto não encerra a busca, os
     // executados entram no mesmo modal. `q` já vai sem acento e sem a
     // palavra do tipo — o banco aplica a mesma regra do lado dele.
-    const exec={rua:q,num:n};
+    const exec=emRegional?undefined:{rua:q,num:n};
     const titulo=[rua.trim(),n].filter(Boolean).join(", ")||"Endereço";
+    if(!achou.length&&emRegional) return "Nenhum serviço aberto aí na carteira de "+labelVista;
     if(!achou.length){ setBuscaModal({rows:[],tipo:"endereco",familia:titulo,exec,
       aviso:q&&n?"Nenhum serviço aberto nesse número dessa rua."
         :q?"Nenhum serviço aberto nessa rua.":"Nenhum serviço aberto com esse número."}); return null; }
@@ -14579,7 +14803,7 @@ export default function App(){
     const fams=[...new Set(visiveis.map(r=>String(r["Família"]||"").trim()))];
     setBuscaModal({rows:visiveis,tipo:"endereco",familia:fams.length===1?fams[0]:fams.join(" · "),exec});
     return null;
-  },[rawRows]);
+  },[linhasVista,emRegional,labelVista]);
 
   const onDrop=useCallback(e=>{e.preventDefault();setDragOver(false);handleFile(e.dataTransfer.files[0]);},[handleFile]);
 
@@ -14615,7 +14839,9 @@ export default function App(){
 
   /* As abas que esta conta enxerga. Uma lista só: a fileira do topo
      (visual de sempre) e o menu da lateral (visual novo) leem daqui. */
-  const abasVisiveis=[{id:"pendente",label:"Pendente",icon:"📋"},
+  /* Na regional, por enquanto só a Pendente (16/12/2026: "por enquanto
+     só com a aba pendente"). Voltar ao polo é clicar numa unidade. */
+  const abasVisiveis=emRegional?[{id:"pendente",label:"Pendente",icon:"📋"}]:[{id:"pendente",label:"Pendente",icon:"📋"},
               ...(sess?.perfil?.pode_carteira?[{id:"carteira",label:"Carteira",icon:"📊"}]:[]),
               ...(sess?.perfil?.pode_etiquetas?[{id:"etiquetas",label:"Etiquetas",icon:"🏷"}]:[]),
               ...(sess?.perfil?.pode_mapa?[{id:"mapa",label:"Mapa",icon:"🗺"}]:[]),
@@ -14639,7 +14865,8 @@ export default function App(){
         Descoberto tirando print: a lateral não aparecia e eu culpei
         o recorte. (04/12/2026) */}
     {<Sidebar novo={visualNovo} abas={abasVisiveis} activeTab={activeTab} setActiveTab={setActiveTab} activeUnit={activeUnit} setActiveUnit={switchUnit} unitCounts={unitCounts} collapsed={sideCollapsed} setCollapsed={setSideCollapsed} nNotas={notasDoPendente.filter(n=>!n.soHerdada).length} onNotas={t=>{setFiltroNota(t);setShowNotas(true);}} tagsNotas={tagsNotas} onBuscarOS={buscarOS} onBuscarEndereco={buscarEndereco} onSair={sair}
-      onAdmin={()=>setShowAdmin(true)}/>}
+      onAdmin={()=>setShowAdmin(true)}
+      regionais={regionaisVisiveis} regional={emRegional?regAtual.id:null} setRegional={trocarVista} regCounts={regCounts}/>}
     {/* SEM `overflowY` AQUI. Quem rola é a janela: este div só tem
         `minHeight`, nunca uma altura máxima, então ele cresce com o
         conteúdo e não rola nunca. Mas o `overflow` fazia dele a ÁREA
@@ -14682,7 +14909,7 @@ export default function App(){
             {activeTab==="pendente"?"Controle de Prazos — OS Pendentes":activeTab==="carteira"?"Acompanhamento de Carteira":activeTab==="etiquetas"?"Etiquetas — o que fechou":activeTab==="mapa"?"Mapa de Ocorrências":activeTab==="itinerario"?"Itinerário das Equipes":activeTab==="cadastro"?"Cadastro — quem é o imóvel":activeTab==="idg"?"IDG — Índice de Demandas Global":activeTab==="analise"?"Análise das Fotos":activeTab==="convias"?"CONVIAS — o que a prefeitura cobra":activeTab==="reincidencias"?"Reincidências — onde o reparo se repete":"Produção por Equipes"}
           </h1>
           <p style={{color:C.textDim,margin:"6px 0 0",fontSize:13}}>
-            {activeTab==="pendente"?"Análise por família de serviço":activeTab==="carteira"?"Carteira diária por frente de serviço":activeTab==="etiquetas"?"Executadas e encerradas sem execução, por etiqueta, no período":activeTab==="mapa"?"Onde estão os serviços da carteira, por família e por setor":activeTab==="itinerario"?"O dia de cada equipe — sugerido pelo sistema, fechado por você":activeTab==="cadastro"?"RGI, fornecimento e hidrômetro do endereço e dos vizinhos":activeTab==="idg"?"Água, esgoto e reposição — a conta da Sabesp, antes de a Sabesp enviar":activeTab==="analise"?"O recorte da vala, foto a foto, julgado por quem entende":activeTab==="convias"?"A história de cada buraco cobrado, por endereço":activeTab==="reincidencias"?"Ruas com mais pedidos e reparos de vazamento de água e de esgoto":"Execuções confirmadas por equipe e tipo de serviço"}
+            {activeTab==="pendente"?(emRegional?`${labelVista} — carteira à parte, não entra no Geral`:"Análise por família de serviço"):activeTab==="carteira"?"Carteira diária por frente de serviço":activeTab==="etiquetas"?"Executadas e encerradas sem execução, por etiqueta, no período":activeTab==="mapa"?"Onde estão os serviços da carteira, por família e por setor":activeTab==="itinerario"?"O dia de cada equipe — sugerido pelo sistema, fechado por você":activeTab==="cadastro"?"RGI, fornecimento e hidrômetro do endereço e dos vizinhos":activeTab==="idg"?"Água, esgoto e reposição — a conta da Sabesp, antes de a Sabesp enviar":activeTab==="analise"?"O recorte da vala, foto a foto, julgado por quem entende":activeTab==="convias"?"A história de cada buraco cobrado, por endereço":activeTab==="reincidencias"?"Ruas com mais pedidos e reparos de vazamento de água e de esgoto":"Execuções confirmadas por equipe e tipo de serviço"}
           </p>
           {/* Tabs */}
           <div style={{display:visualNovo?"none":"flex",justifyContent:"center",gap:4,marginTop:14}}>
@@ -14722,7 +14949,20 @@ export default function App(){
         {activeTab==="cadastro"&&sess?.perfil?.pode_cadastro&&<CadastroView sess={sess} rawRows={rawRows}/>}
         {showLogin&&<LoginModal onClose={()=>setShowLogin(false)} onOk={entrar}/>}
         {showAdmin&&sess?.perfil?.admin&&<AdminPainel sess={sess} onFechar={()=>setShowAdmin(false)}/>}
-        {activeTab==="pendente"&&!rawRows&&(sess?.perfil?.pode_importar
+        {/* A REGIONAL SEM CARTEIRA diz por quê — "não instalado",
+            "ainda não gravada" e "erro" pedem coisas diferentes. Nunca
+            o botão de importar: a regional só é gravada pelo robô. */}
+        {activeTab==="pendente"&&emRegional&&!linhasVista&&
+          <div data-regional-vazia style={{border:`1px solid ${C.border}`,borderRadius:16,padding:"48px 20px",textAlign:"center",background:C.card}}>
+            <div style={{fontSize:16,fontWeight:600,margin:0}}>{dadosReg.motivo===undefined&&!dadosReg.erro?`Carregando ${labelVista}…`:`Sem carteira de ${labelVista}`}</div>
+            <p style={{fontSize:13.5,color:C.textDim,margin:"8px auto 0",maxWidth:560,lineHeight:1.55}}>
+              {dadosReg.motivo==="ausente"?"As tabelas da regional ainda não estão no banco (sql/regional.sql).":
+               dadosReg.motivo==="vazia"?"O robô ainda não gravou a carteira desta regional. Ele grava de hora em hora, junto com a do polo.":
+               dadosReg.motivo==="sessao"?"A sessão venceu. Saia e entre de novo.":
+               dadosReg.erro?`O banco não respondeu: ${dadosReg.erro}`:""}
+            </p>
+          </div>}
+        {activeTab==="pendente"&&!emRegional&&!rawRows&&(sess?.perfil?.pode_importar
           ?<div onDragOver={e=>{e.preventDefault();setDragOver(true);}} onDragLeave={()=>setDragOver(false)} onDrop={onDrop}
             onClick={()=>inputRef.current?.click()} style={{border:`2px dashed ${dragOver?C.accent:C.border}`,borderRadius:16,padding:"60px 20px",textAlign:"center",cursor:"pointer",background:dragOver?C.accentBg:C.card,transition:"all 0.2s"}}>
             <input ref={inputRef} type="file" accept=".xlsx,.xls" style={{display:"none"}} onChange={e=>handleFile(e.target.files[0])}/>
@@ -14735,16 +14975,20 @@ export default function App(){
             <p style={{fontSize:16,fontWeight:600,margin:0}}>Nenhum pendente no servidor</p>
             <p style={{fontSize:14,color:C.textDim,margin:"8px 0 0"}}>O robô atualiza de hora em hora. Se demorar, entre com sua conta para importar manualmente.</p>
           </div>)}
-        {activeTab==="pendente"&&rawRows&&<div style={{animation:"fadeIn 0.35s ease"}}>
+        {activeTab==="pendente"&&linhasVista&&<div style={{animation:"fadeIn 0.35s ease"}}>
           <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",padding:"10px 16px",background:C.card,borderRadius:10,border:`1px solid ${C.border}`,marginBottom:16,flexWrap:"wrap",gap:8}}>
             <div style={{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap"}}>
-              <span style={{fontSize:12,padding:"2px 10px",borderRadius:8,background:C.accentBg,color:C.accent,border:"1px solid rgba(59,130,246,0.2)",fontWeight:700}}>{currentUnit.label}</span>
-              {(()=>{const id=idadeDaCarteira(updatedAt,agoraMs);
+              <span data-vista-rotulo style={{fontSize:12,padding:"2px 10px",borderRadius:8,background:C.accentBg,color:C.accent,border:"1px solid rgba(59,130,246,0.2)",fontWeight:700}}>{labelVista}</span>
+              {(()=>{const id=idadeDaCarteira(updatedVista,agoraMs);
                 return <span title={id?.velha?"O robô grava a carteira de hora em hora. Passando de três horas sem gravar, alguma rodada faltou — e o que está na tela é a carteira daquela hora, não a de agora.":undefined}
                   style={id?.velha?{fontSize:12,fontWeight:700,color:C.amber,padding:"2px 9px",borderRadius:6,border:"1px solid rgba(245,158,11,0.4)",background:C.amberBg}
                                  :{fontSize:12,color:C.textDim}}>
-                  {id?.velha?"⚠ ":""}Atualizado: {fmtDate(updatedAt)}{id?` · ${id.txt}`:""}</span>;})()}
-              {/* Carteira a partir de uma data — só o que ENTROU dessa data em diante */}
+                  {id?.velha?"⚠ ":""}Atualizado: {fmtDate(updatedVista)}{id?` · ${id.txt}`:""}</span>;})()}
+              {emRegional&&dadosReg.aviso&&<span style={{fontSize:11,color:C.amber}}>⚠ {dadosReg.aviso}</span>}
+              {/* Carteira a partir de uma data — só o que ENTROU dessa
+                  data em diante. Só no polo: quem sabe a data de entrada
+                  é a `os_entrada`, que é alimentada pela carteira do polo. */}
+              {!emRegional&&<>
               <span style={{width:1,height:14,background:C.border}}/>
               <label style={{display:"flex",alignItems:"center",gap:6,fontSize:12,color:C.textDim}}>
                 Entrou a partir de
@@ -14767,9 +15011,10 @@ export default function App(){
                     ⚠ só sabemos desde {fmtDiaShort(entrada.primeiroDia)}
                   </span>}
               </>}
+              </>}
             </div>
             <div style={{display:"flex",gap:8}}>
-              {gas.alerts.length>0&&<button onClick={()=>setShowGasModal(true)}
+              {!emRegional&&gas.alerts.length>0&&<button onClick={()=>setShowGasModal(true)}
                 style={{fontSize:12,color:C.amber,cursor:"pointer",fontWeight:700,padding:"4px 14px",borderRadius:6,border:"1px solid rgba(245,158,11,0.4)",background:C.amberBg,display:"flex",alignItems:"center",gap:6,animation:"gasPulse 2s infinite"}}>
                 🔥 Gás ({gas.alerts.length})
               </button>}
@@ -14777,7 +15022,7 @@ export default function App(){
                   botão é para quando o GEOCALL falha e você já tem o xlsx.
                   Substitui o pendente inteiro, igual ao robô — daí a
                   confirmação, que diz quantas OS estão no ar agora. */}
-              {sess?.perfil?.pode_importar&&<>
+              {!emRegional&&sess?.perfil?.pode_importar&&<>
                 <input ref={impRef} type="file" accept=".xlsx,.xls" style={{display:"none"}}
                   onChange={e=>{const f=e.target.files[0];e.target.value="";
                     if(f&&window.confirm(`Substituir o pendente atual (${rawRows?.length??0} OS) pelo arquivo ${f.name}?`)) handleFile(f);}}/>
@@ -14793,26 +15038,33 @@ export default function App(){
               {sess?.perfil?.pode_projecao&&<button data-projecao-abrir onClick={()=>setShowProjecao(true)}
                 title="O que estará vencido numa data e hora à frente, se nada for executado até lá"
                 style={{fontSize:12,color:C.amber,cursor:"pointer",fontWeight:700,padding:"4px 12px",borderRadius:6,border:`1px solid ${A(C.amber,"66")}`,background:"transparent"}}>Projeção</button>}
-              {sess?.perfil?.pode_importar&&<button onClick={()=>setShowOuvRodar(true)} title="Ler ouvidorias do e-mail e marcar a etiqueta"
+              {!emRegional&&sess?.perfil?.pode_importar&&<button onClick={()=>setShowOuvRodar(true)} title="Ler ouvidorias do e-mail e marcar a etiqueta"
                 style={{fontSize:12,color:corDaTag("OUVIDORIA"),cursor:"pointer",fontWeight:600,padding:"4px 12px",borderRadius:6,border:`1px solid ${corDaTag("OUVIDORIA")}55`,background:"transparent"}}>Ouvidoria</button>}
-              <button onClick={refresh} style={{fontSize:12,color:C.accent,cursor:"pointer",fontWeight:600,padding:"4px 12px",borderRadius:6,border:"1px solid rgba(59,130,246,0.3)",background:C.accentBg}}>↻ Atualizar</button>
+              <button onClick={emRegional?async()=>{flash("Atualizando...");await lerRegional(regAtual.id,true);flash("Dados atualizados ✓");}:refresh} style={{fontSize:12,color:C.accent,cursor:"pointer",fontWeight:600,padding:"4px 12px",borderRadius:6,border:"1px solid rgba(59,130,246,0.3)",background:C.accentBg}}>↻ Atualizar</button>
             </div>
           </div>
-          <Dashboard rows={filteredRows} excludedTSS={excludedTSS} sortBy={sortBy} onToggleTSS={toggleTSS} onToggleAll={toggleAllTSS} onSort={doSort} unitLabel={currentUnit.label} historico={historico} entradaSerie={entradaSerie} activeUnit={activeUnit}
+          {/* Na regional: o histórico é o DELA (`regional_historico`,
+              somado como "geral"), e não há coluna Entradas nem planilha
+              de entradas — as duas saem da `os_entrada`, que é do polo. */}
+          {emRegional
+            ?<Dashboard rows={filteredRows} excludedTSS={excludedTSS} sortBy={sortBy} onToggleTSS={toggleTSS} onToggleAll={toggleAllTSS} onSort={doSort} unitLabel={labelVista}
+               historico={dadosReg.historico||null} entradaSerie={null} activeUnit="geral"
+               diaEntrada={diaEntrada} setDiaEntrada={setDiaEntrada} entradaInfo={null} entradaMin={null} semSaidas/>
+            :<Dashboard rows={filteredRows} excludedTSS={excludedTSS} sortBy={sortBy} onToggleTSS={toggleTSS} onToggleAll={toggleAllTSS} onSort={doSort} unitLabel={currentUnit.label} historico={historico} entradaSerie={entradaSerie} activeUnit={activeUnit}
             diaEntrada={diaEntrada} setDiaEntrada={setDiaEntrada} entradaInfo={entradaInfo} entradaMin={entradaMin}
-            abrirPlanilhaEntradas={abrirPlanilhaEntradas}/>
+            abrirPlanilhaEntradas={abrirPlanilhaEntradas}/>}
         </div>}
         {planilhaEntradas&&<PlanilhaEntradasModal iniInicial={planilhaEntradas.ini} fimInicial={planilhaEntradas.fim}
           entradaMin={entradaMin} filtrar={filtrarEntrada} unidadeLabel={currentUnit.label}
           usuario={sess?.perfil?.nome||sess?.perfil?.email||""} onClose={()=>setPlanilhaEntradas(null)}/>}
         {activeTab==="pendente"&&showProjecao&&sess?.perfil?.pode_projecao&&<ProjecaoModal
           rows={filteredRows.filter(r=>!excludedTSS.has(String(r["TSS"]||"").trim()))}
-          updatedAt={updatedAt} unidadeLabel={currentUnit.label}
-          filtrado={!!desde||excludedTSS.size>0} onClose={()=>setShowProjecao(false)}/>}
-        {activeTab==="pendente"&&showGasModal&&gas.alerts.length>0&&<GasAlertModal alerts={gas.alerts} onIgnore={gas.doIgnore} onClose={()=>setShowGasModal(false)}/>}
-        {buscaModal&&<OSModal rows={buscaModal.rows} familia={buscaModal.familia} tipo={buscaModal.tipo||"busca"} unidadeLabel={currentUnit.label} onClose={()=>setBuscaModal(null)}
+          updatedAt={updatedVista} unidadeLabel={labelVista}
+          filtrado={(!emRegional&&!!desde)||excludedTSS.size>0} onClose={()=>setShowProjecao(false)}/>}
+        {activeTab==="pendente"&&!emRegional&&showGasModal&&gas.alerts.length>0&&<GasAlertModal alerts={gas.alerts} onIgnore={gas.doIgnore} onClose={()=>setShowGasModal(false)}/>}
+        {buscaModal&&<OSModal rows={buscaModal.rows} familia={buscaModal.familia} tipo={buscaModal.tipo||"busca"} unidadeLabel={labelVista} onClose={()=>setBuscaModal(null)}
           exec={buscaModal.exec} aviso={buscaModal.aviso} onBuscarOS={buscarOS}/>}
-        {showNotas&&<NotasModal notas={notasDoPendente} rows={rawRows} filtroInicial={filtroNota} onClose={()=>setShowNotas(false)}
+        {showNotas&&<NotasModal notas={notasDoPendente} rows={linhasVista} filtroInicial={filtroNota} onClose={()=>setShowNotas(false)}
           onEditar={x=>setNotaAberta(x)}/>}
         {showOuvRodar&&sess?.perfil?.pode_importar&&<OuvidoriaRodarModal sess={sess} onClose={()=>setShowOuvRodar(false)}/>}
         {notaAberta&&<NotaModal linha={notaAberta.linha} nota={notaAberta.nota} sess={sess}

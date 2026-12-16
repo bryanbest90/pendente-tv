@@ -67,7 +67,7 @@ const celula=(page,rua,c,i=0)=>page.locator(`tr[data-rua="${rua}"]`).nth(i).loca
   { const {b,page,est}=await abrir({perfil:{semColuna:true,pode_reincidencias:undefined}});
     ok(await page.locator('button',{hasText:'Reincidências'}).count()===0&&await page.locator('button',{hasText:'Mapa'}).count()>0,
        'banco sem a coluna (SQL ainda nao rodado): o site entra igual, so sem a aba');
-    ok(est.perfis.length>=2&&/pode_reincidencias/.test(est.perfis[0])&&!/pode_reincidencias/.test(est.perfis[1]),'…porque o perfil foi lido de novo sem a coluna');
+    ok(est.perfis.length>=2&&/pode_reincidencias/.test(est.perfis[0])&&!/pode_reincidencias/.test(est.perfis[est.perfis.length-1]),'…porque o perfil foi lido de novo sem a coluna');
     await b.close(); }
 
   console.log('\n2. a lista');

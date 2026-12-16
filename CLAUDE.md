@@ -3182,6 +3182,91 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   planilha (as ruas na ordem da tela + todas as OS delas + a aba
   "Sobre" dizendo o que cada coluna conta).
 
+## Regionais à parte — Santo Amaro
+
+- **SANTO AMARO É UMA CARTEIRA À PARTE, E NÃO CONTA NO GERAL.**
+  *(Bryan, 16/12/2026: "mais uma regional ao pendente, porém essa
+  ficará separada em tudo, ela nem deverá contar no geral, será uma
+  vista separada, por enquanto só com a aba pendente, contará os
+  serviços do SF 50 e se chamará Santo Amaro, e quem pode visualizar
+  eu decido nas caixinhas, as famílias e tss seguem a mesma regra das
+  outras".)* **O recorte é o ATO 50, não o SF:** perguntei porque o
+  setor 50 eram 2 serviços em São Lourenço da Serra, e ele respondeu
+  "me equivoquei, é o ATO 50, não o SF". No relatório de 18/11 o ATO
+  50 eram 616 linhas (ATCs 911, 930 e 915), 588 depois das regras de
+  serviço, 445 na tela depois das famílias.
+
+- **O ATO 50 JÁ VINHA NO RELATÓRIO DO ROBÔ e era jogado fora** pelo
+  filtro de ATC: a busca do GEOCALL é pela unidade executante inteira
+  (4.919 linhas em 18/11, o polo fica com 781). Não precisou de busca
+  nova nem de conta nova. Se um dia a busca do robô mudar de unidade,
+  Santo Amaro some — e o robô grita ("o relatório não trouxe NENHUM
+  serviço do ATO 50", log, Telegram e código 1).
+
+- **TABELAS PRÓPRIAS, e é isso que faz o "separada em tudo" valer sem
+  ninguém lembrar** (`sql/regional.sql`): `regional_os`,
+  `regional_meta`, `regional_historico` e `regional_nota`. Pondo o ATO
+  50 na `pendente_os`, o Geral, o Mapa, o Itinerário, o gatilho da
+  `os_entrada`, a foto diária, o CONVIAS e o histórico teriam de
+  aprender a ignorá-lo — e o que esquecesse contaria Santo Amaro calado.
+  **Não juntar na `pendente_os`.**
+
+  **As notas também são da regional** (`regional_nota`, cópia da forma
+  da `os_nota` VIVA, por `LIKE`): na `os_nota`, uma etiqueta CONVIAS de
+  Santo Amaro entraria na aba CONVIAS do polo e no robô de fotos. No
+  site quem troca a tabela é o `usarNotasDe(reg)`, chamado pela troca
+  de vista; toda leitura e gravação de nota passa por `NOTA_TAB`.
+  **Coluna nova na `os_nota`: acrescentar na `regional_nota` também**,
+  senão a nota da regional é recusada.
+
+- **A TRAVA É DO BANCO:** lê quem tem `perfis.pode_santo_amaro` ou é
+  admin (`minhas_regionais()`, perguntada UMA vez por consulta); grava
+  a carteira só o robô (`regional_trocar`, transação só, o molde da
+  `pendente_trocar`); grava nota quem vê. O ensaio do arquivo veste uma
+  conta de verdade e prova cada caso; 13 sabotagens no teste local,
+  todas recusadas sem deixar nada. **O nome começa com `pode_`**, então
+  quem tem SÓ esta caixinha é `conta_liberada()` e lê o polo pelo banco
+  — como toda conta criada já lê desde 10/12. O que a trava fecha é o
+  outro sentido.
+
+- **AS REGRAS DE SERVIÇO SÃO AS MESMAS, num lugar só.** No robô o
+  `linhaVale` foi partido em `tssVale` (o serviço) + o filtro de ATC;
+  a regional usa o mesmo `tssVale` e o mesmo `familiaEntra`. No site, o
+  mesmo `familiaTssVisivel` e a mesma régua de prazo do contrato
+  (`aplicarPrazoIsap`, refeita a cada minuto). **Linha de ATC do polo
+  nunca é da regional**, mesmo com ATO 50: um serviço não conta nas
+  duas vistas.
+
+- **NO SITE é uma VISTA, não uma unidade.** Fica num bloco "À parte"
+  embaixo das unidades, com os três números dela; clicar troca a tela
+  inteira: só a aba Pendente, rótulo "Santo Amaro", histórico da
+  `regional_historico`. Clicar em qualquer unidade volta ao polo. A
+  escolha fica no navegador (`pt-regional`) — a TV volta nela depois de
+  um F5 —, e cai para o polo se a caixinha for tirada.
+
+  **O que NÃO aparece na regional, de propósito, porque sai de dado do
+  polo:** a coluna Entradas e a planilha de entradas (`os_entrada`), o
+  filtro "entrou a partir de", o botão "OS que saíram do pendente"
+  (`pendente_diario_os`), a busca nos executados (a `execucao` só tem a
+  conta do polo), o alerta de gás e o botão de importar (a regional só
+  é gravada pelo robô). **O histórico do ponto (PDE) nos modais
+  continua** — lê a `execucao` do polo e, para endereço de Santo
+  Amaro, em geral não acha nada.
+
+- **O gráfico da regional começa no dia em que o robô passar a gravar**
+  (das 17h em diante, como o polo). O passado não volta: as fotos
+  antigas nunca guardaram o ATO 50. O resgate de foto
+  (`foto_resgate.sh`) e o `importar_historico.js` NÃO gravam a regional.
+
+- **ESCOLHAS MINHAS que ele ainda não viu:** o nome "À parte" do bloco
+  na lateral; admin ver sem a caixinha; a TV lembrar a vista; e o que
+  sumiu da tela (acima). Conferido num navegador com banco de mentira
+  (`scripts/teste_visual/teste_regional.js`, 33 verificações; sabotada
+  a troca de tabela das notas, acusou 4), o robô sem GEOCALL
+  (`node robo-geocall/teste_regional.js`, 38) e o SQL no Postgres
+  local com a carteira de verdade de 18/11 (588 serviços, 10 ms).
+  **Não vi: o banco dele nem a primeira rodada do robô.**
+
 ## Busca nos executados
 
 - **As duas buscas da lateral olham também o histórico de execuções.**

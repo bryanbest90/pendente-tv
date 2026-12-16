@@ -80,6 +80,16 @@ deles como estimativa.
 
 ## O que está aberto
 
+- **REGIONAL SANTO AMARO (Bryan, 16/12/2026) — publicada, falta ele
+  ligar no banco.** Carteira à parte, do ATO 50 (ele escreveu "SF 50"
+  e corrigiu), que não conta no Geral; só a aba Pendente; quem vê é a
+  caixinha "Santo Amaro" do Admin. Passos dele: (1) rodar o
+  `sql/regional.sql` e me mandar a tabela do resultado; (2) `git pull`
+  do robô na nuvem; (3) F5 e marcar a caixinha para quem deve ver. A
+  carteira aparece na rodada seguinte do robô (minuto 50).
+  **Esperando dele:** o resultado do SQL e o que ele acha das escolhas
+  minhas (ver CLAUDE.md, "Regionais à parte").
+
 - **ABA REINCIDÊNCIAS (Bryan, 16/12/2026) — publicada, falta ele ligar
   no banco.** Ruas com mais pedidos e reparos de vazamento de água e
   esgoto, para mostrar à Sabesp onde compensa trocar a rede. Ordem dos
@@ -492,10 +502,11 @@ poupa a recontagem inteira na conversa seguinte.
 
 <!-- RETRATO AUTOMATICO - nao edite daqui para baixo, o script reescreve -->
 
-_Retrato de 16/12/2026 12:01, escrito por `scripts/onde_paramos.sh`._
+_Retrato de 16/12/2026 16:31, escrito por `scripts/onde_paramos.sh`._
 
 ### Últimos 12 commits
 
+- `fa90e72` Reincidencias: sai o paragrafo que explicava as colunas embaixo da lista (pedido do Bryan) — _16/12_
 - `0a586cd` Reincidencias: aba nova com as ruas que mais pedem vazamento de agua e esgoto — _16/12_
 - `3e5c3ef` Analise: relatorio do pedido julgado, em PDF e planilha, com o ranking das equipes — _15/12_
 - `e1bc0f1` Robos: o conserto do download das execucoes provado no GEOCALL (15/12, 11:37) — _15/12_
@@ -507,7 +518,6 @@ _Retrato de 16/12/2026 12:01, escrito por `scripts/onde_paramos.sh`._
 - `17570c7` Teste da IA: primeiro teste da regra v8, 43 fotos nunca vistas — _15/12_
 - `efc1e95` Teste da IA: regra v8, depois da correção do Bryan — _15/12_
 - `8d6b668` Teste da IA: quarta rodada, 45 etapas em 31 OS — _14/12_
-- `c2f1f11` Teste da IA: regra v7 (a linha do corte na finalização do serviço principal) e a terceira rodada — _14/12_
 
 ### Arquivos de SQL, do mais novo para o mais velho
 
@@ -532,9 +542,9 @@ mexido e ainda não rodado no Supabase é o que costuma faltar.
 
 ### Mexido nos últimos 7 dias
 
-- `ONDE_PARAMOS.md` — 48 commits
-- `CLAUDE.md` — 45 commits
-- `src/App.jsx` — 30 commits
+- `ONDE_PARAMOS.md` — 46 commits
+- `CLAUDE.md` — 43 commits
+- `src/App.jsx` — 29 commits
 - `scripts/teste_visual/teste_sugerir.js` — 4 commits
 - `scripts/teste_visual/teste_projecao.js` — 4 commits
 - `scripts/teste_visual/teste_escala.js` — 4 commits
