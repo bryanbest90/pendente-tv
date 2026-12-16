@@ -41,8 +41,11 @@
 --      COLUNA NOVA NA `os_nota` UM DIA: acrescentar aqui também, senão
 --      o site manda a coluna e a nota da regional é recusada;
 --   3. `minhas_regionais()`: quais regionais a conta que pergunta vê;
---   4. `regional_trocar(...)`: o robô grava a carteira da regional numa
---      transação só (o molde da `pendente_trocar`). Só o robô chama;
+--   4. `regional_trocar(...)`: grava a carteira da regional numa
+--      transação só (o molde da `pendente_trocar`). Chamam o ROBÔ e a
+--      IMPORTAÇÃO MANUAL do site — esta só para quem tem a caixinha
+--      Importar E vê a regional (Bryan, 16/12/2026: "quero poder
+--      importar manualmente sto amaro também");
 --   5. o ENSAIO, dentro do arquivo: grava duas linhas de mentira, lê
 --      vestindo uma conta de verdade sem a caixinha (tem de vir ZERO,
 --      e a nota dela é recusada), com a caixinha (as duas, e grava
@@ -96,6 +99,10 @@ DECLARE
   nota_de_outra   boolean := true;
   anon_leu  boolean := true;
   logada_gravou boolean := true;
+  so_caixinha_gravou boolean := true;
+  importador_gravou  boolean := false;
+  importador_n       bigint;
+  so_importar_gravou boolean := true;
   vazia_passou  boolean := true;
   cortada_passou boolean := true;
   ordem_ok  boolean;
@@ -211,6 +218,18 @@ BEGIN
   DECLARE
     n integer;
   BEGIN
+    -- A TRAVA, de duas peças (o molde do `convias_enfileirar` e do
+    -- `limpar_pendente`): sem identidade é o robô (chave de serviço) e
+    -- passa; com identidade, a conta precisa da caixinha Importar E de
+    -- ver esta regional. O anônimo também vem sem identidade — quem o
+    -- barra é o `REVOKE ... FROM PUBLIC, anon` lá embaixo.
+    IF auth.uid() IS NOT NULL AND NOT EXISTS (
+         SELECT 1 FROM perfis f
+          WHERE f.id = auth.uid() AND COALESCE(f.pode_importar, false)
+            AND p_regional = ANY (minhas_regionais())) THEN
+      RAISE EXCEPTION 'regional_trocar: importar % exige a caixinha Importar e a caixinha da regional', p_regional
+        USING ERRCODE = '42501';
+    END IF;
     IF p_regional IS NULL OR p_regional !~ '^[a-z][a-z_]{1,40}$' THEN
       RAISE EXCEPTION 'regional_trocar: nome de regional estranho (%)', COALESCE(p_regional, 'nada');
     END IF;
@@ -240,8 +259,8 @@ BEGIN
     RETURN n;
   END
   $corpo$;
-  REVOKE ALL ON FUNCTION public.regional_trocar(text, jsonb, integer, text) FROM PUBLIC, anon, authenticated;
-  GRANT EXECUTE ON FUNCTION public.regional_trocar(text, jsonb, integer, text) TO service_role;
+  REVOKE ALL ON FUNCTION public.regional_trocar(text, jsonb, integer, text) FROM PUBLIC, anon;
+  GRANT EXECUTE ON FUNCTION public.regional_trocar(text, jsonb, integer, text) TO authenticated, service_role;
 
   -- ---------- 5. o ensaio ----------
   -- A conta do ensaio é uma que NÃO é admin, de propósito: o ensaio
@@ -281,7 +300,7 @@ BEGIN
     VALUES ('1900-01-01', 'santo_amaro', 'Santo Amaro', 'ENSAIO', 1, 1, 2);
 
     -- conta logada SEM a caixinha e sem ser admin: zero em tudo
-    UPDATE perfis SET pode_santo_amaro = false, admin = false WHERE id = uid;
+    UPDATE perfis SET pode_santo_amaro = false, admin = false, pode_importar = false WHERE id = uid;
     PERFORM set_config('request.jwt.claims', json_build_object('sub', uid, 'role', 'authenticated')::text, true);
     PERFORM set_config('request.jwt.claim.sub', uid::text, true);
     SET LOCAL ROLE authenticated;
@@ -307,8 +326,8 @@ BEGIN
     END IF;
     RESET ROLE;
 
-    -- COM a caixinha
-    UPDATE perfis SET pode_santo_amaro = true, admin = false WHERE id = uid;
+    -- COM a caixinha (e sem Importar)
+    UPDATE perfis SET pode_santo_amaro = true, admin = false, pode_importar = false WHERE id = uid;
     SET LOCAL ROLE authenticated;
     SELECT count(*) INTO n_com FROM regional_os;
     SELECT count(*) INTO h_com FROM regional_historico WHERE familia = 'ENSAIO';
@@ -324,12 +343,39 @@ BEGIN
       INSERT INTO regional_nota (numero_os, tss, nota, regional) VALUES ('ENSAIO-3', 'ENSAIO', 'ENSAIO', 'outra_regional');
     EXCEPTION WHEN insufficient_privilege THEN nota_de_outra := false;
     END;
+    -- só a caixinha da regional não basta para IMPORTAR
+    BEGIN
+      PERFORM regional_trocar('santo_amaro', '[{"Número OS":"INVASOR"}]'::jsonb, 1, 'ensaio');
+    EXCEPTION WHEN insufficient_privilege THEN so_caixinha_gravou := false;
+    END;
     RESET ROLE;
+
 
     -- admin, sem a caixinha
     UPDATE perfis SET pode_santo_amaro = false, admin = true WHERE id = uid;
     SET LOCAL ROLE authenticated;
     SELECT count(*) INTO n_adm FROM regional_os;
+    RESET ROLE;
+
+    -- Importar SEM a caixinha da regional: também não
+    UPDATE perfis SET pode_santo_amaro = false, admin = false, pode_importar = true WHERE id = uid;
+    SET LOCAL ROLE authenticated;
+    BEGIN
+      PERFORM regional_trocar('santo_amaro', '[{"Número OS":"INVASOR"}]'::jsonb, 1, 'ensaio');
+    EXCEPTION WHEN insufficient_privilege THEN so_importar_gravou := false;
+    END;
+    RESET ROLE;
+
+    -- (por último: troca a carteira do ensaio)
+    -- a caixinha da regional + Importar: a importação manual grava
+    UPDATE perfis SET pode_santo_amaro = true, admin = false, pode_importar = true WHERE id = uid;
+    SET LOCAL ROLE authenticated;
+    BEGIN
+      PERFORM regional_trocar('santo_amaro', '[{"Número OS":"ENSAIO-M"}]'::jsonb, 1, 'ensaio');
+      importador_gravou := true;
+    EXCEPTION WHEN OTHERS THEN importador_gravou := false;
+    END;
+    SELECT count(*) INTO importador_n FROM regional_os WHERE dados->>'Número OS' = 'ENSAIO-M';
     RESET ROLE;
 
     -- anônimo: nem chega à tabela
@@ -371,7 +417,21 @@ BEGIN
   END IF;
 
   IF logada_gravou THEN
-    RAISE EXCEPTION 'NADA FOI MUDADO: uma conta logada conseguiu gravar na carteira da regional. Só o robô grava.';
+    RAISE EXCEPTION 'NADA FOI MUDADO: uma conta SEM caixinha nenhuma conseguiu gravar na carteira da regional.';
+  END IF;
+  IF so_caixinha_gravou THEN
+    RAISE EXCEPTION 'NADA FOI MUDADO: uma conta com a caixinha da regional e SEM Importar conseguiu importar a carteira dela.';
+  END IF;
+  IF so_importar_gravou THEN
+    RAISE EXCEPTION 'NADA FOI MUDADO: uma conta com Importar e SEM a caixinha da regional conseguiu importar a carteira dela.';
+  END IF;
+  IF has_function_privilege('anon', 'public.regional_trocar(text, jsonb, integer, text)', 'EXECUTE')
+     OR has_function_privilege('anon', 'public.minhas_regionais()', 'EXECUTE') THEN
+    RAISE EXCEPTION 'NADA FOI MUDADO: o anônimo (a chave que vai dentro do site) consegue chamar as funções da regional.';
+  END IF;
+  IF NOT importador_gravou OR importador_n <> 1 THEN
+    RAISE EXCEPTION 'NADA FOI MUDADO: quem tem Importar e a caixinha da regional não conseguiu importar (gravou: %, linhas: %).',
+      CASE WHEN importador_gravou THEN 'sim' ELSE 'NÃO' END, importador_n;
   END IF;
   IF n_sem <> 0 OR m_sem <> 0 OR h_sem <> 0 OR nota_sem <> 0 THEN
     RAISE EXCEPTION 'NADA FOI MUDADO: a conta SEM a caixinha leu a regional (% serviços, % no meta, % no histórico, % notas). Tinha de ser zero.', n_sem, m_sem, h_sem, nota_sem;
@@ -400,7 +460,7 @@ BEGIN
 
   INSERT INTO regional_resultado (linha) VALUES
     ('1. Caixinha pode_santo_amaro: ' || CASE WHEN primeira THEN 'CRIADA agora, marcada para quem é admin' ELSE 'já existia — ninguém foi remarcado' END),
-    ('2. ENSAIO passou e foi desfeito: sem a caixinha lê ZERO e não grava nota · com a caixinha lê tudo e grava nota · admin lê tudo · anônimo é recusado · conta logada não grava a carteira · carteira vazia e contagem errada são recusadas');
+    ('2. ENSAIO passou e foi desfeito: sem a caixinha lê ZERO e não grava nota · com a caixinha lê tudo e grava nota · admin lê tudo · anônimo é recusado · importar exige Importar + a caixinha (só uma das duas é recusada, nos dois sentidos) · carteira vazia e contagem errada são recusadas');
 END
 $regional$;
 
@@ -434,9 +494,10 @@ SELECT linha AS resultado FROM (
                   OR has_function_privilege('anon', 'public.minhas_regionais()', 'EXECUTE')
                 THEN 'SIM — ME AVISE' ELSE 'não' END
   UNION ALL
-  SELECT 7, '7. Conta logada consegue chamar a troca? ' ||
+  SELECT 7, '7. Importação manual pelo site: ' ||
            CASE WHEN has_function_privilege('authenticated', 'public.regional_trocar(text, jsonb, integer, text)', 'EXECUTE')
-                THEN 'SIM — ME AVISE' ELSE 'não (só o robô)' END
+                THEN 'LIGADA — para quem tem Importar e a caixinha da regional'
+                ELSE 'DESLIGADA (só o robô grava) — ME AVISE' END
 ) t ORDER BY ordem;
 
 -- ============================================================

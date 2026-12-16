@@ -25,9 +25,10 @@ const SA=[L('5001',911,50,'CAVALETE','CAVALETE VAZANDO','1d,0h,0m','RUA DE SANTO
 const HIST=[{dia:'2026-12-14',unidade:'Santo Amaro',familia:'CAVALETE',no_prazo:3,fora_prazo:1,total:4},
             {dia:'2026-12-15',unidade:'Santo Amaro',familia:'CAVALETE',no_prazo:2,fora_prazo:2,total:4}];
 
-async function abrir({perfil={pode_santo_amaro:true},semTabelas=false,regionalSalva=null}={}){
+async function abrir({perfil={pode_santo_amaro:true},semTabelas=false,regionalSalva=null,trocar=null}={}){
   const b=await chromium.launch(); const ctx=await b.newContext({viewport:{width:1500,height:950}});
   const page=await ctx.newPage(); const erros=[]; page.on('pageerror',e=>erros.push(e.message));
+  page.on('dialog',d=>d.accept());
   const est={pedidos:[],posts:[]};
   await page.addInitScript(([jwt,sal])=>{ try{ sessionStorage.setItem('sabesp-auth-v1',JSON.stringify({access_token:jwt,refresh_token:'r',expires_at:Math.floor(Date.now()/1000)+86400}));
     if(sal&&!localStorage.getItem('__ja')){localStorage.setItem('pt-regional',sal);localStorage.setItem('__ja','1');} }catch{} },[JWT,regionalSalva]);
@@ -61,6 +62,11 @@ async function abrir({perfil={pode_santo_amaro:true},semTabelas=false,regionalSa
     if(n==='regional_os') return j(SA.map(d=>({dados:d})));
     if(n==='regional_historico') return j(HIST);
     if(n==='pendente_historico') return j([]);
+    if(n==='pendente_trocar'){ const c=JSON.parse(req.postData()||'{}');
+      return route.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:String((c.p_linhas||[]).length)}); }
+    if(n==='regional_trocar'){ const c=JSON.parse(req.postData()||'{}');
+      if(trocar) return trocar(c,j);
+      return route.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:String((c.p_linhas||[]).length)}); }
     if(u.pathname.includes('/rpc/')) return j(met==='GET'?[]:{});
     if(met==='POST') return route.fulfill({status:201,headers:{'access-control-allow-origin':'*'},body:''});
     return j([]);
@@ -101,7 +107,7 @@ const nums=async(page,sel)=>(await page.locator(sel).innerText()).replace(/\s+/g
   ok(/4/.test(await total(page)),'Total 4');
   const abas=await page.locator('nav[aria-label="Seções"] button').allInnerTexts();
   ok(abas.length===1&&/Pendente/.test(abas[0]),'o menu só tem a Pendente (era: '+abas.join(',')+')');
-  ok(await page.locator('button',{hasText:'Importar pendente'}).count()===0,'sem o botão de importar (a regional só é gravada pelo robô)');
+  ok(await page.locator('button',{hasText:'Importar pendente'}).count()===1,'o botão de importar aparece também aqui (o arquivo é o mesmo e grava as duas)');
   ok(await page.locator('text=Entrou a partir de').count()===0,'sem o filtro de data de entrada (é do polo)');
   ok(await page.locator('th',{hasText:'Entradas'}).count()===0,'sem a coluna Entradas (sai da os_entrada, do polo)');
   ok(await page.locator('text=CAVALETE').count()>0&&await page.locator('text=VISTORIA').count()===0,'famílias da regional; VISTORIA fora, como no polo');
@@ -139,6 +145,49 @@ const nums=async(page,sel)=>(await page.locator(sel).innerText()).replace(/\s+/g
   ok(est.pedidos.some(p=>p.n==='os_nota'),'as notas voltam a ser lidas da os_nota');
   ok(!erros.length,'sem erro de página'+(erros.length?': '+erros[0]:''));
   await b.close();
+
+  console.log('\n7. importar à mão grava o polo E Santo Amaro');
+  { const ExcelJS=require(require('path').resolve('node_modules/exceljs'));
+    const cols=Object.keys(SA[0]);
+    const linhas=[...POLO,...SA,
+      L('5006',911,50,'CAVALETE','RETIRAR LACRE NUMERADO','1d,0h,0m'),      // excluído pela regra do polo
+      L('5007',923,50,'CAVALETE','CAVALETE VAZANDO','1d,0h,0m'),            // ATC do polo: é do polo, nunca da regional
+      L('5008',911,'','CAVALETE','CAVALETE VAZANDO','1d,0h,0m'),            // sem ATO
+      L('5009',370,33,'CAVALETE','CAVALETE VAZANDO','1d,0h,0m'),            // outra ATO
+      L('5010',930,50,'GARANTIA','VERIFICAR SERVIÇO EM GARANTIA OP','1d,0h,0m')]; // liberado vence o VERIFICAR
+    const wb=new ExcelJS.Workbook(); const ws=wb.addWorksheet('GERAL'); ws.addRow(cols); for(const r of linhas) ws.addRow(cols.map(c=>r[c]));
+    await wb.xlsx.writeFile('/tmp/carteira_teste.xlsx');
+    const esperado=['5001','5002','5003','5004','5010'];   // 5005 é VERIFICAR, os outros não são da regional
+
+    const {b,page,est,erros}=await abrir({perfil:{pode_santo_amaro:true,pode_importar:true}});
+    await page.setInputFiles('input[type=file][accept=".xlsx,.xls"]','/tmp/carteira_teste.xlsx');
+    await page.waitForTimeout(3000);
+    const tr=est.posts.find(p=>p.n==='regional_trocar'); const c=tr&&JSON.parse(tr.corpo);
+    ok(!!tr,'a importação chamou a regional_trocar');
+    ok(c&&c.p_regional==='santo_amaro'&&c.p_total===esperado.length,'com '+esperado.length+' linhas (veio '+(c&&c.p_total)+')');
+    ok(c&&c.p_linhas.map(x=>String(x['Número OS'])).join()===esperado.join(),'as linhas certas: '+(c?c.p_linhas.map(x=>x['Número OS']).join():''));
+    ok(c&&c.p_arquivo==='carteira_teste.xlsx','manda o nome do arquivo');
+    const pt=est.posts.find(p=>p.n==='pendente_trocar'); const cp=pt&&JSON.parse(pt.corpo);
+    ok(cp&&!cp.p_linhas.some(x=>String(x['ATO'])==='50'&&String(x['ATC'])!=='923'),'o polo não leva nenhuma linha de Santo Amaro');
+    ok(cp&&cp.p_linhas.some(x=>String(x['Número OS'])==='5007'),'a linha de ATC do polo com ATO 50 fica no polo');
+    ok(est.posts.findIndex(p=>p.n==='pendente_trocar')<est.posts.findIndex(p=>p.n==='regional_trocar'),'o polo é gravado primeiro');
+    ok(/Santo Amaro ✓ \(5\)/.test(await page.innerText('body')),'a mensagem diz o polo e Santo Amaro');
+    ok(!erros.length,'sem erro de página'+(erros[0]?': '+erros[0]:'')); await b.close();
+
+    const r2=await abrir({perfil:{pode_santo_amaro:true,pode_importar:true},trocar:(c,j)=>j({code:'42501',message:'regional_trocar: importar exige...'},403)});
+    await r2.page.setInputFiles('input[type=file][accept=".xlsx,.xls"]','/tmp/carteira_teste.xlsx'); await r2.page.waitForTimeout(3000);
+    const corpo=await r2.page.innerText('body');
+    ok(/Pendente atualizado ✓/.test(corpo)&&/⚠ Santo Amaro NÃO gravada: esta conta não pode importar/.test(corpo),'banco recusando a regional: o polo fica gravado e a tela diz que Santo Amaro não foi');
+    await r2.b.close();
+
+    const r3=await abrir({perfil:{pode_santo_amaro:false,pode_importar:true}});
+    await r3.page.setInputFiles('input[type=file][accept=".xlsx,.xls"]','/tmp/carteira_teste.xlsx'); await r3.page.waitForTimeout(3000);
+    ok(!r3.est.posts.some(p=>p.n==='regional_trocar')&&r3.est.posts.some(p=>p.n==='pendente_trocar'),'quem tem Importar e não vê Santo Amaro grava só o polo');
+    await r3.b.close();
+
+    const r4=await abrir({perfil:{pode_santo_amaro:true,pode_importar:false}});
+    ok(await r4.page.locator('button',{hasText:'Importar pendente'}).count()===0,'sem Importar, não há botão');
+    await r4.b.close(); }
 
   console.log('\n6. caixinha tirada e tabelas ausentes');
   { const {b,page}=await abrir({perfil:{pode_santo_amaro:false},regionalSalva:'santo_amaro'});

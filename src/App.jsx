@@ -580,6 +580,40 @@ async function fetchRegional(reg){
   }
   return ultimo;
 }
+/* A LINHA É DESTA REGIONAL? A mesma regra do robô (`linhaDaRegional`
+   no robo-geocall/regras.js), para a importação manual gravar
+   exatamente o que o robô gravaria: ATC do polo nunca é da regional; o
+   ATO tem de ser o dela (vazio não é zero nem cinquenta); e o serviço
+   passa pela regra do polo — liberado vence tudo, excluído fica fora,
+   "VERIFICAR ..." fica fora. */
+function linhaDaRegional(r,reg){
+  if(VALID_ATCS.includes(Number(r["ATC"]))) return false;
+  const ato=String(r["ATO"]??"").trim();
+  if(ato===""||Number(ato)!==reg.ato) return false;
+  const tss=String(r["TSS"]||"").trim();
+  if(tssLiberada(tss)) return true;
+  if(EXCLUDED_TSS.includes(tss)) return false;
+  if(/^VERIFICAR\s/i.test(tss)) return false;
+  return true;
+}
+/* A IMPORTAÇÃO MANUAL DA REGIONAL (Bryan, 16/12/2026: "quero poder
+   importar manualmente sto amaro também"). Uma transação só, pela
+   mesma `regional_trocar` do robô; o banco confere que a conta tem
+   Importar E a caixinha da regional. Devolve {n} ou {erro}. */
+async function importarRegional(reg,linhas,H,arquivo){
+  if(!linhas.length) return {vazio:true};
+  let res;
+  try{
+    res=await fetch(SUPABASE_URL+"/rest/v1/rpc/regional_trocar",{method:"POST",headers:H,
+      body:JSON.stringify({p_regional:reg.id,p_linhas:linhas,p_total:linhas.length,p_arquivo:arquivo||null})});
+  }catch(e){ return {erro:"sem conexão com o banco"}; }
+  const t=await res.text().catch(()=>"");
+  if(res.ok) return Number(t)===linhas.length?{n:linhas.length}:{erro:`o banco respondeu ${t.slice(0,40)} para ${linhas.length} linhas`};
+  if(res.status===404||/PGRST202/.test(t)) return {erro:"a importação da regional ainda não está no banco (rode o sql/regional.sql de novo)"};
+  if(/42501/.test(t)||res.status===401||res.status===403) return {erro:"esta conta não pode importar "+reg.label+" (precisa de Importar e da caixinha "+reg.label+")"};
+  let msg=t; try{msg=JSON.parse(t).message||t;}catch{}
+  return {erro:String(msg).slice(0,200)};
+}
 /* O retrato de cada dia da regional, na MESMA forma da
    `pendente_historico` — o gráfico da Pendente lê sem saber a
    diferença. A coluna `unidade` vem "Santo Amaro"; o gráfico é chamado
@@ -14443,7 +14477,8 @@ export default function App(){
     if(!sess?.perfil?.pode_importar){flash("Erro: importar o pendente exige login com permissão");return;}
     setUploading(true);
     try{flash("Processando arquivo...");const all=await parseFile(file);
-      const filtered=all.map(sanitize).filter(r=>VALID_ATCS.includes(Number(r["ATC"]))&&!EXCLUDED_TSS.includes(String(r["TSS"]||"").trim()));
+      const limpas=all.map(sanitize);
+      const filtered=limpas.filter(r=>VALID_ATCS.includes(Number(r["ATC"]))&&!EXCLUDED_TSS.includes(String(r["TSS"]||"").trim()));
       setRawRows(filtered);setExcludedTSS(new Set());const now=new Date().toISOString();setUpdatedAt(now);
       cacheRows(filtered,now);saveFilters(new Set(),sortBy,activeUnit);
       const H=authHeaders(await tokenFresco(sess));
@@ -14455,7 +14490,22 @@ export default function App(){
         throw new Error("arquivo recusado — "+veredito.motivo+". A carteira ficou como estava.");
       }
       flash("Enviando "+filtered.length+" OS...");const result=await uploadRows(filtered,H);
-      setUpdatedAt(result.updatedAt);cacheRows(filtered,result.updatedAt);flash("Pendente atualizado ✓ ("+result.count+" OS)");
+      setUpdatedAt(result.updatedAt);cacheRows(filtered,result.updatedAt);
+      /* AS REGIONAIS À PARTE, do MESMO arquivo, depois do polo — e só
+         se o polo passou na conferência (arquivo recusado não serve
+         para ninguém). Só as que a conta vê; o banco confere de novo
+         (Importar + a caixinha). Falha aqui não desfaz o polo, e a
+         mensagem diz as duas coisas. */
+      let msg="Pendente atualizado ✓ ("+result.count+" OS)";
+      for(const reg of REGIONAIS.filter(r=>veRegional(sess.perfil,r))){
+        const linhas=limpas.filter(r=>linhaDaRegional(r,reg));
+        flash(msg+" · enviando "+reg.label+"...");
+        const ir=await importarRegional(reg,linhas,H,file.name);
+        if(ir.n!=null){ msg+=" · "+reg.label+" ✓ ("+ir.n+")"; lerRegional(reg.id,true); }
+        else if(ir.vazio) msg+=" · "+reg.label+": o arquivo não tem serviço do ATO "+reg.ato+" (ficou como estava)";
+        else msg+=" · ⚠ "+reg.label+" NÃO gravada: "+ir.erro;
+      }
+      flash(msg);
     }catch(e){flash("Erro: "+e.message);}setUploading(false);
   },[saveFilters,sortBy,activeUnit,sess]);
 
@@ -14963,14 +15013,16 @@ export default function App(){
         {showLogin&&<LoginModal onClose={()=>setShowLogin(false)} onOk={entrar}/>}
         {showAdmin&&sess?.perfil?.admin&&<AdminPainel sess={sess} onFechar={()=>setShowAdmin(false)}/>}
         {/* A REGIONAL SEM CARTEIRA diz por quê — "não instalado",
-            "ainda não gravada" e "erro" pedem coisas diferentes. Nunca
-            o botão de importar: a regional só é gravada pelo robô. */}
+            "ainda não gravada" e "erro" pedem coisas diferentes. Quem
+            tem Importar é mandado ao botão, que fica na vista do polo
+            (o arquivo é o mesmo e grava as duas). */}
         {activeTab==="pendente"&&emRegional&&!linhasVista&&
           <div data-regional-vazia style={{border:`1px solid ${C.border}`,borderRadius:16,padding:"48px 20px",textAlign:"center",background:C.card}}>
             <div style={{fontSize:16,fontWeight:600,margin:0}}>{dadosReg.motivo===undefined&&!dadosReg.erro?`Carregando ${labelVista}…`:`Sem carteira de ${labelVista}`}</div>
             <p style={{fontSize:13.5,color:C.textDim,margin:"8px auto 0",maxWidth:560,lineHeight:1.55}}>
               {dadosReg.motivo==="ausente"?"As tabelas da regional ainda não estão no banco (sql/regional.sql).":
-               dadosReg.motivo==="vazia"?"O robô ainda não gravou a carteira desta regional. Ele grava de hora em hora, junto com a do polo.":
+               dadosReg.motivo==="vazia"?("O robô ainda não gravou a carteira desta regional. Ele grava de hora em hora, junto com a do polo."+
+                 (sess?.perfil?.pode_importar?" Para gravar agora: volte ao Geral e use 📥 Importar pendente — o mesmo arquivo grava as duas.":"")):
                dadosReg.motivo==="sessao"?"A sessão venceu. Saia e entre de novo.":
                dadosReg.erro?`O banco não respondeu: ${dadosReg.erro}`:""}
             </p>
@@ -15035,12 +15087,16 @@ export default function App(){
                   botão é para quando o GEOCALL falha e você já tem o xlsx.
                   Substitui o pendente inteiro, igual ao robô — daí a
                   confirmação, que diz quantas OS estão no ar agora. */}
-              {!emRegional&&sess?.perfil?.pode_importar&&<>
+              {/* O MESMO botão nas duas vistas: o arquivo do GEOCALL é um
+                  só, e a importação grava o polo e as regionais que a
+                  conta vê (16/12/2026). */}
+              {sess?.perfil?.pode_importar&&<>
                 <input ref={impRef} type="file" accept=".xlsx,.xls" style={{display:"none"}}
                   onChange={e=>{const f=e.target.files[0];e.target.value="";
-                    if(f&&window.confirm(`Substituir o pendente atual (${rawRows?.length??0} OS) pelo arquivo ${f.name}?`)) handleFile(f);}}/>
+                    const regs=regionaisVisiveis.map(r=>r.label);
+                    if(f&&window.confirm(`Substituir o pendente atual (${rawRows?.length??0} OS)${regs.length?" e a carteira de "+regs.join(", "):""} pelo arquivo ${f.name}?`)) handleFile(f);}}/>
                 <button onClick={()=>impRef.current?.click()} disabled={uploading}
-                  title="Subir um pendente .xlsx do GEOCALL, substituindo o que está no ar"
+                  title={regionaisVisiveis.length?`Subir o pendente .xlsx do GEOCALL: grava o polo e ${regionaisVisiveis.map(r=>r.label).join(", ")}`:"Subir um pendente .xlsx do GEOCALL, substituindo o que está no ar"}
                   style={{fontSize:12,color:C.textMuted,cursor:uploading?"default":"pointer",fontWeight:600,padding:"4px 12px",
                     borderRadius:6,border:`1px solid ${C.border}`,background:"transparent",opacity:uploading?0.5:1}}>
                   {uploading?"Enviando…":"📥 Importar pendente"}</button></>}

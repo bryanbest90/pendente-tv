@@ -3221,8 +3221,8 @@ foto diária e no histórico, que é o que alimenta o gráfico.
 
 - **A TRAVA É DO BANCO:** lê quem tem `perfis.pode_santo_amaro` ou é
   admin (`minhas_regionais()`, perguntada UMA vez por consulta); grava
-  a carteira só o robô (`regional_trocar`, transação só, o molde da
-  `pendente_trocar`); grava nota quem vê. O ensaio do arquivo veste uma
+  a carteira o robô e a IMPORTAÇÃO MANUAL (`regional_trocar`, transação
+  só, o molde da `pendente_trocar` — ver abaixo); grava nota quem vê. O ensaio do arquivo veste uma
   conta de verdade e prova cada caso; 13 sabotagens no teste local,
   todas recusadas sem deixar nada. **O nome começa com `pode_`**, então
   quem tem SÓ esta caixinha é `conta_liberada()` e lê o polo pelo banco
@@ -3248,8 +3248,7 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   polo:** a coluna Entradas e a planilha de entradas (`os_entrada`), o
   filtro "entrou a partir de", o botão "OS que saíram do pendente"
   (`pendente_diario_os`), a busca nos executados (a `execucao` só tem a
-  conta do polo), o alerta de gás e o botão de importar (a regional só
-  é gravada pelo robô). **O histórico do ponto (PDE) nos modais
+  conta do polo) e o alerta de gás. **O histórico do ponto (PDE) nos modais
   continua** — lê a `execucao` do polo e, para endereço de Santo
   Amaro, em geral não acha nada.
 
@@ -3278,6 +3277,26 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   sido pedida. Só devolvendo SÓ as colunas pedidas, como o PostgREST,
   ele acusou o código antigo. "Passou" só vale se o teste tinha como
   falhar — de novo.
+
+- **A IMPORTAÇÃO MANUAL GRAVA SANTO AMARO TAMBÉM.** *(Bryan,
+  16/12/2026, 20:26: "quero poder importar manualmente sto amaro
+  também".)* O arquivo é o mesmo relatório GERAL do GEOCALL: o
+  "📥 Importar pendente" grava o polo e, DEPOIS, cada regional que a
+  conta vê, pela mesma `regional_trocar` do robô e com a mesma regra
+  (`linhaDaRegional` no site = `linhaDaRegional` no `regras.js`). O
+  botão aparece nas duas vistas. Arquivo recusado pela conferência do
+  polo não grava regional nenhuma; regional recusada pelo banco não
+  desfaz o polo, e a mensagem diz as duas coisas. Arquivo sem nenhum
+  serviço do ATO 50 deixa a carteira da regional como estava.
+
+  **A trava é de duas peças, dentro da função** (o molde do
+  `limpar_pendente`): sem identidade é o robô e passa; com identidade,
+  a conta precisa de Importar E da caixinha da regional — só uma das
+  duas é recusada, nos dois sentidos. O anônimo é barrado pelo
+  `REVOKE ... FROM PUBLIC, anon`. O ensaio do SQL prova os quatro
+  casos; cinco sabotagens da trava, todas recusadas (com a função
+  APAGADA antes de cada uma: rodando por cima, a função guardava as
+  permissões da rodada anterior e duas sabotagens passavam caladas).
 
 - **ESCOLHAS MINHAS que ele ainda não viu:** o nome "À parte" do bloco
   na lateral; admin ver sem a caixinha; a TV lembrar a vista; e o que
