@@ -93,6 +93,10 @@ deles como estimativa.
   degraus do perfil, consertado com `select=*`), e ele pediu a
   importação manual de Santo Amaro — feita; precisa rodar o
   `sql/regional.sql` DE NOVO para a trava nova valer.
+  **16/12, 21h:** pediu a coluna Entradas em Santo Amaro — feita
+  (`sql/regional_entrada.sql`, tabela própria + gatilho). Precisa ele
+  rodar esse arquivo e me mandar o resultado. Os dias até o da
+  primeira anotação aparecem como "incompleto".
 
 - **ABA REINCIDÊNCIAS (Bryan, 16/12/2026) — publicada, falta ele ligar
   no banco.** Ruas com mais pedidos e reparos de vazamento de água e
@@ -506,10 +510,11 @@ poupa a recontagem inteira na conversa seguinte.
 
 <!-- RETRATO AUTOMATICO - nao edite daqui para baixo, o script reescreve -->
 
-_Retrato de 16/12/2026 20:34, escrito por `scripts/onde_paramos.sh`._
+_Retrato de 16/12/2026 21:00, escrito por `scripts/onde_paramos.sh`._
 
 ### Últimos 12 commits
 
+- `6cd1ba2` Importacao manual grava tambem Santo Amaro (Importar + caixinha da regional) — _16/12_
 - `0e60435` Perfil lido com select=*: a caixinha Santo Amaro nao dependia mais de o sql das Reincidencias estar rodado — _16/12_
 - `9b37be5` Regional Santo Amaro: carteira a parte (ATO 50), so a aba Pendente, nao conta no Geral — _16/12_
 - `fa90e72` Reincidencias: sai o paragrafo que explicava as colunas embaixo da lista (pedido do Bryan) — _16/12_
@@ -521,7 +526,6 @@ _Retrato de 16/12/2026 20:34, escrito por `scripts/onde_paramos.sh`._
 - `53c943b` Teste da IA: segundo teste da v8, o lado de aprovar (32 fotos de base) — _15/12_
 - `cbf3b76` Teste da IA: o Bryan conferiu as 43 fotos do teste da v8 e concordou — _15/12_
 - `8bc2d06` Teste da IA: página de comparação do teste da v8 — _15/12_
-- `17570c7` Teste da IA: primeiro teste da regra v8, 43 fotos nunca vistas — _15/12_
 
 ### Arquivos de SQL, do mais novo para o mais velho
 
@@ -546,16 +550,16 @@ mexido e ainda não rodado no Supabase é o que costuma faltar.
 
 ### Mexido nos últimos 7 dias
 
-- `ONDE_PARAMOS.md` — 48 commits
-- `CLAUDE.md` — 45 commits
-- `src/App.jsx` — 31 commits
+- `ONDE_PARAMOS.md` — 49 commits
+- `CLAUDE.md` — 46 commits
+- `src/App.jsx` — 32 commits
 - `scripts/teste_visual/teste_projecao.js` — 5 commits
 - `scripts/teste_visual/teste_sugerir.js` — 4 commits
 - `scripts/teste_visual/teste_escala.js` — 4 commits
 - `src/itinerarioDistribuir.js` — 3 commits
 - `scripts/teste_visual/teste_serie_falha.js` — 3 commits
 - `scripts/teste_visual/teste_reincidencias.js` — 3 commits
+- `scripts/teste_visual/teste_regional.js` — 3 commits
 - `scripts/teste_visual/teste_mapa_grande.js` — 3 commits
 - `src/projecao.js` — 2 commits
-- `sql/mapa_padrao.sql` — 2 commits
 

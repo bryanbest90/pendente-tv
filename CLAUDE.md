@@ -3244,8 +3244,35 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   escolha fica no navegador (`pt-regional`) — a TV volta nela depois de
   um F5 —, e cai para o polo se a caixinha for tirada.
 
+  **A COLUNA ENTRADAS DA REGIONAL É DELA** (`sql/regional_entrada.sql`,
+  16/12/2026 — *"para adicionarmos quantos entraram na aba pendente de
+  santo amaro, o que precisamos?"*). O desenho da `os_entrada`, numa
+  tabela própria: um gatilho na `regional_os` anota cada serviço (OS +
+  TSS + Data Inserção) na primeira vez que aparece, e a anotação fica
+  depois que ele sai — vale para o robô e para a importação manual, que
+  gravam pela mesma `regional_trocar`. **O gatilho NÃO usa a
+  `os_entrada_do_jsonb()`**: aquela mudou de formato duas vezes e o
+  banco pode não ter a do repositório; a leitura está escrita dentro
+  dele, com a mesma regra (sem data, sem TSS ou com erro do GEOCALL não
+  é anotado). Lê quem vê a regional; ninguém grava pelo site.
+
+  **O passado não volta, e a tela diz:** na primeira rodada o arquivo
+  anota o que está aberto, com a data verdadeira de cada um; o que
+  entrou e saiu antes nunca foi visto. Todo dia até o da PRIMEIRA
+  anotação (inclusive, `min(registrado_em)`) aparece com "⚠ incompleto"
+  ao lado do número. Do dia seguinte em diante é completo. A conta da
+  tela é a mesma do polo (`contarEntradas`, uma função para os dois),
+  com as regras de família e serviço da tabela e sem filtro de unidade.
+
+  Conferido no Postgres local com a carteira de verdade de 18/11: 588
+  anotados pelo gatilho e 588 pela anotação inicial, linha a linha
+  iguais; gravar a carteira de novo não anota nada; seis sabotagens do
+  arquivo recusadas (uma minha não valia — mexia num campo que o ensaio
+  não olha). No navegador, a sabotagem "contar sem o filtro de família"
+  foi acusada. **No banco dele eu não vi.**
+
   **O que NÃO aparece na regional, de propósito, porque sai de dado do
-  polo:** a coluna Entradas e a planilha de entradas (`os_entrada`), o
+  polo:** a planilha de entradas e o gráfico de entradas (`os_entrada`), o
   filtro "entrou a partir de", o botão "OS que saíram do pendente"
   (`pendente_diario_os`), a busca nos executados (a `execucao` só tem a
   conta do polo) e o alerta de gás. **O histórico do ponto (PDE) nos modais

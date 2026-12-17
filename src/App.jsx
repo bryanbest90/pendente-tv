@@ -632,6 +632,62 @@ async function fetchRegionalHistorico(reg){
   }
   return todas;
 }
+/* AS ENTRADAS DA REGIONAL (sql/regional_entrada.sql) — a coluna
+   Entradas de Santo Amaro. O mesmo desenho da `os_entrada` do polo,
+   numa tabela DELA: um gatilho na `regional_os` anota cada serviço na
+   primeira vez que ele aparece, e a anotação fica depois que ele sai.
+   (Bryan, 16/12/2026: "para adicionarmos quantos entraram na aba
+   pendente de santo amaro, o que precisamos?" — "pode fazer então".)
+
+   Devolve null se a tabela não existe ou a leitura falhou: aí a coluna
+   não aparece, como no polo — zero seria uma afirmação falsa. */
+async function fetchEntradasRegional(reg,dia){
+  const out=[];let from=0;const ps=1000;
+  for(;;){
+    const r=await fetch(SUPABASE_URL+`/rest/v1/regional_entrada?regional=eq.${reg}&data_insercao=eq.${dia}`
+      +`&select=numero_os,tss,data_insercao,familia,atc,endereco,bairro,origem`
+      // com o dia fixo, OS + TSS fecham a chave primária
+      +`&order=numero_os.asc,tss.asc`,
+      {headers:{...HEADERS,"Range":from+"-"+(from+ps-1)}});
+    if(!r.ok&&r.status!==206) return null;
+    const d=await r.json();
+    if(!d?.length) break;
+    out.push(...d);
+    if(d.length<ps) break;
+    from+=ps;
+  }
+  return out;
+}
+/* O DIA EM QUE A ANOTAÇÃO COMEÇOU. Até ele (inclusive) o número é
+   INCOMPLETO: o que entrou e já saiu da carteira antes disso nunca foi
+   visto. Sai do próprio dado (a primeira anotação), não de uma data
+   escrita à mão. */
+async function fetchEntradaRegionalInicio(reg){
+  const r=await fetch(SUPABASE_URL+`/rest/v1/regional_entrada?regional=eq.${reg}&select=registrado_em&order=registrado_em.asc&limit=1`,{headers:HEADERS});
+  if(!r.ok) return null;
+  const t=(await r.json())?.[0]?.registrado_em;
+  return t?diaISO(new Date(t)):null;
+}
+/* CONTAR AS ENTRADAS DE UM DIA, por família e por família+TSS. Uma
+   função só para o polo e para a regional — cada um passa o seu filtro
+   (`aceita`). Regra copiada é regra que diverge. */
+function contarEntradas(linhas,aceita){
+  const porFam=new Map(),porTss=new Map(),lista=[];
+  for(const e of linhas){
+    if(!aceita(e)) continue;
+    const tss=String(e.tss||"").trim();
+    const f=String(e.familia||"").trim();
+    porFam.set(f,(porFam.get(f)||0)+1);
+    // chave por familia+TSS: a mesma TSS aparece em mais de uma
+    // familia, e a chave so pelo nome fazia as duas somarem a
+    // contagem cheia, cada uma mostrando o total da outra junto.
+    const k=f+"\u0000"+tss;
+    porTss.set(k,(porTss.get(k)||0)+1);
+    lista.push(e);
+  }
+  return {porFam,porTss,lista,total:lista.length,
+    aproximadas:lista.filter(e=>e.origem==="foto").length};
+}
 // Pagina de 1000 em 1000 como as demais buscas.
 // Sem isso o Supabase devolve so as 1000 primeiras linhas e, como a ordem
 // e dia.asc, quem fica de fora sao os dias MAIS RECENTES — o grafico
@@ -6673,6 +6729,12 @@ function Dashboard({rows,excludedTSS,sortBy,onToggleTSS,onToggleAll,onSort,unitL
                       +(entradaInfo?.aproximadas?` ${entradaInfo.aproximadas} deles têm data aproximada, vinda da foto diária.`:"")}
                     style={{...numStyle,fontSize:11,fontWeight:700,letterSpacing:0,cursor:"help",
                       color:totalEntradas?C.accent:C.textDim}}>{totalEntradas}</span>
+                  {/* Dia de antes de a lista começar a ser anotada: o
+                      número aparece, e diz que falta coisa nele. */}
+                  {entradaInfo?.incompleto&&<span data-entradas-incompleto
+                    title={`Incompleto: a lista de entradas desta carteira começou a ser anotada em ${fmtDiaFull(entradaInfo.inicio)}. Até esse dia só aparecem os serviços que ainda estavam abertos naquele momento — os que entraram e já tinham saído não foram vistos. Do dia seguinte em diante a conta é completa.`}
+                    style={{fontSize:9.5,fontWeight:700,letterSpacing:0,textTransform:"none",cursor:"help",
+                      color:C.amber,border:`1px solid ${A(C.amber,"66")}`,borderRadius:RAIO,padding:"0 4px"}}>⚠ incompleto</span>}
                   {/* O caminho para a planilha fica COLADO no número que
                       ela defende. Quem duvidar do total está olhando
                       exatamente para aqui. (26/11/2026) */}
@@ -14328,24 +14390,7 @@ export default function App(){
     return familiaTssVisivel(e.familia,tss)&&!excludedTSS.has(tss);
   },[activeUnit,excludedTSS]);
 
-  const entradaInfo=useMemo(()=>{
-    if(!entradasDia) return null;
-    const porFam=new Map(),porTss=new Map(),lista=[];
-    for(const e of entradasDia){
-      if(!filtrarEntrada(e)) continue;
-      const tss=String(e.tss||"").trim();
-      const f=String(e.familia||"").trim();
-      porFam.set(f,(porFam.get(f)||0)+1);
-      // chave por familia+TSS: a mesma TSS aparece em mais de uma
-      // familia, e a chave so pelo nome fazia as duas somarem a
-      // contagem cheia, cada uma mostrando o total da outra junto.
-      const k=f+"\u0000"+tss;
-      porTss.set(k,(porTss.get(k)||0)+1);
-      lista.push(e);
-    }
-    return {porFam,porTss,lista,total:lista.length,
-      aproximadas:lista.filter(e=>e.origem==="foto").length};
-  },[entradasDia,filtrarEntrada]);
+  const entradaInfo=useMemo(()=>entradasDia?contarEntradas(entradasDia,filtrarEntrada):null,[entradasDia,filtrarEntrada]);
 
   /* {ini,fim} do modal da planilha de entradas, ou null. Vive aqui em
      cima porque dois lugares o abrem: o botão ao lado da coluna
@@ -14579,6 +14624,35 @@ export default function App(){
   },[sess?.access_token,idsReg,tokenValido,lerRegional,trocarVista]);
   // Sem a caixinha (tirada no Admin, ou conta trocada), a vista volta ao polo.
   useEffect(()=>{if(regional&&!emRegional&&sess?.perfil)trocarVista(null);},[regional,emRegional,sess?.perfil,trocarVista]);
+
+  /* A COLUNA ENTRADAS DA REGIONAL. Relida junto com a carteira dela
+     (`updatedVista`), pelo mesmo motivo do polo em 30/11: número velho
+     encostado em número novo, sem nada dizendo qual é qual. */
+  const idVistaReg=emRegional?regAtual.id:null;
+  const [entReg,setEntReg]=useState(null);   // {id,dia,linhas,inicio}; null = tabela não existe
+  useEffect(()=>{
+    if(!idVistaReg||!diaEntrada){setEntReg(null);return;}
+    let vivo=true;
+    (async()=>{
+      if(!await tokenValido()||!vivo) return;
+      try{
+        const [linhas,inicio]=await Promise.all([fetchEntradasRegional(idVistaReg,diaEntrada),fetchEntradaRegionalInicio(idVistaReg)]);
+        if(vivo) setEntReg(linhas?{id:idVistaReg,dia:diaEntrada,linhas,inicio}:null);
+      }catch{if(vivo)setEntReg(null);}
+    })();
+    return()=>{vivo=false;};
+  },[idVistaReg,diaEntrada,updatedVista,tokenValido]);
+  /* Na regional não há unidade: toda linha anotada é dela. Passa pelas
+     mesmas regras de família e serviço da tabela, e pelos serviços
+     desmarcados. */
+  const entradaInfoReg=useMemo(()=>{
+    if(!entReg||entReg.id!==idVistaReg) return null;
+    const info=contarEntradas(entReg.linhas,e=>{
+      const tss=String(e.tss||"").trim();
+      return familiaTssVisivel(e.familia,tss)&&!excludedTSS.has(tss);
+    });
+    return {...info,inicio:entReg.inicio,incompleto:!!entReg.inicio&&entReg.dia<=entReg.inicio};
+  },[entReg,idVistaReg,excludedTSS]);
 
   /* O RELÓGIO DA TELA. A cada minuto: refaz o prazo das linhas do
      contrato (ver reaplicarPrazoIsap) e atualiza a idade da carteira.
@@ -15113,12 +15187,13 @@ export default function App(){
             </div>
           </div>
           {/* Na regional: o histórico é o DELA (`regional_historico`,
-              somado como "geral"), e não há coluna Entradas nem planilha
-              de entradas — as duas saem da `os_entrada`, que é do polo. */}
+              somado como "geral"), e a coluna Entradas também
+              (`regional_entrada`). A planilha de entradas não aparece:
+              ela lê a `os_entrada`, que é do polo. */}
           {emRegional
             ?<Dashboard rows={filteredRows} excludedTSS={excludedTSS} sortBy={sortBy} onToggleTSS={toggleTSS} onToggleAll={toggleAllTSS} onSort={doSort} unitLabel={labelVista}
                historico={dadosReg.historico||null} entradaSerie={null} activeUnit="geral"
-               diaEntrada={diaEntrada} setDiaEntrada={setDiaEntrada} entradaInfo={null} entradaMin={null} semSaidas/>
+               diaEntrada={diaEntrada} setDiaEntrada={setDiaEntrada} entradaInfo={entradaInfoReg} entradaMin={null} semSaidas/>
             :<Dashboard rows={filteredRows} excludedTSS={excludedTSS} sortBy={sortBy} onToggleTSS={toggleTSS} onToggleAll={toggleAllTSS} onSort={doSort} unitLabel={currentUnit.label} historico={historico} entradaSerie={entradaSerie} activeUnit={activeUnit}
             diaEntrada={diaEntrada} setDiaEntrada={setDiaEntrada} entradaInfo={entradaInfo} entradaMin={entradaMin}
             abrirPlanilhaEntradas={abrirPlanilhaEntradas}/>}

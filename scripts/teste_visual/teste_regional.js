@@ -22,10 +22,23 @@ const SA=[L('5001',911,50,'CAVALETE','CAVALETE VAZANDO','1d,0h,0m','RUA DE SANTO
           L('5003',930,50,'HIDRÔMETRO','TROCAR HIDRÔMETRO','-4h,0m','RUA DE SANTO AMARO'),
           L('5004',930,50,'REPOSIÇÃO','REPOR ASFALTO','3d,0h,0m','RUA DE SANTO AMARO'),
           L('5005',911,50,'VISTORIA','VERIFICAR VAZAMENTO DE ÁGUA','1d,0h,0m','RUA DE SANTO AMARO')];
+// AS ENTRADAS DE SANTO AMARO no dia de hoje: 5001 e 5003 abertas,
+// 5009 já executada (não está mais na carteira, e conta igual), 5005 é
+// VERIFICAR (fora, pela regra da tabela). Total esperado: 3, CAVALETE 2.
+const HOJE=(d=>new Date(d.getTime()-d.getTimezoneOffset()*6e4).toISOString().slice(0,10))(new Date());
+const ONTEM=(d=>new Date(d.getTime()-d.getTimezoneOffset()*6e4-864e5).toISOString().slice(0,10))(new Date());
+const E=(os,fam,tss)=>({numero_os:os,tss,data_insercao:HOJE,familia:fam,atc:911,endereco:'RUA DE SANTO AMARO, 10',bairro:'JD TESTE',origem:'pendente'});
+const ENTR=[E('5001','CAVALETE','CAVALETE VAZANDO'),E('5003','HIDRÔMETRO','TROCAR HIDRÔMETRO'),
+            E('5005','VISTORIA','VERIFICAR VAZAMENTO DE ÁGUA'),E('5009','CAVALETE','CAVALETE VAZANDO')];
+// AS ENTRADAS DO POLO hoje: duas de CAVALETE no polo, uma de ATC fora
+// do polo (não conta no Geral) e um VERIFICAR (fora). Geral esperado: 2.
+const PE=(os,atc,fam,tss)=>({numero_os:os,tss,data_insercao:HOJE,familia:fam,atc,unidade:'Interlagos',endereco:'RUA DO POLO, 10',bairro:'X',origem:'pendente'});
+const ENTR_POLO=[PE('10011',923,'CAVALETE','CAVALETE VAZANDO'),PE('10044',929,'CAVALETE','CAVALETE VAZANDO'),
+                 PE('10055',911,'CAVALETE','CAVALETE VAZANDO'),PE('10066',923,'VISTORIA','VERIFICAR VAZAMENTO DE ÁGUA')];
 const HIST=[{dia:'2026-12-14',unidade:'Santo Amaro',familia:'CAVALETE',no_prazo:3,fora_prazo:1,total:4},
             {dia:'2026-12-15',unidade:'Santo Amaro',familia:'CAVALETE',no_prazo:2,fora_prazo:2,total:4}];
 
-async function abrir({perfil={pode_santo_amaro:true},semTabelas=false,regionalSalva=null,trocar=null}={}){
+async function abrir({perfil={pode_santo_amaro:true},semTabelas=false,regionalSalva=null,trocar=null,inicio=ONTEM,semEntrada=false}={}){
   const b=await chromium.launch(); const ctx=await b.newContext({viewport:{width:1500,height:950}});
   const page=await ctx.newPage(); const erros=[]; page.on('pageerror',e=>erros.push(e.message));
   page.on('dialog',d=>d.accept());
@@ -61,7 +74,13 @@ async function abrir({perfil={pode_santo_amaro:true},semTabelas=false,regionalSa
     if(n==='regional_meta') return j([{updated_at:'2026-12-16T11:50:00Z',total_rows:SA.length}]);
     if(n==='regional_os') return j(SA.map(d=>({dados:d})));
     if(n==='regional_historico') return j(HIST);
+    if(n==='regional_entrada'){
+      if(semEntrada) return j({code:'PGRST205',message:"Could not find the table 'public.regional_entrada'"},404);
+      if(/select=registrado_em/.test(u.search)) return j([{registrado_em:inicio+'T23:52:00Z'.replace('23','12')}]);
+      const dia=(u.search.match(/data_insercao=eq\.([\d-]+)/)||[])[1];
+      return j(ENTR.filter(e=>e.data_insercao===dia)); }
     if(n==='pendente_historico') return j([]);
+    if(n==='os_entrada'&&/data_insercao=gte/.test(u.search)) return j(ENTR_POLO);
     if(n==='pendente_trocar'){ const c=JSON.parse(req.postData()||'{}');
       return route.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:String((c.p_linhas||[]).length)}); }
     if(n==='regional_trocar'){ const c=JSON.parse(req.postData()||'{}');
@@ -109,7 +128,15 @@ const nums=async(page,sel)=>(await page.locator(sel).innerText()).replace(/\s+/g
   ok(abas.length===1&&/Pendente/.test(abas[0]),'o menu só tem a Pendente (era: '+abas.join(',')+')');
   ok(await page.locator('button',{hasText:'Importar pendente'}).count()===1,'o botão de importar aparece também aqui (o arquivo é o mesmo e grava as duas)');
   ok(await page.locator('text=Entrou a partir de').count()===0,'sem o filtro de data de entrada (é do polo)');
-  ok(await page.locator('th',{hasText:'Entradas'}).count()===0,'sem a coluna Entradas (sai da os_entrada, do polo)');
+  ok(await page.locator('th',{hasText:'Entradas'}).count()===1,'a coluna Entradas aparece, da regional_entrada');
+  const cab=(await page.locator('th',{hasText:'Entradas'}).innerText()).replace(/\s+/g,' ');
+  ok(/\b3\b/.test(cab),'Entradas de hoje: 3 (a executada conta; o VERIFICAR fica fora) — era: '+cab);
+  ok(await page.locator('[data-entradas-incompleto]').count()===0,'dia depois do início da anotação: sem a marca de incompleto');
+  const linhaCav=(await page.locator('tr',{hasText:'CAVALETE'}).first().innerText()).replace(/\s+/g,' ');
+  ok(/CAVALETE\s+2\b/.test(linhaCav),'CAVALETE: 2 entradas — era: '+linhaCav);
+  ok(est.pedidos.filter(p=>p.n==='regional_entrada').every(p=>/regional=eq\.santo_amaro/.test(p.q)),'as entradas são pedidas pela regional');
+  ok(!est.pedidos.some(p=>p.n==='os_entrada'&&p.q.includes('5001')),'nenhuma entrada da regional vem da os_entrada');
+  ok(await page.locator('th',{hasText:'Entradas'}).locator('text=⤓').count()===0,'sem o botão da planilha de entradas (ela lê a os_entrada, do polo)');
   ok(await page.locator('text=CAVALETE').count()>0&&await page.locator('text=VISTORIA').count()===0,'famílias da regional; VISTORIA fora, como no polo');
   ok(await page.locator('.recharts-wrapper').count()>0||await page.locator('svg.recharts-surface').count()>0,'o gráfico aparece, com o histórico da regional');
   ok(await page.locator('button',{hasText:'OS que saíram do pendente'}).count()===0,'sem o botão de saídas (lê a foto do polo)');
@@ -196,6 +223,24 @@ const nums=async(page,sel)=>(await page.locator(sel).innerText()).replace(/\s+/g
     await page.locator('[data-regional="santo_amaro"]').click(); await page.waitForTimeout(600);
     ok(/ainda não estão no banco/.test(await page.locator('[data-regional-vazia]').innerText()),'tabelas ausentes: a tela diz o motivo (e não importar arquivo)');
     ok(!erros.length,'sem erro de página'); await b.close(); }
+
+  console.log('\n7. as entradas: dia incompleto e tabela ausente');
+  { const {b,page,erros}=await abrir({inicio:HOJE});
+    await page.locator('[data-regional="santo_amaro"]').click(); await page.waitForTimeout(900);
+    ok(await page.locator('[data-entradas-incompleto]').count()===1,'a anotação começou hoje: o número de hoje vem marcado como incompleto');
+    ok(/\b3\b/.test((await page.locator('th',{hasText:'Entradas'}).innerText())),'…e o número aparece mesmo assim');
+    await page.locator('[data-regional="santo_amaro"]').click();
+    ok(!erros.length,'sem erro de página'); await b.close(); }
+  { const {b,page,erros}=await abrir({semEntrada:true});
+    await page.locator('[data-regional="santo_amaro"]').click(); await page.waitForTimeout(900);
+    ok(await page.locator('th',{hasText:'Entradas'}).count()===0,'sem a tabela regional_entrada (SQL não rodado): a coluna não aparece, e o resto da vista funciona');
+    ok(/4/.test(await total(page)),'…com o Total 4 de sempre');
+    ok(!erros.length,'sem erro de página'); await b.close(); }
+  { const {b,page}=await abrir();
+    ok(await page.locator('th',{hasText:'Entradas'}).count()===1&&await page.locator('[data-entradas-incompleto]').count()===0,'no polo a coluna Entradas continua como era, sem a marca');
+    const cabP=(await page.locator('th',{hasText:'Entradas'}).innerText()).replace(/\s+/g,' ');
+    ok(/\b2\b/.test(cabP),'Entradas do Geral: 2 (ATC de fora do polo e VERIFICAR ficam fora — a conta do polo não mudou) — era: '+cabP);
+    await b.close(); }
 
   console.log(falhas?`\n${falhas} FALHA(S)`:'\nPASSOU');
   process.exit(falhas?1:0);
