@@ -277,6 +277,30 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   tela". O robô roda de hora em hora — três horas são duas rodadas
   perdidas. *(08/12/2026)*
 
+## Aba Carteira — Na Rua 8h30 e agora
+
+- **DUAS COLUNAS DE "NA RUA": a das 08:30, que congela, e a de agora,
+  que cai.** *(Bryan, 21/12/2026: "adicione mais uma coluna, o número
+  que sai de manhã as 8:30 e congela, para eu saber quantos saíram, e
+  mantém a coluna que se move".)* As duas partem do Resumo do Dia
+  (`em_rua`, robô das 08:30, uma vez por dia). **Agora** = os que ainda
+  estão na carteira de agora (relida de hora em hora). **8h30** = os
+  que estavam na carteira naquela hora — e a carteira das 08:30 não é
+  guardada, então é "está na foto de ONTEM ou na carteira de agora"
+  (`daManha`). A foto de ontem é sempre lida à parte (`osOntem`), mesmo
+  que o D-1 da tela tenha sido trocado no calendário.
+
+  **Por construção "agora" é um pedaço da "8h30"**, e a diferença é
+  quem saiu durante o dia. O clique na 8h30 abre a lista com "saiu"
+  marcado em quem já não está na carteira.
+
+  **O que ela erra, e eu sei:** serviço que entrou de madrugada (depois
+  da foto das 23:50), foi para a rua e já saiu não aparece em nenhuma
+  das duas. **Sem a foto de ontem** a 8h30 vira igual à "agora", e o
+  cabeçalho mostra ⚠. Equipes continuam sendo o retrato das 08:30.
+  Teste: `scripts/teste_visual/teste_carteira_8h30.js` (sabotado sem a
+  foto de ontem: acusou).
+
 ## IDG / ISAP
 
 - **A conta do IDG foi decifrada da planilha ISAP e conferida contra ela.**

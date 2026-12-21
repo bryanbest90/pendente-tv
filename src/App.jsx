@@ -7148,6 +7148,11 @@ function CarteiraView({rawRows,sess}){
   const [diaD3,setDiaD3]=useState(daysAgo(3));
   const [emRuaData,setEmRuaData]=useState([]);
   const [osD1,setOsD1]=useState([]);
+  /* A foto de ONTEM (a carteira do fim do dia anterior), sempre, mesmo
+     que o D-1 da tela tenha sido trocado no calendário. É ela que diz o
+     que já estava na carteira às 08:30, para a coluna "Na rua 8h30"
+     (Bryan, 21/12/2026). null = ainda não leu; [] = não existe foto. */
+  const [osOntem,setOsOntem]=useState(null);
   const [osD2,setOsD2]=useState([]);
   const [osD3,setOsD3]=useState([]);
   const [execSet,setExecSet]=useState(new Set()); // "OS|TSS|dia" das execucoes confirmadas
@@ -7202,6 +7207,8 @@ function CarteiraView({rawRows,sess}){
         setOsD1(d1.filter(r=>!isGloballyExcludedTss(r.tss)));
         setEmRuaData(er.filter(r=>!isGloballyExcludedTss(r.tss)));
         setGlobalTssMap(tssMap);
+        const ontem=daysAgo(1);
+        setOsOntem(diaD1===ontem?d1:await fetchDiarioOS(ontem).catch(()=>[]));
       }catch(e){console.error("Erro carteira:",e);flashEmRua("Erro ao carregar dados: "+e.message);}
       setLoadingCarteira(false);
     })();
@@ -7261,6 +7268,13 @@ function CarteiraView({rawRows,sess}){
 
   // Compute carteira data by frente/TSS
   const carteiraData=useMemo(()=>{
+    /* "Na rua 8h30": o que o Resumo do Dia pôs na rua E estava na carteira
+       naquela hora. A carteira das 08:30 não é guardada; o que existe é a
+       foto de ontem (fim do dia) e a carteira de agora. Quem está em uma
+       das duas estava na carteira de manhã. Por construção a coluna "agora"
+       é um pedaço desta, e a diferença é quem saiu durante o dia. */
+    const chavesOntem=new Set((osOntem||[]).map(osKey));
+    const daManha=(rows,setD0)=>rows.filter(r=>{const k=osKey(r);return setD0.has(k)||chavesOntem.has(k);});
     // Mapa TSS→família: usa globalTssMap (todo histórico) + complementa com D-3/D-2/D-1
     const globalTssToFamilia={...globalTssMap};
     [...osD3,...osD2,...osD1].forEach(r=>{
@@ -7380,6 +7394,7 @@ function CarteiraView({rawRows,sess}){
       const naRuaRows=emRuaFrente.filter(r=>setD0Frente.has(osKey(r)));
       const naRuaCarteira=naRuaRows.length;
       const naRuaExtras=osEmCampo-naRuaCarteira;
+      const naRuaManhaRows=daManha(emRuaFrente,setD0Frente);
       const pctEmCampo=carteiraD0Count>0?((naRuaCarteira/carteiraD0Count)*100):0;
 
       // TSS breakdown (for ligação água) — usa dados FULL, marca excluídos
@@ -7413,7 +7428,7 @@ function CarteiraView({rawRows,sess}){
           const tssNaRuaCart=tssNaRuaRows.length;
           const tssNaRuaExtras=tssOsCampo-tssNaRuaCart;
           const tssPct=d0Count>0?((tssNaRuaCart/d0Count)*100):0;
-          return{tss:tssName,excluded,bx3:tBx3,bx2:tBx2,carteiraD3:d3Count,novasD3:tssNovasD3,execD3:tssExecD3,carteiraD2:d2Count,novas:tssNovas,executadas:tssExec,carteiraD1:d1Count,carteiraD0:d0Count,equipes:tssEquipes,osCampo:tssOsCampo,naRuaCarteira:tssNaRuaCart,naRuaRows:tssNaRuaRows,naRuaExtras:tssNaRuaExtras,pctCampo:tssPct};
+          return{tss:tssName,excluded,bx3:tBx3,bx2:tBx2,carteiraD3:d3Count,novasD3:tssNovasD3,execD3:tssExecD3,carteiraD2:d2Count,novas:tssNovas,executadas:tssExec,carteiraD1:d1Count,carteiraD0:d0Count,equipes:tssEquipes,osCampo:tssOsCampo,naRuaCarteira:tssNaRuaCart,naRuaRows:tssNaRuaRows,naRuaExtras:tssNaRuaExtras,...(m=>({naRuaManha:m.length,naRuaManhaRows:m}))(daManha(tssEmRua,setD0Tss)),pctCampo:tssPct};
         }).filter(t=>t.carteiraD3>0||t.carteiraD2>0||t.carteiraD1>0||t.osCampo>0);
       }
 
@@ -7490,16 +7505,16 @@ function CarteiraView({rawRows,sess}){
             const tPct=td0>0?((tNaRuaCart/td0)*100):0;
             const origRec=[...d2Fam,...d1Fam,...emRuaFam].find(r=>norm(r.tss)===tssNorm);
             const tssLabel=origRec?origRec.tss:tssNorm;
-            return{tss:tssLabel,excluded:tssExcluded,bx3:nBx3,bx2:nBx2,carteiraD3:td3,novasD3:tNovasD3,execD3:tExecD3,carteiraD2:td2,novas:tNovas,executadas:tExec,carteiraD1:td1,carteiraD0:td0,equipes:tEquipes,osCampo:tOsCampo,naRuaCarteira:tNaRuaCart,naRuaRows:tNaRuaRows,naRuaExtras:tNaRuaExtras,pctCampo:tPct};
+            return{tss:tssLabel,excluded:tssExcluded,bx3:nBx3,bx2:nBx2,carteiraD3:td3,novasD3:tNovasD3,execD3:tExecD3,carteiraD2:td2,novas:tNovas,executadas:tExec,carteiraD1:td1,carteiraD0:td0,equipes:tEquipes,osCampo:tOsCampo,naRuaCarteira:tNaRuaCart,naRuaRows:tNaRuaRows,naRuaExtras:tNaRuaExtras,...(m=>({naRuaManha:m.length,naRuaManhaRows:m}))(daManha(tEmRua,sD0)),pctCampo:tPct};
           }).filter(t=>t.carteiraD3>0||t.carteiraD2>0||t.carteiraD1>0||t.osCampo>0);
 
-          return{familia:famName,excluded:famExcluded,bx3:fBx3,bx2:fBx2,carteiraD3:d3Count,novasD3:famNovasD3,execD3:famExecD3,carteiraD2:d2Count,novas:famNovas,executadas:famExec,carteiraD1:d1Count,carteiraD0:d0Count,equipes:famEquipes,osCampo:famOsCampo,naRuaCarteira:famNaRuaCart,naRuaRows:famNaRuaRows,naRuaExtras:famNaRuaExtras,pctCampo:famPct,tssBreakdown:famTssBreakdown};
+          return{familia:famName,excluded:famExcluded,bx3:fBx3,bx2:fBx2,carteiraD3:d3Count,novasD3:famNovasD3,execD3:famExecD3,carteiraD2:d2Count,novas:famNovas,executadas:famExec,carteiraD1:d1Count,carteiraD0:d0Count,equipes:famEquipes,osCampo:famOsCampo,naRuaCarteira:famNaRuaCart,naRuaRows:famNaRuaRows,naRuaExtras:famNaRuaExtras,...(m=>({naRuaManha:m.length,naRuaManhaRows:m}))(daManha(emRuaFam,setD0Fam)),pctCampo:famPct,tssBreakdown:famTssBreakdown};
         }).filter(f=>f.carteiraD3>0||f.carteiraD2>0||f.carteiraD1>0||f.osCampo>0);
       }
 
-      return{frente:frenteName,bx3:bxD3,bx2:bxD2,carteiraD3:carteiraD3Count,novasD3,execD3,carteiraD2:carteiraD2Count,novas,executadas,carteiraD1:carteiraD1Count,carteiraD0:carteiraD0Count,equipes,equipesNomes,osCampo:osEmCampo,naRuaCarteira,naRuaRows,naRuaExtras,pctCampo:pctEmCampo,tssBreakdown,familiaBreakdown};
+      return{frente:frenteName,bx3:bxD3,bx2:bxD2,carteiraD3:carteiraD3Count,novasD3,execD3,carteiraD2:carteiraD2Count,novas,executadas,carteiraD1:carteiraD1Count,carteiraD0:carteiraD0Count,equipes,equipesNomes,osCampo:osEmCampo,naRuaCarteira,naRuaRows,naRuaExtras,naRuaManha:naRuaManhaRows.length,naRuaManhaRows,pctCampo:pctEmCampo,tssBreakdown,familiaBreakdown};
     });
-  },[osD3,osD2,osD1,osD0,emRuaData,excludedCarteira,globalTssMap,execSet,diaD3,diaD2,diaD1]);
+  },[osD3,osD2,osD1,osD0,osOntem,emRuaData,excludedCarteira,globalTssMap,execSet,diaD3,diaD2,diaD1]);
 
   // Totals
   const totals=useMemo(()=>carteiraData.reduce((acc,r)=>({
@@ -7509,7 +7524,9 @@ function CarteiraView({rawRows,sess}){
     carteiraD2:acc.carteiraD2+r.carteiraD2,novas:acc.novas+r.novas,executadas:acc.executadas+r.executadas,
     carteiraD1:acc.carteiraD1+r.carteiraD1,carteiraD0:acc.carteiraD0+r.carteiraD0,equipes:acc.equipes+r.equipes,
     osCampo:acc.osCampo+r.osCampo,naRuaCarteira:acc.naRuaCarteira+r.naRuaCarteira,naRuaExtras:acc.naRuaExtras+r.naRuaExtras,
-  }),{carteiraD3:0,novasD3:0,execD3:0,ex3:0,ne3:0,ex2:0,ne2:0,carteiraD2:0,novas:0,executadas:0,carteiraD1:0,carteiraD0:0,equipes:0,osCampo:0,naRuaCarteira:0,naRuaExtras:0}),[carteiraData]);
+    naRuaManha:acc.naRuaManha+(r.naRuaManha||0),
+  }),{naRuaManha:0,carteiraD3:0,novasD3:0,execD3:0,ex3:0,ne3:0,ex2:0,ne2:0,carteiraD2:0,novas:0,executadas:0,carteiraD1:0,carteiraD0:0,equipes:0,osCampo:0,naRuaCarteira:0,naRuaExtras:0}),[carteiraData]);
+  const semFotoOntem=Array.isArray(osOntem)&&osOntem.length===0;
   const totalPct=totals.carteiraD0>0?((totals.naRuaCarteira/totals.carteiraD0)*100):0;
 
   // Celula dividida "executadas / nao executadas" da coluna Baixas.
@@ -7623,7 +7640,7 @@ function CarteiraView({rawRows,sess}){
     {naRuaModal&&<div onClick={()=>setNaRuaModal(null)} style={{position:"fixed",inset:0,zIndex:3000,background:"rgba(0,0,0,0.6)",backdropFilter:"blur(4px)",display:"flex",alignItems:"center",justifyContent:"center",animation:"fadeIn 0.15s ease"}}>
       <div onClick={e=>e.stopPropagation()} style={{background:C.card,borderRadius:14,border:`1px solid ${C.border}`,padding:"24px 28px",minWidth:360,maxWidth:"90vw",width:700,maxHeight:"80vh",display:"flex",flexDirection:"column",gap:12,boxShadow:"0 20px 60px rgba(0,0,0,0.5)"}}>
         <div style={{display:"flex",justifyContent:"space-between",alignItems:"center"}}>
-          <h3 style={{margin:0,fontSize:16,fontWeight:700}}>Na Rua — {naRuaModal.label} <span style={{fontSize:13,fontWeight:400,color:C.textDim}}>({naRuaModal.rows.length} OS)</span></h3>
+          <h3 style={{margin:0,fontSize:16,fontWeight:700}}>Na Rua — {naRuaModal.label} <span style={{fontSize:13,fontWeight:400,color:C.textDim}}>({naRuaModal.rows.length} OS{naRuaModal.agora?` · ${naRuaModal.rows.filter(r=>!naRuaModal.agora.has(osKey(r))).length} já saíram da carteira`:""})</span></h3>
           <button onClick={()=>setNaRuaModal(null)} style={{background:"none",border:"none",color:C.textDim,fontSize:20,cursor:"pointer",padding:"0 4px",lineHeight:1}}>✕</button>
         </div>
         <div style={{overflowY:"auto",flex:1}}>
@@ -7635,7 +7652,7 @@ function CarteiraView({rawRows,sess}){
               <th style={{padding:"8px 10px",textAlign:"left",color:C.textDim,fontWeight:700,fontSize:10,textTransform:"uppercase",borderBottom:`2px solid ${C.border}`}}>Equipe</th>
             </tr></thead>
             <tbody>{naRuaModal.rows.map((r,i)=><tr key={i} style={{background:i%2?"rgba(15,23,42,0.4)":"transparent"}}>
-              <td style={{padding:"6px 10px",borderBottom:`1px solid ${C.border}`,color:C.text,fontWeight:600,whiteSpace:"nowrap"}}>{r.numero_os}</td>
+              <td style={{padding:"6px 10px",borderBottom:`1px solid ${C.border}`,color:C.text,fontWeight:600,whiteSpace:"nowrap"}}>{r.numero_os}{naRuaModal.agora&&!naRuaModal.agora.has(osKey(r))&&<span style={{marginLeft:6,fontSize:9,fontWeight:700,color:C.green,border:`1px solid ${C.greenBorder}`,borderRadius:4,padding:"0 4px"}}>saiu</span>}</td>
               <td style={{padding:"6px 10px",borderBottom:`1px solid ${C.border}`,color:C.textMuted,fontSize:11}}>{r.tss||"—"}</td>
               <td style={{padding:"6px 10px",borderBottom:`1px solid ${C.border}`,color:C.textMuted,fontSize:11}}>{[r.endereco,r.bairro].filter(Boolean).join(", ")||"—"}</td>
               <td style={{padding:"6px 10px",borderBottom:`1px solid ${C.border}`,color:"#8b5cf6",fontWeight:600,fontSize:11,whiteSpace:"nowrap"}}>{r.equipe||"—"}</td>
@@ -7650,8 +7667,8 @@ function CarteiraView({rawRows,sess}){
       <div>
         <table style={{width:"100%",borderCollapse:"collapse",tableLayout:"fixed"}}>
           <colgroup>
-            <col style={{width:"16%"}}/>
-            <col style={{width:"7%"}}/>
+            <col style={{width:"14%"}}/>
+            <col style={{width:"6.5%"}}/>
             <col style={{width:"5.5%"}}/>
             <col style={{width:"5.5%"}}/>
             <col style={{width:"7%"}}/>
@@ -7661,6 +7678,7 @@ function CarteiraView({rawRows,sess}){
             <col style={{width:"8%"}}/>
             <col style={{width:"7%"}}/>
             <col style={{width:"7%"}}/>
+            <col style={{width:"6%"}}/>
             <col style={{width:"7%"}}/>
           </colgroup>
           <thead><tr style={{background:C.headerBg}}>
@@ -7674,7 +7692,8 @@ function CarteiraView({rawRows,sess}){
             <th style={{...hdrCell,background:grpMov2.hdr,borderRight:colDiv}}>Cart. {fmtDiaShort(diaD1)}</th>
             <th style={{...hdrCell,background:"rgba(99,102,241,0.10)",borderRight:colDiv}}>Cart. Atual</th>
             <th style={{...hdrCell,background:grpCampo.hdr}}>Equipes</th>
-            <th style={{...hdrCell,background:grpCampo.hdr}}>Na Rua</th>
+            <th style={{...hdrCell,background:grpCampo.hdr}} title={semFotoOntem?"Não existe a foto da carteira de ontem: esta coluna só sabe o que ainda está na carteira, e fica igual à de agora.":"O que o Resumo do Dia das 08:30 pôs na rua e estava na carteira naquela hora. Não muda durante o dia."}>Na Rua<br/><span style={{fontSize:7,opacity:.75,letterSpacing:0}}>8h30{semFotoOntem?" ⚠":""}</span></th>
+            <th style={{...hdrCell,background:grpCampo.hdr}} title="Os da coluna 8h30 que ainda estão na carteira. Cai conforme os serviços são baixados e saem dela (a carteira é lida de hora em hora).">Na Rua<br/><span style={{fontSize:7,opacity:.75,letterSpacing:0}}>agora</span></th>
             <th style={{...hdrCell,background:grpCampo.hdr}}>% Campo</th>
           </tr></thead>
           <tbody>
@@ -7703,6 +7722,8 @@ function CarteiraView({rawRows,sess}){
                   <td style={{...cellStyle,background:"rgba(99,102,241,0.04)",fontWeight:700,color:"#6366f1",borderRight:colDiv}}>{row.carteiraD0}</td>
                   <td onClick={e=>{e.stopPropagation();if(row.equipesNomes&&row.equipesNomes.length>0)setEquipeModal({frente:row.frente,equipes:row.equipesNomes});}}
                     style={{...cellStyle,background:grpCampo.bg,color:"#8b5cf6",fontWeight:600,cursor:row.equipes>0?"pointer":"default",textDecoration:row.equipes>0?"underline":"none",textUnderlineOffset:3}}>{row.equipes||"—"}</td>
+<td onClick={e=>{e.stopPropagation();if(row.naRuaManhaRows&&row.naRuaManhaRows.length>0)setNaRuaModal({label:row.frente+" — 8h30",rows:row.naRuaManhaRows,agora:new Set((row.naRuaRows||[]).map(osKey))});}}
+                    style={{...cellStyle,color:C.textMuted,background:grpCampo.bg,fontWeight:600,cursor:row.naRuaManha>0?"pointer":"default",textDecoration:row.naRuaManha>0?"underline":"none",textUnderlineOffset:3}}>{row.naRuaManha||"—"}</td>
                   <td onClick={e=>{e.stopPropagation();if(row.naRuaRows&&row.naRuaRows.length>0)setNaRuaModal({label:row.frente,rows:row.naRuaRows});}}
                     style={{...cellStyle,background:grpCampo.bg,color:C.green,fontWeight:600,cursor:row.naRuaCarteira>0?"pointer":"default",textDecoration:row.naRuaCarteira>0?"underline":"none",textUnderlineOffset:3}}>{row.naRuaCarteira||"—"}</td>
                   <td style={{...cellStyle,background:grpCampo.bg}}>
@@ -7728,6 +7749,8 @@ function CarteiraView({rawRows,sess}){
                     <td style={{...cellStyle,fontSize:11,fontWeight:600,background:grpMov2.bg,borderRight:colDiv}}>{t.carteiraD1}</td>
                     <td style={{...cellStyle,fontSize:11,fontWeight:600,color:"#6366f1",background:"rgba(99,102,241,0.04)",borderRight:colDiv}}>{t.carteiraD0}</td>
                     <td style={{...cellStyle,fontSize:11,color:"#8b5cf6",background:grpCampo.bg}}>{t.equipes||"—"}</td>
+                    <td onClick={e=>{e.stopPropagation();if(t.naRuaManhaRows&&t.naRuaManhaRows.length>0)setNaRuaModal({label:t.tss+" — 8h30",rows:t.naRuaManhaRows,agora:new Set((t.naRuaRows||[]).map(osKey))});}}
+                    style={{...cellStyle,fontSize:11,color:C.textMuted,background:grpCampo.bg,cursor:t.naRuaManha>0?"pointer":"default",textDecoration:t.naRuaManha>0?"underline":"none",textUnderlineOffset:3}}>{t.naRuaManha||"—"}</td>
                     <td onClick={e=>{e.stopPropagation();if(t.naRuaRows&&t.naRuaRows.length>0)setNaRuaModal({label:t.tss,rows:t.naRuaRows});}}
                       style={{...cellStyle,fontSize:11,color:C.green,background:grpCampo.bg,cursor:t.naRuaCarteira>0?"pointer":"default",textDecoration:t.naRuaCarteira>0?"underline":"none",textUnderlineOffset:3}}>{t.naRuaCarteira||"—"}</td>
                     <td style={{...cellStyle,fontSize:11,background:grpCampo.bg}}>
@@ -7763,6 +7786,8 @@ function CarteiraView({rawRows,sess}){
                       <td style={{...cellStyle,fontSize:11,fontWeight:600,background:grpMov2.bg,borderRight:colDiv}}>{fam.carteiraD1}</td>
                       <td style={{...cellStyle,fontSize:11,fontWeight:600,color:"#6366f1",background:"rgba(99,102,241,0.04)",borderRight:colDiv}}>{fam.carteiraD0}</td>
                       <td style={{...cellStyle,fontSize:12,color:"#8b5cf6",background:grpCampo.bg}}>{fam.equipes||"—"}</td>
+                      <td onClick={e=>{e.stopPropagation();if(fam.naRuaManhaRows&&fam.naRuaManhaRows.length>0)setNaRuaModal({label:fam.familia+" — 8h30",rows:fam.naRuaManhaRows,agora:new Set((fam.naRuaRows||[]).map(osKey))});}}
+                    style={{...cellStyle,fontSize:12,color:C.textMuted,background:grpCampo.bg,cursor:fam.naRuaManha>0?"pointer":"default",textDecoration:fam.naRuaManha>0?"underline":"none",textUnderlineOffset:3}}>{fam.naRuaManha||"—"}</td>
                       <td onClick={e=>{e.stopPropagation();if(fam.naRuaRows&&fam.naRuaRows.length>0)setNaRuaModal({label:fam.familia,rows:fam.naRuaRows});}}
                         style={{...cellStyle,fontSize:12,color:C.green,background:grpCampo.bg,cursor:fam.naRuaCarteira>0?"pointer":"default",textDecoration:fam.naRuaCarteira>0?"underline":"none",textUnderlineOffset:3}}>{fam.naRuaCarteira||"—"}</td>
                       <td style={{...cellStyle,fontSize:12,background:grpCampo.bg}}>
@@ -7787,7 +7812,9 @@ function CarteiraView({rawRows,sess}){
                         <td style={{...cellStyle,fontSize:11,fontWeight:600,background:grpMov2.bg,borderRight:colDiv}}>{t.carteiraD1}</td>
                         <td style={{...cellStyle,fontSize:11,fontWeight:600,color:"#6366f1",background:"rgba(99,102,241,0.04)",borderRight:colDiv}}>{t.carteiraD0}</td>
                         <td style={{...cellStyle,fontSize:11,color:"#8b5cf6",background:grpCampo.bg}}>{t.equipes||"—"}</td>
-                        <td onClick={e=>{e.stopPropagation();if(t.naRuaRows&&t.naRuaRows.length>0)setNaRuaModal({label:t.tss,rows:t.naRuaRows});}}
+                        <td onClick={e=>{e.stopPropagation();if(t.naRuaManhaRows&&t.naRuaManhaRows.length>0)setNaRuaModal({label:t.tss+" — 8h30",rows:t.naRuaManhaRows,agora:new Set((t.naRuaRows||[]).map(osKey))});}}
+                    style={{...cellStyle,fontSize:11,color:C.textMuted,background:grpCampo.bg,cursor:t.naRuaManha>0?"pointer":"default",textDecoration:t.naRuaManha>0?"underline":"none",textUnderlineOffset:3}}>{t.naRuaManha||"—"}</td>
+                    <td onClick={e=>{e.stopPropagation();if(t.naRuaRows&&t.naRuaRows.length>0)setNaRuaModal({label:t.tss,rows:t.naRuaRows});}}
                           style={{...cellStyle,fontSize:11,color:C.green,background:grpCampo.bg,cursor:t.naRuaCarteira>0?"pointer":"default",textDecoration:t.naRuaCarteira>0?"underline":"none",textUnderlineOffset:3}}>{t.naRuaCarteira||"—"}</td>
                         <td style={{...cellStyle,fontSize:11,background:grpCampo.bg}}>
                           <span style={{padding:"2px 6px",borderRadius:4,fontSize:10,fontWeight:600,
@@ -7813,6 +7840,8 @@ function CarteiraView({rawRows,sess}){
               <td style={{...cellStyle,borderTop:`2px solid ${C.accent}`,fontWeight:800,background:grpMov2.bg,borderRight:colDiv}}>{totals.carteiraD1}</td>
               <td style={{...cellStyle,borderTop:`2px solid ${C.accent}`,fontWeight:800,color:"#6366f1",background:"rgba(99,102,241,0.04)",borderRight:colDiv}}>{totals.carteiraD0}</td>
               <td style={{...cellStyle,borderTop:`2px solid ${C.accent}`,fontWeight:800,color:"#8b5cf6",background:grpCampo.bg}}>{totals.equipes}</td>
+              <td onClick={()=>{const m=carteiraData.flatMap(r=>r.naRuaManhaRows||[]);if(m.length>0)setNaRuaModal({label:"TOTAL — 8h30",rows:m,agora:new Set(carteiraData.flatMap(r=>r.naRuaRows||[]).map(osKey))});}}
+                style={{...cellStyle,borderTop:`2px solid ${C.accent}`,fontWeight:800,color:C.textMuted,background:grpCampo.bg,cursor:totals.naRuaManha>0?"pointer":"default",textDecoration:totals.naRuaManha>0?"underline":"none",textUnderlineOffset:3}}>{totals.naRuaManha}</td>
               <td onClick={()=>{const allRows=carteiraData.flatMap(r=>r.naRuaRows||[]);if(allRows.length>0)setNaRuaModal({label:"TOTAL",rows:allRows});}}
                 style={{...cellStyle,borderTop:`2px solid ${C.accent}`,fontWeight:800,color:C.green,background:grpCampo.bg,cursor:totals.naRuaCarteira>0?"pointer":"default",textDecoration:totals.naRuaCarteira>0?"underline":"none",textUnderlineOffset:3}}>{totals.naRuaCarteira}</td>
               <td style={{...cellStyle,borderTop:`2px solid ${C.accent}`,background:grpCampo.bg}}>
