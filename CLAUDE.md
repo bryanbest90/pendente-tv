@@ -829,6 +829,44 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   e da `v_producao_sumiram`, que é copiar regra; só com a medida na
   mão. E os 3 de diferença de 10/12 continuam não listados um a um.
 
+- **A SÉRIE DO GRÁFICO SAI PRONTA, FEITA PELO ROBÔ** (`sql/producao_pronta.sql`,
+  21/12/2026). *(Bryan: o gerente viu VAZAMENTO de 20/12 com 24
+  entradas na Pendente e 21 na Produção; no print, o gráfico estava na
+  contagem antiga.)* O `producao_dia_leve.sql` tinha sido rodado em
+  12/12 (6,5 s) e de novo em 21/12 — e a função, no banco dele, levou
+  **12,1 s na primeira vez e 9,0 s na segunda**: a conta cresce com a
+  `execucao` e passou do limite de 8 s. Deixar a conta leve não
+  bastava, porque ela era refeita a cada abertura da aba.
+
+  **O molde é o das Reincidências:** a `producao_dia_refazer()` (só a
+  chave de serviço, 120 s de limite próprio) copia a `v_producao_dia`
+  para a `producao_dia_pronta`; a `producao_dia_serie()` — a MESMA que
+  o site já chamava, mesma resposta — lê a tabela, e com a tabela
+  vazia lê a view como antes. **O site não mudou.** Quem refaz: o
+  `robo-geocall` em TODA rodada (passo 15: entradas e fotos) e o
+  `robo-execucoes` às 00:30 (`comum/producao.js`). Falhando, a rodada
+  sai com código 1; função ausente é só uma linha no log.
+
+  **O 24 x 21 não era defeito de conta, era a contagem antiga:** 24 é
+  quantos foram PEDIDOS (data de inserção) e chega primeiro; 21 é
+  quantos APARECERAM na carteira entre a foto de 19/12 e a de 20/12, e
+  chega depois, por cima. Quem entra e é baixado no mesmo dia nunca
+  chega a uma foto.
+
+  **A conferência mora no arquivo e o arquivo é uma transação só:**
+  tabela igual à view linha a linha nos dois sentidos, a função como a
+  conta logada igual à view do piso em diante, e — a que pegou um
+  buraco — **a conta logada tem de ENXERGAR a tabela inteira.** Sem
+  essa, uma regra de leitura errada passava calada: a função achava a
+  tabela "vazia", caía na view e devolvia o certo, devagar, como antes
+  (foi a sabotagem 3, e ela passou na primeira versão). Quatro
+  sabotagens no teste local, todas recusadas sem deixar nada; e o
+  refazer recusa trocar uma tabela cheia por uma vazia.
+
+  **O que eu não vi: o banco dele** — quanto o refazer leva lá (deve
+  ser perto dos 12 s da view, dentro dos 120) e a primeira rodada dos
+  robôs com o passo 15.
+
 ## IDG — a aba que estava lerda
 
 - **A ABA LÊ O PERÍODO NUM PEDIDO SÓ, pela `idg_periodo(início, fim)`**
