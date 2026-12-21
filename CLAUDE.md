@@ -359,7 +359,13 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   eles não deram nenhum, e nós continuamos dando (~+1,9, a medir no
   banco com o `idg_novembro_transmissao.sql`). O NUM_OS deles tem "20"
   na frente. READEQUAR CAVALETE (1380) passou de 5 para 10 dias no
-  arquivo deles. **Nada foi mudado ainda: ele quer entender antes.**
+  arquivo deles. **Os prazos foram aplicados em 21/12/2026**
+  (`sql/isap_regua_nov2026.sql`): os 33 serviços entram na régua com o
+  prazo do arquivo DEFINITIVO e o 1380 vai a 10 dias. *(Bryan: "vamos
+  então rodar o sql dos prazos que não tínhamos e agora temos".)* O
+  nome gravado é o do GEOCALL, porque a carteira casa pelo NOME
+  (`tss_busca`) e o IDG pelo código. O expurgo de transmissão e os 704
+  ficam como estão.
 
   **A nossa regra de "início igual ao fim" FICA, mesmo quando a Sabesp
   não aplica.** *(Bryan, 21/12/2026: "o nosso está certo, mantém nossa
@@ -914,6 +920,9 @@ foto diária e no histórico, que é o que alimenta o gráfico.
 ## Prazo da carteira
 
 - **A carteira é medida pelo prazo do CONTRATO, não pelo do GEOCALL.**
+  *(Desde 21/12/2026 FRESAR/RECAPEAR, SINALIZAÇÃO, HIDRÔMETRO VAZANDO e
+  VÁLVULA DE REDE estão na régua — `sql/isap_regua_nov2026.sql` —, então
+  a lista de "fora da régua" abaixo é a de 15/10.)*
   Quem está na régua do ISAP é medido por ela, a partir da Data de
   Competência; quem não está (FRESAR/RECAPEAR, HIDRÔMETRO VAZANDO,
   SINALIZAÇÃO VIÁRIA, VÁLVULA DE REDE) fica com o prazo do GEOCALL,
