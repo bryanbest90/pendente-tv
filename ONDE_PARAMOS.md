@@ -510,10 +510,11 @@ poupa a recontagem inteira na conversa seguinte.
 
 <!-- RETRATO AUTOMATICO - nao edite daqui para baixo, o script reescreve -->
 
-_Retrato de 16/12/2026 21:00, escrito por `scripts/onde_paramos.sh`._
+_Retrato de 21/12/2026 14:19, escrito por `scripts/onde_paramos.sh`._
 
 ### Últimos 12 commits
 
+- `bb6fb7d` Santo Amaro: coluna Entradas propria (regional_entrada + gatilho), dias antes da anotacao marcados como incompletos — _16/12_
 - `6cd1ba2` Importacao manual grava tambem Santo Amaro (Importar + caixinha da regional) — _16/12_
 - `0e60435` Perfil lido com select=*: a caixinha Santo Amaro nao dependia mais de o sql das Reincidencias estar rodado — _16/12_
 - `9b37be5` Regional Santo Amaro: carteira a parte (ATO 50), so a aba Pendente, nao conta no Geral — _16/12_
@@ -525,7 +526,6 @@ _Retrato de 16/12/2026 21:00, escrito por `scripts/onde_paramos.sh`._
 - `195fc7b` Teste da IA: o Bryan confirmou as tres aprovadas errado; o 'conforme' da IA e o lado fraco — _15/12_
 - `53c943b` Teste da IA: segundo teste da v8, o lado de aprovar (32 fotos de base) — _15/12_
 - `cbf3b76` Teste da IA: o Bryan conferiu as 43 fotos do teste da v8 e concordou — _15/12_
-- `8bc2d06` Teste da IA: página de comparação do teste da v8 — _15/12_
 
 ### Arquivos de SQL, do mais novo para o mais velho
 
@@ -533,6 +533,7 @@ A data é a do último commit que mexeu no arquivo. Arquivo novo ou
 mexido e ainda não rodado no Supabase é o que costuma faltar.
 
 - `sql/reincidencias.sql` — 16/12/2026
+- `sql/regional_entrada.sql` — 16/12/2026
 - `sql/regional.sql` — 16/12/2026
 - `sql/itinerario_caixinha.sql` — 14/12/2026
 - `sql/projecao.sql` — 12/12/2026
@@ -546,20 +547,19 @@ mexido e ainda não rodado no Supabase é o que costuma faltar.
 - `sql/visual_novo.sql` — 10/12/2026
 - `sql/mapa_padrao.sql` — 10/12/2026
 - `sql/idg_periodo.sql` — 10/12/2026
-- `sql/diag_producao.sql` — 10/12/2026
 
 ### Mexido nos últimos 7 dias
 
-- `ONDE_PARAMOS.md` — 49 commits
-- `CLAUDE.md` — 46 commits
-- `src/App.jsx` — 32 commits
-- `scripts/teste_visual/teste_projecao.js` — 5 commits
-- `scripts/teste_visual/teste_sugerir.js` — 4 commits
-- `scripts/teste_visual/teste_escala.js` — 4 commits
-- `src/itinerarioDistribuir.js` — 3 commits
-- `scripts/teste_visual/teste_serie_falha.js` — 3 commits
+- `ONDE_PARAMOS.md` — 21 commits
+- `CLAUDE.md` — 21 commits
+- `src/App.jsx` — 9 commits
+- `scripts/teste_visual/teste_regional.js` — 4 commits
 - `scripts/teste_visual/teste_reincidencias.js` — 3 commits
-- `scripts/teste_visual/teste_regional.js` — 3 commits
-- `scripts/teste_visual/teste_mapa_grande.js` — 3 commits
-- `src/projecao.js` — 2 commits
+- `sql/regional.sql` — 2 commits
+- `scripts/teste_visual/teste_projecao.js` — 2 commits
+- `scripts/teste_ia/REGRA_v8.txt` — 2 commits
+- `src/relatorioAnalise.js` — 1 commits
+- `src/reincidencias.js` — 1 commits
+- `src/data/setoresVizinhos.json` — 1 commits
+- `sql/reincidencias.sql` — 1 commits
 

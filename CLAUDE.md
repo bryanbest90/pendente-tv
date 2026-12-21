@@ -345,6 +345,32 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   defeito. A conferência está no fim do arquivo: no período
   01-14/10 tem de dar ZERO expurgos de transmissão.
 
+- **NOVEMBRO/2026 CONFERIDO CONTRA O DEFINITIVO DA SABESP (21/12/2026):
+  eles 81,51, nós ~85 na tela.** A regra de julgar continua certa: nos
+  7.756 serviços que estão nas duas bases, o veredito bate em 99,77%
+  (medido SEM o expurgo de transmissão). A diferença é de QUEM ENTRA na
+  conta, em três pedaços: (1) 92 serviços que eles contam e a nossa
+  régua não tem prazo — 33 TSS, entre eles FRESAR/RECAPEAR e
+  SINALIZAÇÃO, que antes ficavam fora do ISAP (+0,89 para nós); (2) 704
+  que nós contamos e não estão no arquivo deles, 83% dentro — o mesmo
+  mistério das 103 de outubro, agora ~8% (+0,58); (3) o expurgo de
+  transmissão: no arquivo de novembro o `TEMPO_TRASMITIR` é ZERO nos
+  7.770 serviços (`DATA_CRIA_CONECTA_SERVICOS` = `DH_ACATAMENTO`), então
+  eles não deram nenhum, e nós continuamos dando (~+1,9, a medir no
+  banco com o `idg_novembro_transmissao.sql`). O NUM_OS deles tem "20"
+  na frente. READEQUAR CAVALETE (1380) passou de 5 para 10 dias no
+  arquivo deles. **Nada foi mudado ainda: ele quer entender antes.**
+
+  **A nossa regra de "início igual ao fim" FICA, mesmo quando a Sabesp
+  não aplica.** *(Bryan, 21/12/2026: "o nosso está certo, mantém nossa
+  regra, a Sabesp por algum motivo não contou essa".)* Caso: OS
+  2644280893 (LIGAÇÃO DE ESGOTO S/V, "não existe rede"). No GEOCALL
+  início e fim são 15/11 09:41; no arquivo deles o início é 04/11 13:56,
+  a hora de abertura, e ela conta FORA. A regra é a mesma dos dois lados
+  (eles deram 134 expurgos assim em novembro); o que difere é a data de
+  início no sistema deles. 230 linhas deles têm o início igual à hora em
+  que a OS apareceu no sistema — não cruzado ainda.
+
 - **O expurgo nunca tira ninguém de dentro do prazo**, só resgata quem caiu
   fora, nesta ordem: suspensão formal > início igual ao fim da execução >
   transmissão de 4 horas ou mais. Conferido em 01-15/10/2026: os 75
