@@ -7055,6 +7055,112 @@ function ProjecaoModal({rows,updatedAt,unidadeLabel,filtrado,onClose}){
   </div>;
 }
 
+/* ── Janelinha de VAZAMENTO DE ÁGUA novo (estilo MSN) ──────────
+   Lê a tabela `vazamento_alerta`, que o robô de vistoria preenche com
+   os vazamentos novos do GEOCALL (ATO 32 = Interlagos+Grajau, ATO 24 =
+   Embu Guaçu). O site só LÊ, de minuto em minuto, do NOSSO banco — não
+   fala com o GEOCALL. Cada pessoa fecha o aviso no SEU navegador
+   (`vaz-vistos-v1`), porque quem precisa ver é cada um na sua tela.
+     (Bryan, 23/12/2026: "uma janelinha estilo MSN quando sair vazamento
+      de água novo")
+   Prévia sem robô: abrir o site com ?testealerta=1 — mostra vazamentos
+   de mentira, não vêm do banco e não gravam nada. */
+function loadVistosVaz(){try{const d=localStorage.getItem("vaz-vistos-v1");return d?new Set(JSON.parse(d)):new Set();}catch{return new Set();}}
+function saveVistosVaz(s){try{localStorage.setItem("vaz-vistos-v1",JSON.stringify([...s]));}catch{}}
+const chaveVaz = a => String(a.numero_os)+"|"+String(a.tss);
+
+/* Som curto estilo "mensagem nova", sintetizado — sem arquivo para
+   hospedar. O navegador só deixa tocar depois de um clique na página;
+   no uso normal a pessoa já clicou, então sai. Na prévia, se não soar,
+   é só clicar uma vez na tela que o próximo toca. */
+function tocarPloin(){
+  try{
+    const AC=window.AudioContext||window.webkitAudioContext; if(!AC) return;
+    const ac=new AC();
+    [[784,0],[988,0.13]].forEach(([hz,t])=>{
+      const o=ac.createOscillator(), g=ac.createGain();
+      o.type="sine"; o.frequency.value=hz; o.connect(g); g.connect(ac.destination);
+      const s=ac.currentTime+t;
+      g.gain.setValueAtTime(0.0001,s);
+      g.gain.exponentialRampToValueAtTime(0.25,s+0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001,s+0.12);
+      o.start(s); o.stop(s+0.13);
+    });
+    setTimeout(()=>{try{ac.close();}catch{}},700);
+  }catch{}
+}
+
+function useVazamentoAlerta(ativo){
+  const [alertas,setAlertas]=useState([]);
+  const [vistos,setVistos]=useState(()=>loadVistosVaz());
+  const jaTocou=useRef(new Set());
+
+  useEffect(()=>{
+    if(!ativo) return;
+    let vivo=true;
+    const teste=new URLSearchParams(location.search).get("testealerta");
+    async function puxar(){
+      let linhas=[];
+      if(teste){
+        linhas=[
+          {numero_os:"TESTE0001",tss:"VAZAMENTO DE ÁGUA LEITO PAVIMENTADO",familia:"VAZAMENTO DE ÁGUA",ato:"32",endereco:"RUA DE TESTE",numero:"100",bairro:"JD TESTE",municipio:"SÃO PAULO",tempo_residual:"23h,50m",detectado_em:new Date().toISOString()},
+          {numero_os:"TESTE0002",tss:"VAZAMENTO DE ÁGUA NÃO VISÍVEL",familia:"VAZAMENTO DE ÁGUA",ato:"24",endereco:"AVENIDA DE MENTIRA",numero:"2500",bairro:"EMBU GUAÇU",municipio:"EMBU-GUAÇU",tempo_residual:"23h,10m",detectado_em:new Date().toISOString()},
+        ];
+      } else {
+        try{
+          const desde=new Date(Date.now()-12*3600*1000).toISOString();
+          const r=await fetch(SUPABASE_URL+"/rest/v1/vazamento_alerta?select=numero_os,tss,familia,ato,atc,endereco,numero,bairro,municipio,tempo_residual,detectado_em&detectado_em=gte."+desde+"&order=detectado_em.desc",{headers:HEADERS});
+          if(r.ok) linhas=await r.json();
+        }catch{}
+      }
+      if(vivo) setAlertas(Array.isArray(linhas)?linhas:[]);
+    }
+    puxar();
+    const id=setInterval(puxar,60000);   // de minuto em minuto, no NOSSO banco (barato)
+    return ()=>{vivo=false;clearInterval(id);};
+  },[ativo]);
+
+  const naTela=useMemo(()=>alertas.filter(a=>!vistos.has(chaveVaz(a))),[alertas,vistos]);
+
+  useEffect(()=>{
+    const novos=naTela.filter(a=>!jaTocou.current.has(chaveVaz(a)));
+    if(novos.length){ novos.forEach(a=>jaTocou.current.add(chaveVaz(a))); tocarPloin(); }
+  },[naTela]);
+
+  const fechar=a=>{const n=new Set(vistos);n.add(chaveVaz(a));setVistos(n);saveVistosVaz(n);};
+  const fecharTodas=()=>{const n=new Set(vistos);naTela.forEach(a=>n.add(chaveVaz(a)));setVistos(n);saveVistosVaz(n);};
+  return { alertas:naTela, fechar, fecharTodas };
+}
+
+function JanelaVazamento({alertas,fechar,fecharTodas}){
+  if(!alertas||!alertas.length) return null;
+  return (
+    <div style={{position:"fixed",right:16,bottom:16,zIndex:4000,width:340,maxWidth:"calc(100vw - 32px)",display:"flex",flexDirection:"column",gap:10,pointerEvents:"none"}}>
+      {alertas.length>1&&
+        <button onClick={fecharTodas} style={{alignSelf:"flex-end",pointerEvents:"auto",background:C.card,border:"1px solid "+C.border,borderRadius:6,padding:"3px 9px",color:C.textMuted,fontSize:11,cursor:"pointer"}}>fechar todas ({alertas.length})</button>}
+      {alertas.map(a=>(
+        <div key={chaveVaz(a)} style={{pointerEvents:"auto",background:C.card,border:"1px solid "+C.accent,borderRadius:8,boxShadow:"0 8px 24px rgba(0,0,0,0.45)",overflow:"hidden",animation:"vazEntra .35s ease, vazPisca 1.4s ease-in-out 3"}}>
+          <div style={{display:"flex",alignItems:"center",gap:8,padding:"8px 10px",background:C.accentBg,borderBottom:"1px solid "+C.border}}>
+            <span style={{fontSize:16}}>💧</span>
+            <span style={{fontSize:13,fontWeight:800,color:C.accent,flex:1}}>Vazamento de água novo</span>
+            <button onClick={()=>fechar(a)} title="fechar" style={{background:"transparent",border:"none",color:C.textMuted,fontSize:18,cursor:"pointer",lineHeight:1,padding:"0 2px"}}>×</button>
+          </div>
+          <div style={{padding:"10px 12px"}}>
+            <div style={{fontSize:14,fontWeight:700,color:C.text}}>{a.endereco}{a.numero?", "+a.numero:""}</div>
+            <div style={{fontSize:12,color:C.textMuted,marginTop:2}}>{[a.bairro,a.municipio].filter(Boolean).join(" · ")}</div>
+            <div style={{fontSize:12,color:C.textMuted,marginTop:6,display:"flex",gap:10,flexWrap:"wrap"}}>
+              <span>OS <b style={{color:C.text,fontFamily:"var(--f-num)"}}>{a.numero_os}</b></span>
+              {a.ato&&<span>ATO {a.ato}</span>}
+              {a.tempo_residual&&<span>resta {a.tempo_residual}</span>}
+            </div>
+            <div style={{fontSize:11,color:C.textDim,marginTop:6}}>{a.tss}</div>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function GasAlertModal({alerts,onIgnore,onClose}){
   const [sortCol,setSortCol]=useState("matched");
   const [sortAsc,setSortAsc]=useState(true);
@@ -14975,6 +15081,8 @@ export default function App(){
 
   // Gas alerts (usa rawRows sem filtro de unidade)
   const gas = useGasAlerts(rawRows);
+  // Janelinha de vazamento de água novo — lê a tabela do robô de vistoria.
+  const vaz = useVazamentoAlerta(!!sess);
 
   /* ── A PORTA ──────────────────────────────────────────
      O site inteiro fica atrás do login. Antes a Pendente era aberta a
@@ -15248,7 +15356,8 @@ export default function App(){
           }}/>}
         <div style={{textAlign:"center",padding:"32px 16px 16px",color:C.textDim,fontSize:11,letterSpacing:0.3,opacity:0.6}}>Desenvolvido por Bryan Mendes Deodato, todos os direitos reservados</div>
       </div>
+      <JanelaVazamento alertas={vaz.alertas} fechar={vaz.fechar} fecharTodas={vaz.fecharTodas}/>
     </div>
-    <style>{`@keyframes fadeIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}@keyframes modalIn{from{opacity:0;transform:scale(0.95)}to{opacity:1;transform:scale(1)}}@keyframes gasPulse{0%,100%{box-shadow:0 0 0 0 rgba(245,158,11,0.3)}50%{box-shadow:0 0 12px 4px rgba(245,158,11,0.15)}}@keyframes analiseFila{0%{margin-left:-30%}100%{margin-left:100%}}::-webkit-scrollbar{width:6px;height:6px}::-webkit-scrollbar-track{background:transparent}::-webkit-scrollbar-thumb{background:${C.border};border-radius:3px}`}</style>
+    <style>{`@keyframes fadeIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}@keyframes modalIn{from{opacity:0;transform:scale(0.95)}to{opacity:1;transform:scale(1)}}@keyframes gasPulse{0%,100%{box-shadow:0 0 0 0 rgba(245,158,11,0.3)}50%{box-shadow:0 0 12px 4px rgba(245,158,11,0.15)}}@keyframes analiseFila{0%{margin-left:-30%}100%{margin-left:100%}}@keyframes vazEntra{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:translateY(0)}}@keyframes vazPisca{0%,100%{box-shadow:0 8px 24px rgba(0,0,0,0.45)}50%{box-shadow:0 0 16px 4px var(--c-accent)}}::-webkit-scrollbar{width:6px;height:6px}::-webkit-scrollbar-track{background:transparent}::-webkit-scrollbar-thumb{background:${C.border};border-radius:3px}`}</style>
   </div></SessaoCtx.Provider>;
 }

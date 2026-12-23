@@ -301,6 +301,53 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   Teste: `scripts/teste_visual/teste_carteira_8h30.js` (sabotado sem a
   foto de ontem: acusou).
 
+## Aviso de vazamento de água novo (janelinha)
+
+- **A JANELINHA ESTILO MSN ACENDE QUANDO SAI VAZAMENTO DE ÁGUA NOVO.**
+  *(Bryan, 23/12/2026: o vazamento de água tem prazo curto (24h) e
+  muitas vezes o caminhão chega e não é água — é esgoto, ou coisa de
+  moto. A empresa contratou um vistoriador que vai antes e manda foto/
+  vídeo pelo whatsapp; o problema é organizar o vistoriador para correr
+  antes, e as pessoas não olham quando sai serviço novo. "Uma janelinha
+  estilo MSN quando sair vazamento de água novo".)* Fica no canto
+  inferior direito (`JanelaVazamento`), pisca, toca um som curto
+  sintetizado (`tocarPloin`, sem arquivo para hospedar) e cada pessoa
+  fecha no SEU navegador (`vaz-vistos-v1`) — quem precisa ver é cada um
+  na sua tela. Prévia sem robô: `?testealerta=1` (dois vazamentos de
+  mentira, não vêm do banco).
+
+- **O SITE LÊ O NOSSO BANCO DE MINUTO EM MINUTO, NÃO O GEOCALL.**
+  `useVazamentoAlerta` pede a `vazamento_alerta`
+  (`sql/vazamento_alerta.sql`) a cada 60 s — é o nosso Supabase, barato.
+  O robô (ainda não feito) é quem fala com o GEOCALL e grava os
+  vazamentos novos ali. Separar os dois "de 1 em 1 minuto" é o ponto:
+  a RESPOSTA (a janelinha) é de minuto em minuto no nosso banco; a
+  NOTÍCIA (vazamento novo) depende da rodada do robô. A tabela tem
+  leitura só para conta liberada (anon não lê); grava a chave de
+  serviço. Conferido num navegador
+  (`scripts/teste_visual/teste_vazamento_alerta.js`, prévia + caminho
+  do banco + vazio; sabotado, acusou) e o SQL num Postgres local.
+
+- **O ROBÔ DE VISTORIA — AINDA NÃO FEITO, decisões já tomadas.** Ideia
+  do Bryan: um robô que olha o GEOCALL e compara com o nosso pendente,
+  achando vazamento de água novo. *(23/12/2026.)*
+  - **Conta 40043** (a que enxerga o pendente, inclusive serviço que o
+    login dele não vê). O caminho: seleciona **ATO 32** (Interlagos +
+    Grajau), lê a lista SEM exportar, compara; depois **ATO 24** (Embu
+    Guaçu), compara; vazamento novo → grava na `vazamento_alerta`.
+  - **O PERIGO é a conta compartilhada:** o `robo-geocall` do pendente
+    já usa a 40043 de hora em hora, e duas sessões do GEOCALL na mesma
+    conta brigam (o `Ajax Exception` de 26/11). O robô novo **não pode
+    estar no GEOCALL ao mesmo tempo** que a rodada do pendente. A saída
+    combinada: entrar na fila do orquestrador (que já roda um de cada
+    vez) e ceder a vez nos ~18 min da rodada do pendente — assim ele
+    não depende do DADO do pendente, só é educado com a conta. Ainda a
+    decidir com ele: orquestrador serializando vs. o robô pular a
+    janela da rodada sozinho.
+  - **Não escreve na carteira (`pendente_os`)** — só na
+    `vazamento_alerta`. E o caminho dos cliques sai do ESPIÃO (o Bryan
+    navega à mão, o robô lê), não de adivinhar pela tela.
+
 ## IDG / ISAP
 
 - **A conta do IDG foi decifrada da planilha ISAP e conferida contra ela.**
