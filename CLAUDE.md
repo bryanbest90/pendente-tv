@@ -610,6 +610,31 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   4. **O NOME DO VISTORIADOR POR EXTENSO** no cartão vistoriado
      ("Vistoriador: NOME · data").
 
+- **O SERVIÇO TEM DONO: DOIS VISTORIADORES NÃO PEGAM O MESMO**
+  (`sql/vistoria_trava.sql`, roda depois do `vistoria.sql`). *(Bryan,
+  24/12/2026, 19:15: "o que podemos fazer para dois vistoriadores não
+  pegarem o mesmo serviço?")* Na primeira versão o "Estou indo" do
+  segundo passava por cima do primeiro, calado, e qualquer um desfazia
+  ou concluía o serviço do outro. **Quem manda é o BANCO:** o primeiro
+  que toca fica (a trava é o `WHERE acatado_por IS NULL OR = eu` do
+  próprio UPDATE — dois toques no mesmo segundo esperam um pelo outro
+  na linha); o segundo recebe "FULANO já pegou este serviço"; só quem
+  pegou solta ou conclui; serviço que ninguém pegou pode ser concluído
+  direto; corrigir vistoria pronta é de quem a fez. **O administrador
+  solta e corrige o de qualquer um** — é a saída para o vistoriador que
+  pega e some (escolha minha; não há prazo que solte sozinho).
+
+  Na tela: a recusa vira uma faixa âmbar em cima da lista e a lista é
+  relida na hora; o serviço que está com outro mostra "Este serviço
+  está com FULANO", sem formulário (o admin vê "soltar para outro
+  pegar"); e a lista é relida quando a tela volta do mapa ou do
+  telefone, sem esperar o minuto. **Desfazer a trava: rodar de novo o
+  `sql/vistoria.sql`.** Testado no Postgres local caso a caso e com
+  DUAS sessões tocando ao mesmo tempo (a segunda esperou e foi
+  recusada). **A foto não tem essa trava:** quem tem a caixinha ainda
+  consegue, pelo banco, subir foto no serviço de outro — a tela não
+  oferece.
+
 - **OS ARQUIVOS:** `sql/vistoria.sql` (uma transação; colunas de
   estado na `vazamento_alerta`, tabela `vistoria_foto`, pasta privada
   `vistoria-fotos`, as funções `vistoria_acatar` e `vistoria_concluir`,
@@ -629,7 +654,7 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   recusas uma a uma (anônimo, conta sem caixinha, escritório tentando
   agir, concluir sem foto / sem veículo / com valor inválido); a conta
   (26 verificações); e as telas num navegador com banco de mentira que
-  guarda estado (`scripts/teste_visual/teste_vistoria.js`, 53
+  guarda estado (`scripts/teste_visual/teste_vistoria.js`, 63
   verificações: escritório, vistoriador em tela de celular do começo
   ao fim, banco sem o SQL, e o anúncio que não repete). **Não vi: nada
   no banco dele, a câmera de um celular de verdade, nem o robô novo no

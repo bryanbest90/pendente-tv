@@ -7246,12 +7246,12 @@ const fmtQuando=iso=>{try{const d=new Date(iso),p=n=>String(n).padStart(2,"0");r
 const botaoVist=(ativo,cor)=>({flex:"1 1 0",minWidth:96,minHeight:46,padding:"10px 12px",borderRadius:8,fontSize:14,fontWeight:700,cursor:"pointer",fontFamily:FONTE_UI,
   border:"1px solid "+(ativo?cor:C.border),background:ativo?A(cor,"22"):C.cardAlt,color:ativo?cor:C.text});
 
-function VistoriaCartao({a,fotos,urls,podeAgir,semEstado,teste,sess,rows,aoMudar,aoAcatar}){
+function VistoriaCartao({a,fotos,urls,podeAgir,semEstado,teste,sess,rows,aoMudar,aoAcatar,aoAviso}){
   const est=estadoDe(a), cor=C[COR_ESTADO[est]], resta=restaDe(a);
   /* O acatado já nasce ABERTO para quem age: é o serviço em que o
      vistoriador está trabalhando, e ao tocar em "Estou indo" o cartão
      muda de aba (é desenhado de novo) — fechado, ele teria de procurar. */
-  const [aberto,setAberto]=useState(()=>est==="acatado"&&podeAgir&&!semEstado&&!teste);
+  const [aberto,setAberto]=useState(()=>est==="acatado"&&podeAgir&&!semEstado&&!teste&&String(a.acatado_por||"")===String(idDaSessao(sess)||"-"));
   const [editando,setEditando]=useState(false);
   const [resultado,setResultado]=useState(a.resultado||"");
   const [veiculo,setVeiculo]=useState(a.veiculo||"");
@@ -7259,7 +7259,17 @@ function VistoriaCartao({a,fotos,urls,podeAgir,semEstado,teste,sess,rows,aoMudar
   const [ocupado,setOcupado]=useState("");
   const [msg,setMsg]=useState(null);   // {erro?, texto}
   const agir=podeAgir&&!semEstado&&!teste;
-  const formAberto=agir&&(aguardando(a)||editando);
+  /* O SERVIÇO TEM DONO. (Bryan, 24/12/2026: "o que podemos fazer para
+     dois vistoriadores não pegarem o mesmo serviço?") Quem manda é o
+     banco (sql/vistoria_trava.sql): o primeiro que toca fica, o segundo
+     é recusado. A tela só acompanha: no serviço que OUTRO pegou não há
+     formulário; o administrador vê um "soltar", para o vistoriador que
+     pegou e sumiu. */
+  const meuId=idDaSessao(sess);
+  const deOutro=(est==="acatado"&&!!a.acatado_por&&String(a.acatado_por)!==String(meuId||"-"))
+              ||(est==="vistoriado"&&!!a.vistoriado_por&&String(a.vistoriado_por)!==String(meuId||"-"));
+  const souAdmin=!!sess?.perfil?.admin;
+  const formAberto=agir&&(aguardando(a)||editando)&&!(deOutro&&est==="acatado");
   const fazer=async(rotulo,fn)=>{ setOcupado(rotulo); setMsg(null); try{ await fn(); }catch(e){ setMsg({erro:true,texto:e.message||String(e)}); } setOcupado(""); };
 
   const enviarFotos=ev=>{
@@ -7361,8 +7371,15 @@ function VistoriaCartao({a,fotos,urls,podeAgir,semEstado,teste,sess,rows,aoMudar
           </div>
         </div>}
 
+        {agir&&est==="acatado"&&deOutro&&<div data-de-outro style={{marginTop:12,fontSize:13,color:C.textMuted}}>
+          Este serviço está com <b style={{color:C.text}}>{a.acatado_nome||"outro vistoriador"}</b> desde {fmtQuando(a.acatado_em)}.
+          {souAdmin&&<> <button onClick={()=>fazer("soltando…",async()=>{await acatar(a,true);await aoMudar();})} disabled={!!ocupado} style={{background:"none",border:"none",color:C.accent,cursor:"pointer",fontSize:13,padding:0,textDecoration:"underline"}}>soltar para outro pegar</button></>}
+        </div>}
         {formAberto&&<div style={{marginTop:14,display:"flex",flexDirection:"column",gap:12}}>
-          {est==="pendente"&&<button onClick={()=>fazer("marcando…",async()=>{await acatar(a);await aoMudar();if(aoAcatar)aoAcatar();})} disabled={!!ocupado} style={{...botaoVist(false,C.accent),flex:"none",borderColor:C.accent,color:C.accent}}>🚗 Estou indo</button>}
+          {est==="pendente"&&<button onClick={()=>fazer("marcando…",async()=>{
+              try{ await acatar(a); }
+              catch(e){ if(aoAviso) aoAviso(e.message||String(e)); await aoMudar(); throw e; }
+              await aoMudar(); if(aoAcatar)aoAcatar(); })} disabled={!!ocupado} style={{...botaoVist(false,C.accent),flex:"none",borderColor:C.accent,color:C.accent}}>🚗 Estou indo</button>}
           {est==="acatado"&&<div style={{fontSize:13,color:C.textMuted}}>A caminho desde {fmtQuando(a.acatado_em)} ({a.acatado_nome||"—"}) · <button onClick={()=>fazer("desfazendo…",async()=>{await acatar(a,true);await aoMudar();})} disabled={!!ocupado} style={{background:"none",border:"none",color:C.accent,cursor:"pointer",fontSize:13,padding:0,textDecoration:"underline"}}>não vou mais</button></div>}
           <div>
             <div style={{fontSize:12,fontWeight:700,color:C.textMuted,marginBottom:6,letterSpacing:"0.04em"}}>O QUE É?</div>
@@ -7385,7 +7402,7 @@ function VistoriaCartao({a,fotos,urls,podeAgir,semEstado,teste,sess,rows,aoMudar
           {editando&&<button onClick={()=>{setEditando(false);setResultado(a.resultado||"");setVeiculo(a.veiculo||"");setObs(a.observacao||"");}} style={{background:"none",border:"none",color:C.textMuted,cursor:"pointer",fontSize:13}}>cancelar a correção</button>}
         </div>}
 
-        {agir&&est==="vistoriado"&&!editando&&<button onClick={()=>setEditando(true)} style={{marginTop:10,background:"none",border:"none",color:C.accent,cursor:"pointer",fontSize:13,padding:0,textDecoration:"underline"}}>corrigir esta vistoria</button>}
+        {agir&&est==="vistoriado"&&!editando&&(!deOutro||souAdmin)&&<button onClick={()=>setEditando(true)} style={{marginTop:10,background:"none",border:"none",color:C.accent,cursor:"pointer",fontSize:13,padding:0,textDecoration:"underline"}}>corrigir esta vistoria</button>}
         {ocupado&&!formAberto&&<div style={{marginTop:8,fontSize:13,color:C.textMuted}}>{ocupado}</div>}
         {msg&&<div style={{marginTop:10,padding:"8px 10px",borderRadius:6,fontSize:13,background:msg.erro?C.redBg:C.greenBg,border:"1px solid "+(msg.erro?C.redBorder:C.greenBorder),color:msg.erro?C.red:C.green}}>{msg.texto}</div>}
       </div>}
@@ -7401,6 +7418,15 @@ function VistoriaTela({vist,sess,rows,particular,aoFechar,aoSair,aoGravarNota}){
   const [fotos,setFotos]=useState([]);
   const [urls,setUrls]=useState({});
   const [erroFotos,setErroFotos]=useState("");
+  const [aviso,setAviso]=useState("");
+  /* Voltou para a tela (o celular estava no mapa, no telefone): relê a
+     lista na hora, em vez de esperar o minuto — é quando o serviço que
+     outro pegou ainda estaria aparecendo. */
+  useEffect(()=>{ const f=()=>{ if(document.visibilityState==="visible") vist.recarregar(); };
+    document.addEventListener("visibilitychange",f); window.addEventListener("focus",f);
+    return ()=>{ document.removeEventListener("visibilitychange",f); window.removeEventListener("focus",f); };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[vist.recarregar]);
   /* TRÊS ABAS: Aguardando (ninguém pegou) · Acatados · Vistoriados.
      (Bryan, 24/12/2026: "ter a aba Acatados e essa PARA O VISTORIADOR, ser
      particular, para um não ficar vendo o do outro".) Para o login que só
@@ -7452,10 +7478,11 @@ function VistoriaTela({vist,sess,rows,particular,aoFechar,aoSair,aoGravarNota}){
         {vist.teste&&<div style={{padding:"8px 10px",borderRadius:6,fontSize:13,background:C.amberBg,border:"1px solid "+C.amber,color:C.amber}}>Prévia com vazamentos de mentira (?testealerta=1). Os botões de agir ficam desligados.</div>}
         {vist.semEstado&&<div style={{padding:"8px 10px",borderRadius:6,fontSize:13,background:C.amberBg,border:"1px solid "+C.amber,color:C.amber}}>A vistoria ainda não foi instalada no banco (sql/vistoria.sql). Por enquanto esta lista só mostra os vazamentos das últimas 12 horas, sem estado e sem botões.</div>}
         {vist.erro&&<div style={{padding:"8px 10px",borderRadius:6,fontSize:13,background:C.redBg,border:"1px solid "+C.redBorder,color:C.red}}>{vist.erro} <button onClick={vist.recarregar} style={{background:"none",border:"none",color:C.red,textDecoration:"underline",cursor:"pointer",fontSize:13}}>tentar de novo</button></div>}
+        {aviso&&<div data-aviso-vist onClick={()=>setAviso("")} style={{padding:"10px 12px",borderRadius:6,fontSize:14,fontWeight:700,background:C.amberBg||C.redBg,border:"1px solid "+(C.amber||C.red),color:C.amber||C.red,cursor:"pointer"}}>{aviso} <span style={{fontWeight:400,opacity:.8}}>· a lista foi atualizada · toque para fechar</span></div>}
         {erroFotos&&<div style={{padding:"8px 10px",borderRadius:6,fontSize:13,background:C.redBg,border:"1px solid "+C.redBorder,color:C.red}}>{erroFotos}</div>}
         {!vist.lido&&!vist.erro&&<div style={{padding:24,textAlign:"center",color:C.textMuted}}>Lendo os vazamentos…</div>}
         {vist.lido&&!visiveis.length&&<div style={{padding:32,textAlign:"center",color:C.textMuted,fontSize:15}}>{filtro==="aguardando"?"Nenhum vazamento aguardando vistoria.":"Nenhuma vistoria feita nos últimos 3 dias."}</div>}
-        {visiveis.map(a=><VistoriaCartao key={chaveVist(a)} a={a} fotos={fotosDe(a)} urls={urls} podeAgir={podeAgir} semEstado={vist.semEstado} teste={vist.teste} sess={sess} rows={rows} aoMudar={aoMudar} aoAcatar={()=>setFiltro("acatado")}/>)}
+        {visiveis.map(a=><VistoriaCartao key={chaveVist(a)} a={a} fotos={fotosDe(a)} urls={urls} podeAgir={podeAgir} semEstado={vist.semEstado} teste={vist.teste} sess={sess} rows={rows} aoMudar={aoMudar} aoAcatar={()=>{setAviso("");setFiltro("acatado");}} aoAviso={setAviso}/>)}
         {c.fechado>0&&filtro==="aguardando"&&<div style={{fontSize:12,color:C.textDim,textAlign:"center",marginTop:6}}>{c.fechado} saíram da lista do GEOCALL sem vistoria e não aparecem aqui.</div>}
       </div>
     </div>

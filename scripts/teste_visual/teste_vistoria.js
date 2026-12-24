@@ -24,7 +24,7 @@ const base = () => [
 ];
 const CARTEIRA = [{ 'Número OS':'111', 'TSS':TSS_CART, 'Família':'VAZAMENTO DE ÁGUA', 'Endereço':'RUA DA PENDENTE', 'Número':'10', 'Bairro':'JD UM', 'Município':'SÃO PAULO', 'ATC':'923', 'Tempo Residual':'5h,0m', 'Status da OS':'Planejada' }];
 
-async function abrir({ perfil, semEstado=false, viewport={width:1400,height:900}, guardado=null, pre=null } = {}){
+async function abrir({ perfil, semEstado=false, viewport={width:1400,height:900}, guardado=null, pre=null, corrida=false } = {}){
   const b = await chromium.launch();
   const ctx = await b.newContext({ viewport });
   const page = await ctx.newPage(); const erros=[]; page.on('pageerror',e=>erros.push(e.message));
@@ -46,7 +46,11 @@ async function abrir({ perfil, semEstado=false, viewport={width:1400,height:900}
       if(semEstado) return j(banco.vaz.map(({acatado_em,acatado_nome,vistoriado_em,vistoriado_nome,resultado,observacao,fechado_em,prazo_em,...r})=>r));
       return j(banco.vaz);
     }
-    if(n==='vistoria_acatar'){ const a=banco.vaz.find(x=>x.numero_os===corpo.p_os); a.acatado_em=corpo.p_desfazer?null:new Date().toISOString(); a.acatado_nome=corpo.p_desfazer?null:'PESSOA TESTE'; a.acatado_por=corpo.p_desfazer?null:'u-1'; return j(a); }
+    if(n==='vistoria_acatar'){ const a=banco.vaz.find(x=>x.numero_os===corpo.p_os);
+      // o banco de verdade recusa quando outro já pegou (sql/vistoria_trava.sql)
+      if(corrida && !corpo.p_desfazer && !a.acatado_por){ a.acatado_em=new Date().toISOString(); a.acatado_por='u-9'; a.acatado_nome='OUTRO'; }
+      if(!corpo.p_desfazer && a.acatado_por && a.acatado_por!=='u-1') return j({code:'P0001',message:a.acatado_nome+' já pegou este serviço'},400);
+      if(corpo.p_desfazer && a.acatado_por!=='u-1' && !perfil.admin) return j({code:'P0001',message:'só '+a.acatado_nome+' (ou um administrador) pode soltar este serviço'},400); a.acatado_em=corpo.p_desfazer?null:new Date().toISOString(); a.acatado_nome=corpo.p_desfazer?null:'PESSOA TESTE'; a.acatado_por=corpo.p_desfazer?null:'u-1'; return j(a); }
     if(n==='vistoria_concluir'){ const a=banco.vaz.find(x=>x.numero_os===corpo.p_os);
       if(!banco.fotos.some(f=>f.numero_os===corpo.p_os)) return j({code:'22023',message:'envie ao menos uma foto antes de concluir'},400);
       Object.assign(a,{resultado:corpo.p_resultado,veiculo:corpo.p_veiculo,observacao:corpo.p_observacao,vistoriado_em:new Date().toISOString(),vistoriado_nome:'PESSOA TESTE'}); return j(a); }
@@ -162,6 +166,38 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
     const pisca2 = await r.page.locator('button[title="Abrir as vistorias"]').evaluate(e=>getComputedStyle(e).animationIterationCount);
     ok(!/3/.test(pisca2), 'recarregando com o mesmo vazamento, NÃO pisca de novo — '+pisca2);
     await r.b.close(); }
+
+  console.log('\nF. dois vistoriadores no mesmo serviço: o segundo é recusado e VÊ por quê');
+  { const { b, page, erros, banco } = await abrir({ perfil:{ pode_vistoria:true }, viewport:{width:390,height:844}, corrida:true });
+    const c = page.locator('[data-vist="111"]');
+    await c.locator('> button').click(); await page.waitForTimeout(200);
+    await c.locator('button:has-text("Estou indo")').click(); await page.waitForTimeout(900);
+    const av = page.locator('[data-aviso-vist]');
+    ok(await av.count()===1 && /OUTRO já pegou este serviço/.test(await av.innerText()), 'aparece o aviso "OUTRO já pegou este serviço" — '+(await av.innerText().catch(()=>'(sem aviso)')).slice(0,60));
+    ok(await page.locator('[data-vist="111"]').count()===0, 'e o serviço some da lista dele na hora (não espera o minuto)');
+    ok(/Meus acatados\s*0/.test(await page.locator('button:has-text("Meus acatados")').innerText()), 'não entrou em "Meus acatados"');
+    ok(banco.vaz.find(x=>x.numero_os==='111').acatado_nome==='OUTRO', 'o dono continua sendo quem pegou primeiro');
+    ok(!erros.length, 'sem erro de página '+erros.join(' | '));
+    await b.close(); }
+
+  console.log('\nG. serviço que está com outro: quem age não mexe; o administrador solta');
+  { const { b, page } = await abrir({ perfil:{ pode_vistoria:true, pode_carteira:true } });
+    await page.locator('button[title="Abrir as vistorias"]').click(); await page.waitForTimeout(400);
+    await page.locator('button:has-text("Acatados")').click(); await page.waitForTimeout(200);
+    const c = page.locator('[data-vist="222"]'); await c.locator('> button').click(); await page.waitForTimeout(200);
+    ok(/Este serviço está com\s*OUTRO/.test(await c.innerText()), 'quem não é o dono lê "Este serviço está com OUTRO"');
+    ok(await c.locator('[data-foto]').count()===0 && await c.locator('text=Para concluir').count()===0 && await c.locator('text=não vou mais').count()===0, 'sem foto, sem concluir, sem "não vou mais"');
+    ok(await c.locator('text=soltar para outro pegar').count()===0, 'e, não sendo administrador, sem "soltar"');
+    await b.close(); }
+  { const { b, page, banco } = await abrir({ perfil:{ admin:true, pode_vistoria:true, pode_carteira:true } });
+    await page.locator('button[title="Abrir as vistorias"]').click(); await page.waitForTimeout(400);
+    await page.locator('button:has-text("Acatados")').click(); await page.waitForTimeout(200);
+    const c = page.locator('[data-vist="222"]'); await c.locator('> button').click(); await page.waitForTimeout(200);
+    await c.locator('button:has-text("soltar para outro pegar")').click(); await page.waitForTimeout(900);
+    ok(!banco.vaz.find(x=>x.numero_os==='222').acatado_em, 'o administrador solta o serviço do vistoriador que sumiu');
+    await page.locator('button:has-text("Aguardando")').click(); await page.waitForTimeout(200);
+    ok(await page.locator('[data-vist="222"]').count()===1, 'e ele volta para "Aguardando"');
+    await b.close(); }
 
   console.log('\nE. as fotos da vistoria na observação do Pendente');
   { const { b, page, erros } = await abrir({ perfil:{ pode_carteira:true }, pre: bc=>{
