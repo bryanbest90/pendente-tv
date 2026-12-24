@@ -414,13 +414,208 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   - **A Longitude/Latitude do GEOCALL continua sendo LIDA no detalhe,
     mas não é usada para o mapa** — serve no máximo de conferência. Não
     gravar ela em `latitude`/`longitude`.
-  - **AINDA A FAZER: a NAVEGAÇÃO do robô** — escolher ATO/filtro e rodar
-    a busca, e abrir o "Visualizar OS" de uma OS. É a parte dos cliques
-    no GeneXus (que não respondem a `el.click()`, precisam de
-    `frame.click`). A ideia mais barata é uma **pesquisa salva**
-    ("Vazamento ATO 32" / "ATO 24") com os filtros dentro, para o robô
-    só escolher e rodar. Isso se faz na nuvem (Node + puppeteer + conta
-    40043), com o espião de lá — não dá para montar do PC dele sem Node.
+  - **A LEITURA: o DETALHE está PROVADO; a LISTA teve os índices
+    CORRIGIDOS em 24/12/2026 contra a tela real.**
+    `robos-pendente-tv/robo-vistoria/leitura.js`. É só DOM
+    (querySelector/textContent), de propósito: o mesmo código roda
+    dentro do `page.evaluate` do puppeteer. O DETALHE
+    (`lerDadosOS`/`paraAlerta`) lê por `label.Lab` → primeiro `.f` do
+    mesmo `td`, conferido contra HTML real (OS 26119584583).
+
+    **A LISTA eu tinha ERRADO, e o método foi pior que o erro:** testei
+    `lerLinhasDaLista` contra uma `<table>` que EU montei, com os índices
+    que eu supus (2/5/9/13) — tabela de mentira não tinha como denunciar
+    o chute. Lido na tela real (24/12), a verdade é:
+    - **A grade de dados vive num FRAME** (o GEOCALL é frames). Ler
+      `document.querySelector('.tvGrid')` no topo acha a grade-MODELO
+      vazia. Tem de varrer `window.frames` (recursivo) e pegar a grade
+      com linhas de dado. O espião já fazia isso (`pagina.frames()`).
+    - **O cabeçalho da grade de dados vem VAZIO** (o título fica numa
+      grade separada), então a coluna é por POSIÇÃO do `<td>`, não por
+      texto do cabeçalho. Confirmado nas células reais:
+      **OS = 4** (número + serviço + endereço grudados, sem separador),
+      Fornecimento = 5, Unidade = 6, **Competência = 7**,
+      **Status OS = 9**, **Status Operação = 10**,
+      **Descrição TSS = 11** (nome limpo), **Prazo = 14**,
+      **Tempo Residual = 15**. (Os índices do espião eram +2 menores —
+      ele colapsava as duas células vazias da frente.)
+    - **Entre uma linha de dado e outra há linha VAZIA** (149 tr para 49
+      serviços de verdade): pula-se quem não tem OS na col 4.
+    **REESCRITO E PROVADO em 24/12** contra esse layout real (`leitura.js`,
+    `teste_leitura.js`): `gradeComDados` pega a tvGrid com mais linhas de
+    dado (robusto se houver a grade-modelo junto), os índices são 4/7/9/
+    10/11/14/15, e o teste tem as duas armadilhas dentro (grade-modelo ao
+    lado + linhas vazias no meio). **A seleção do FRAME é do robô**
+    (puppeteer: `page.frames()` → o frame cujo document tem a grade com
+    dados); `lerLinhasDaLista` recebe o document já certo.
+  - **O CENSO DA FAMÍLIA (24/12/2026, ATO 32): 5 serviços.** VAZAMENTO DE
+    AGUA LEITO PAVIMENTADO (22), NO PASSEIO (18), COM INFILTRAÇÃO (5),
+    TROCAR RAMAL DE AGUA (2), HIDRANTE VAZANDO (2). A regra `ehAgua`
+    acende para qualquer **"VAZAMENTO DE AGUA…"** (pega os três e um
+    vazamento novo sozinho) mais o que estiver em `SERVICOS_EXTRA`
+    (hoje vazio). TROCAR RAMAL fica de fora (decidido). **HIDRANTE
+    VAZANDO também fica de fora** *(Bryan, 24/12/2026: "hidrante vazando
+    não precisa também, igual troca de ramal de água")* — não há o que
+    vistoriar. `SERVICOS_EXTRA` fica VAZIO: só "VAZAMENTO DE AGUA…"
+    acende a janelinha. **(NÃO é mais "a confirmar" o censo — a lista
+    está completa, e as duas exceções estão decididas.)**
+  - **O FILTRO É A FAMÍLIA, NA TELA PESQUISA OS, e funciona.** *(Bryan,
+    23/12/2026, com a print: "o filtro é em Família sim, e lá tem
+    vazamento de água e vem todos os serviços que vemos nessa família
+    no nosso projeto".)* A tela tem um campo **Família** (`VAZAMENTO DE
+    ÁGUA`) que filtra no nível da base e traz todos os serviços da
+    família. **NÃO confundir com a Família do DETALHE de uma OS, que
+    pode vir VAZIA** (`<div class="f">&nbsp;</div>`) — é exibição
+    daquele OS e NÃO tem relação com o filtro da busca. Eu troquei um
+    pelo outro e quase escrevi que filtrar por família era perigoso:
+    não é. Com o filtro ligado a lista vem pequena e some o risco do
+    corte das 3.000 linhas da tela. A busca salva ("Vazamento ATO 32" /
+    "ATO 24") leva ATO + Família + Status dentro.
+  - **SÓ O VAZAMENTO ACENDE A JANELINHA; TROCA DE RAMAL NÃO.** *(Bryan,
+    23/12/2026: "troca de ramal não entra mesmo, porque não tem o que
+    vistoriar, a sabesp quer que troque o ramal, então não é preciso
+    vistoria".)* A família VAZAMENTO DE ÁGUA traz também serviços que
+    não são o vazamento em si (TROCAR RAMAL DE ÁGUA apareceu na
+    amostra). O filtro da busca traz a família inteira; o `ehAgua` no
+    código (col 11 começa com "VAZAMENTO DE AGUA") deixa só o vazamento
+    e joga fora a troca de ramal — por isso ele FICA. **O CENSO FOI
+    FEITO em 24/12 (5 serviços) — ver acima; TROCAR RAMAL e HIDRANTE
+    VAZANDO ficam de fora (decidido pelo Bryan em 24/12), nada mais
+    em aberto no censo.**
+    Testado contra a lista real de 23/12 (6 água de 7 linhas) e o
+    detalhe real (OS 26119584583: Endereço RUA MANGA NATAL, PDE
+    0445497688, Longitude/Latitude do GEOCALL lidas só para conferência,
+    sem virar `latitude`/`longitude`).
+  - **A NAVEGAÇÃO ESTÁ FEITA E PROVADA NO GEOCALL (24/12/2026)**, no
+    `robos-pendente-tv/robo-vistoria/index.js`, e roda na nuvem pelo
+    `nuvem/vistoria.sh` (sem argumento NÃO grava; `gravar` grava; `32`/`24`
+    escolhe um ATO). O caminho: login 40043 → Lista OS → Pesquisa OS →
+    unidade OSM → ATO (`<select name="_lyXSABAINDIDATO_XSABAETE">`, opção
+    que começa com "32 ") → Família (lápis + arrasto + Ok, igual ao
+    Status) → Status da OS (os 7 do robô do pendente) → Busca → lista →
+    botão **"Visualizar OS" da própria linha** (`button[tooltip="Visualizar
+    OS"]`, sem menu; detalhe em 0,7 s) → aba **"Fecha"** para voltar.
+
+    **O QUE CUSTOU RODADA, e não deve voltar:**
+    - *(Bryan, 24/12: "quantas mil vezes eu vou precisar fazer essa
+      porra?", "se vira aí", "veja como o outro robô faz".)* Eu pedi a ele
+      captura de console tela por tela quando **o robô do pendente já
+      fazia 80% do caminho** com a mesma conta. O certo foi escrever um
+      ensaio que entra sozinho e despeja no log o que a tela tem, e ele
+      só roda UM comando. **Antes de pedir passo manual: olhar o que os
+      robôs já fazem.**
+    - **Depois de soltar um item na janelinha de escolha, ela é
+      REDESENHADA.** Clicar o Ok no mesmo segundo falha (o botão é
+      trocado, ou nem existe). O robô do pendente espera 1,5 s ali — é
+      por isso que o dele funciona.
+    - **Função que roda "em algum frame" devolve `null` quando o frame
+      não tem a coisa.** Devolvi um objeto (`{n:0}`) e a procura do Ok
+      parava no primeiro frame: "0 na página" com o botão na tela.
+    - **A célula da OS pode começar com "Etapa "** ("Etapa
+      2651900482VAZAMENTO…"): o leitor pulava (46 na tela, 43 lidas), e
+      duas das três eram vazamento. Corrigido no `leitura.js`, com teste.
+    - **O arrasto do "Planejada" falhou numa rodada** (entrou o
+      "Planejável" no lugar). Agora espera a posição parar, confere quem
+      entrou e repete até 3 passadas; faltando status, não busca.
+      **SUSPEITA NÃO CONFERIDA: o robô do pendente usa o mesmo arrasto,
+      na mesma ordem, SEM conferir** — a carteira de hora em hora pode
+      estar saindo sem as OS "Planejada" em algumas rodadas. Não mexi.
+
+    **A SEMENTE (escolha minha, ele ainda não disse sim):** na primeira
+    vez de cada ATO a tabela está vazia e todo vazamento aberto seria
+    "novo" (43 janelinhas de uma vez). Na semente cada um entra com
+    `detectado_em` = a Data de Competência (dado de verdade, não hora
+    inventada); o site mostra 12 h, então só os pedidos recentes acendem
+    e só esses têm o detalhe aberto. Depois da semente, novo = agora.
+
+    **O ponto do mapa** sai da `ligacao` pelo PDE (com e sem o zero da
+    frente), convertido pelo `utm.js` (escrito à mão, conferido contra o
+    pyproj: erro < 1 cm); fora da região do polo vira nulo.
+
+    **O QUE NUNCA RODOU NO GEOCALL:** a volta para o filtro entre o ATO
+    32 e o 24 (aba "Filtro", só vista escrita), a lista VAZIA (não sei
+    como a tela escreve), a leitura da `ligacao` e a gravação. E **não
+    está agendado**: roda à mão. Como vai rodar sozinho (de quantos em
+    quantos minutos, sessão aberta ou login por rodada) está em aberto.
+
+## Vistoria de vazamento (a telinha do vistoriador)
+
+- **ISTO SUBSTITUI A JANELINHA POR VAZAMENTO E O BOTÃO DO WHATSAPP
+  DA SEÇÃO ACIMA.** *(Bryan, 24/12/2026: "não ficar repetindo os
+  mesmos anúncios... ao invés de enviar pelo whatsapp, um mini app que
+  o vistoriador loga e vê ele mesmo que tem um novo serviço e desse app
+  ele tira as fotos da vistoria e funciona como o nosso botão de
+  adicionar uma observação... se o serviço é resolvível por caminhão,
+  carro ou moto e também as fotos, podemos usar as tags já
+  existentes".)* O que continua valendo da seção acima: o robô, a
+  leitura, o ponto do mapa pela `ligacao`, só "VAZAMENTO DE AGUA…"
+  acende.
+
+- **UMA JANELINHA SÓ, no mesmo canto, com a CONTAGEM; clicar abre as
+  vistorias.** *(Bryan, 24/12/2026: "prefiro que o aviso não seja
+  igual ao do gás, seja igual ao que está acontecendo com as janelinhas
+  que criamos agora, mas ao invés de ser um aviso por vazamento, fica
+  ali o aviso nessa mesma janela, mas ao clicar abre as vistorias".)*
+  Ela diz quantos aguardam, quantos já têm o vistoriador a caminho e
+  quantos estão com o prazo vencido. **Não voltar a uma janelinha por
+  vazamento, nem ao modelo do alerta de gás.** Pisca e toca UMA vez por
+  vazamento por navegador (`vaz-anunciados-v1`); só o que ninguém pegou
+  é anunciado.
+
+- **TRÊS ESTADOS: pendente → a caminho ("Estou indo") → vistoriado.**
+  Para concluir é obrigatório o RESULTADO (É vazamento de água / Não é
+  água / Não achei nada), o VEÍCULO se for água (caminhão, carro
+  pequeno, moto) e AO MENOS UMA FOTO. **A foto obrigatória é escolha
+  minha; ele ficou de ver na prática.** A trava é do banco
+  (`vistoria_concluir`), não só da tela.
+
+- **A VISTORIA VIRA A OBSERVAÇÃO DO SERVIÇO NO PENDENTE**, com a
+  etiqueta do veículo (CAMINHÃO e CARRO PEQUENO já existiam; **MOTO é
+  nova**, na `TAGS`). A nota é gravada com o **TSS DA CARTEIRA**, não o
+  da lista do robô (um vem com acento, o outro sem, e a nota casa pelo
+  texto exato). OS que não está na carteira, ou tela na vista de uma
+  regional: a vistoria é concluída e a tela DIZ que a observação não
+  foi para o Pendente. Só a observação passa pelo `padronizarNota` — a
+  linha inteira virava "14: 16" na hora.
+
+- **QUEM AGE É A CAIXINHA `perfis.pode_vistoria`** ("Vistoria" no
+  Admin; `opcional`, `soConta`). Toda conta liberada VÊ a lista (só
+  leitura); só a caixinha (ou admin) acata, sobe foto e conclui.
+
+  **O LOGIN DO VISTORIADOR SÓ TEM A TELA DELE.** *(Bryan, 24/12/2026:
+  "esse login do vistoriador terá acesso apenas a tela do celular, as
+  vistorias que forem sendo jogadas lá pelo robô".)* Conta que tem a
+  Vistoria e nenhuma outra caixinha de trabalho (o Mapa não conta, toda
+  conta nasce com ele) fica PRESA na tela (`soVistoria`): sem Fechar,
+  sem menu, só o Sair. **A trava é da TELA, não do banco** — toda conta
+  liberada lê a carteira pelo banco, como sempre. Para ele ficar só
+  nisso, marcar SÓ a Vistoria no Admin.
+
+- **OS ARQUIVOS:** `sql/vistoria.sql` (uma transação; colunas de
+  estado na `vazamento_alerta`, tabela `vistoria_foto`, pasta privada
+  `vistoria-fotos`, as funções `vistoria_acatar` e `vistoria_concluir`,
+  conferência no fim), `src/vistoria.js` (a conta, roda sozinha:
+  `node scripts/teste_vistoria.mjs`) e as telas no `src/App.jsx`
+  (`JanelaVazamento`, `VistoriaTela`, `VistoriaCartao`,
+  `useVistorias`). **Sem o SQL no banco o site não quebra:** a lista
+  aparece como antes (12 h), com o aviso e sem botões.
+
+- **O ROBÔ PASSOU A CUIDAR DO ESTADO** (`robo-vistoria/estado.js`):
+  vazamento que SAIU da lista do GEOCALL ganha `fechado_em` e some da
+  tela (só quando a lista foi lida inteira — lidas = anunciadas); o que
+  voltou, volta; linha antiga sem endereço é completada. Abre o detalhe
+  de TODO vazamento novo (teto de 90 por rodada).
+
+- **O QUE EU VI E O QUE NÃO VI.** Vi: o SQL num Postgres local, com as
+  recusas uma a uma (anônimo, conta sem caixinha, escritório tentando
+  agir, concluir sem foto / sem veículo / com valor inválido); a conta
+  (26 verificações); e as telas num navegador com banco de mentira que
+  guarda estado (`scripts/teste_visual/teste_vistoria.js`, 39
+  verificações: escritório, vistoriador em tela de celular do começo
+  ao fim, banco sem o SQL, e o anúncio que não repete). **Não vi: nada
+  no banco dele, a câmera de um celular de verdade, nem o robô novo no
+  GEOCALL** (fechar, completar e lista vazia só têm teste de mesa). E
+  o robô continua sem agenda: roda à mão.
 
 ## IDG / ISAP
 

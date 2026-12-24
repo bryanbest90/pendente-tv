@@ -5,6 +5,7 @@ import { projetar, dataHoraBR, paraCampo } from "./projecao.js";
 import { XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Area, AreaChart, ComposedChart, Bar as RBar, Line as RLine } from "recharts";
 
 import { SUPABASE_URL, SUPABASE_KEY, HEADERS, authHeaders, usarSessao } from "./supabase.js";
+import { RESULTADOS, VEICULOS, chaveVist, estadoDe, aguardando, restaDe, ordenar, contar, paraAnunciar, linhaDaNota, juntarNota, tagsComVeiculo, linhaDaCarteira, lerVistorias, acatar, concluir, lerFotos as lerFotosVist, assinarFotos as assinarFotosVist, subirFoto as subirFotoVist, apagarFoto as apagarFotoVist } from "./vistoria.js";
 import { distribuir, gruposDaRota } from "./itinerarioDistribuir.js";
 import { criarRede } from "./itinerarioRede.js";
 import { pacoteValido, prepararPacote, montarRanking, ordenarRanking, detalheDaRua, gerarPlanilhaReincidencias,
@@ -2294,6 +2295,9 @@ const TAGS=[
   {id:"AGENDADO",      cor:"#34d399", data:true},
   {id:"CAMINHÃO",      cor:"#2dd4bf"},
   {id:"CARRO PEQUENO", cor:"#94a3b8"},
+  /* 24/12/2026: o vistoriador diz com o que o vazamento se resolve —
+     caminhão, carro ou moto. As duas primeiras já existiam. */
+  {id:"MOTO",          cor:"#f472b6"},
 ];
 const TAG_POR_ID=Object.fromEntries(TAGS.map(t=>[t.id,t]));
 const corDaTag=id=>TAG_POR_ID[id]?.cor||"#94a3b8";
@@ -7055,20 +7059,8 @@ function ProjecaoModal({rows,updatedAt,unidadeLabel,filtrado,onClose}){
   </div>;
 }
 
-/* ── Janelinha de VAZAMENTO DE ÁGUA novo (estilo MSN) ──────────
-   Lê a tabela `vazamento_alerta`, que o robô de vistoria preenche com
-   os vazamentos novos do GEOCALL (ATO 32 = Interlagos+Grajau, ATO 24 =
-   Embu Guaçu). O site só LÊ, de minuto em minuto, do NOSSO banco — não
-   fala com o GEOCALL. Cada pessoa fecha o aviso no SEU navegador
-   (`vaz-vistos-v1`), porque quem precisa ver é cada um na sua tela.
-     (Bryan, 23/12/2026: "uma janelinha estilo MSN quando sair vazamento
-      de água novo")
-   Prévia sem robô: abrir o site com ?testealerta=1 — mostra vazamentos
-   de mentira, não vêm do banco e não gravam nada. */
-function loadVistosVaz(){try{const d=localStorage.getItem("vaz-vistos-v1");return d?new Set(JSON.parse(d)):new Set();}catch{return new Set();}}
-function saveVistosVaz(s){try{localStorage.setItem("vaz-vistos-v1",JSON.stringify([...s]));}catch{}}
-const chaveVaz = a => String(a.numero_os)+"|"+String(a.tss);
-
+/* ── Vazamento de água novo: os links e o som. A janelinha e a tela
+   das vistorias vêm logo abaixo (VISTORIA DE VAZAMENTO). ── */
 /* Link do mapa: pelo NOSSO ponto (ligacao/PDE → lat,long) quando houver;
    senão cai no endereço escrito. A coordenada do GEOCALL não entra. */
 function linkMapaVaz(a){
@@ -7118,81 +7110,304 @@ function tocarPloin(){
   }catch{}
 }
 
-function useVazamentoAlerta(ativo){
-  const [alertas,setAlertas]=useState([]);
-  const [vistos,setVistos]=useState(()=>loadVistosVaz());
-  const jaTocou=useRef(new Set());
+/* ── VISTORIA DE VAZAMENTO (24/12/2026) ────────────────────────
+   Substitui as janelinhas uma-por-vazamento de 23/12.
+
+   (Bryan, 24/12/2026: "não ficar repetindo os mesmos anúncios... um
+    mini app que o vistoriador loga e vê ele mesmo que tem um novo
+    serviço e desse app ele tira as fotos da vistoria"; e sobre o aviso:
+    "prefiro que não seja igual ao do gás, seja igual ao que está
+    acontecendo com as janelinhas que criamos agora, mas ao invés de ser
+    um aviso por vazamento, fica ali o aviso nessa mesma janela, mas ao
+    clicar abre as vistorias".)
+
+   UMA janelinha só, no canto de sempre, com quantos vazamentos esperam
+   vistoria. Ela NÃO se fecha no navegador de cada um: some quando não
+   sobra nenhum esperando — por isso é também a cobrança. O som toca uma
+   vez por vazamento e por navegador (`vaz-anunciados-v1`); recarregar a
+   página não toca de novo.
+
+   Clicar abre a TELA DAS VISTORIAS (`VistoriaTela`), que é a mesma para
+   todo mundo: quem tem a caixinha Vistoria (ou é admin) age — "estou
+   indo", fotos, resultado; os outros só leem. A conta e o banco moram
+   no src/vistoria.js. O estado só muda pelas rotinas do
+   sql/vistoria.sql; sem elas a tela mostra a lista e diz o que falta. */
+const veVistoria = perfil => !!(perfil?.pode_vistoria || perfil?.admin);
+function loadAnunciadosVaz(){try{const d=localStorage.getItem("vaz-anunciados-v1");return d?new Set(JSON.parse(d)):new Set();}catch{return new Set();}}
+function saveAnunciadosVaz(s){try{localStorage.setItem("vaz-anunciados-v1",JSON.stringify([...s].slice(-800)));}catch{}}
+
+function useVistorias(ativo){
+  const [lista,setLista]=useState([]);
+  const [semEstado,setSemEstado]=useState(false);
+  const [erro,setErro]=useState("");
+  const [lido,setLido]=useState(false);
+  const [pisca,setPisca]=useState(0);
+  const anunciados=useRef(null);
+  const teste=useMemo(()=>{try{return !!new URLSearchParams(location.search).get("testealerta");}catch{return false;}},[]);
+
+  const recarregar=useCallback(async()=>{
+    if(teste){
+      // Prévia sem robô e sem banco: quatro vazamentos de mentira, um em cada estado.
+      const h=n=>new Date(Date.now()+n*3600000).toISOString();
+      setLista([
+        {numero_os:"TESTE0001",tss:"VAZAMENTO DE AGUA LEITO PAVIMENTADO",ato:"32",endereco:"RUA MANGA NATAL",numero:"124",bairro:"V NATAL",municipio:"SÃO PAULO",telefone:"11977429090",latitude:-23.76077667,longitude:-46.70323167,detectado_em:h(-1),prazo_em:h(23)},
+        {numero_os:"TESTE0002",tss:"VAZAMENTO DE AGUA NO PASSEIO",ato:"24",endereco:"AVENIDA DE MENTIRA",numero:"2500",bairro:"JD EMILIA",municipio:"EMBU-GUAÇU",telefone:"11988887777",detectado_em:h(-3),prazo_em:h(4),acatado_em:h(-0.5),acatado_nome:"VISTORIADOR"},
+        {numero_os:"TESTE0003",tss:"VAZAMENTO DE AGUA NO PASSEIO",ato:"32",endereco:"RUA DE TESTE",numero:"7",bairro:"JD TESTE",municipio:"SÃO PAULO",detectado_em:h(-6),prazo_em:h(-2),vistoriado_em:h(-1),vistoriado_nome:"VISTORIADOR",resultado:"NAO_AGUA",observacao:"É ESGOTO, NÃO É ÁGUA."},
+      ]);
+      setLido(true); return;
+    }
+    try{
+      const r=await lerVistorias();
+      setLista(r.lista); setSemEstado(r.semEstado); setErro(""); setLido(true);
+    }catch(e){ setErro(e.message||String(e)); }
+  },[teste]);
 
   useEffect(()=>{
     if(!ativo) return;
-    let vivo=true;
-    const teste=new URLSearchParams(location.search).get("testealerta");
-    async function puxar(){
-      let linhas=[];
-      if(teste){
-        linhas=[
-          {numero_os:"TESTE0001",tss:"VAZAMENTO DE ÁGUA LEITO PAVIMENTADO",familia:"VAZAMENTO DE ÁGUA",ato:"32",endereco:"RUA MANGA NATAL",numero:"124",bairro:"V NATAL",municipio:"SÃO PAULO",telefone:"11977429090",latitude:-23.76077667,longitude:-46.70323167,tempo_residual:"23h,50m",detectado_em:new Date().toISOString()},
-          {numero_os:"TESTE0002",tss:"VAZAMENTO DE ÁGUA NÃO VISÍVEL",familia:"VAZAMENTO DE ÁGUA",ato:"24",endereco:"AVENIDA DE MENTIRA",numero:"2500",bairro:"EMBU GUAÇU",municipio:"EMBU-GUAÇU",telefone:"11988887777",latitude:-23.83,longitude:-46.81,tempo_residual:"23h,10m",detectado_em:new Date().toISOString()},
-        ];
-      } else {
-        try{
-          const desde=new Date(Date.now()-12*3600*1000).toISOString();
-          const r=await fetch(SUPABASE_URL+"/rest/v1/vazamento_alerta?select=numero_os,tss,familia,ato,atc,endereco,numero,bairro,municipio,telefone,latitude,longitude,tempo_residual,detectado_em&detectado_em=gte."+desde+"&order=detectado_em.desc",{headers:HEADERS});
-          if(r.ok) linhas=await r.json();
-        }catch{}
-      }
-      if(vivo) setAlertas(Array.isArray(linhas)?linhas:[]);
-    }
-    puxar();
-    const id=setInterval(puxar,60000);   // de minuto em minuto, no NOSSO banco (barato)
-    return ()=>{vivo=false;clearInterval(id);};
-  },[ativo]);
-
-  const naTela=useMemo(()=>alertas.filter(a=>!vistos.has(chaveVaz(a))),[alertas,vistos]);
+    recarregar();
+    const id=setInterval(recarregar,60000);   // de minuto em minuto, no NOSSO banco (barato)
+    return ()=>clearInterval(id);
+  },[ativo,recarregar]);
 
   useEffect(()=>{
-    const novos=naTela.filter(a=>!jaTocou.current.has(chaveVaz(a)));
-    if(novos.length){ novos.forEach(a=>jaTocou.current.add(chaveVaz(a))); tocarPloin(); }
-  },[naTela]);
+    if(!lido) return;
+    if(!anunciados.current) anunciados.current=loadAnunciadosVaz();
+    const novos=paraAnunciar(lista,anunciados.current);
+    if(!novos.length) return;
+    novos.forEach(a=>anunciados.current.add(chaveVist(a)));
+    saveAnunciadosVaz(anunciados.current);
+    tocarPloin(); setPisca(Date.now());
+  },[lista,lido]);
 
-  const fechar=a=>{const n=new Set(vistos);n.add(chaveVaz(a));setVistos(n);saveVistosVaz(n);};
-  const fecharTodas=()=>{const n=new Set(vistos);naTela.forEach(a=>n.add(chaveVaz(a)));setVistos(n);saveVistosVaz(n);};
-  return { alertas:naTela, fechar, fecharTodas };
+  return { lista, semEstado, erro, lido, recarregar, pisca, teste };
 }
 
-function JanelaVazamento({alertas,fechar,fecharTodas}){
-  if(!alertas||!alertas.length) return null;
+function JanelaVazamento({lista,pisca,onAbrir}){
+  const c=useMemo(()=>contar(lista||[]),[lista]);
+  if(!(c.pendente+c.acatado)) return null;
+  const vencidos=(lista||[]).filter(a=>aguardando(a)&&restaDe(a).vencido).length;
   return (
-    <div style={{position:"fixed",right:16,bottom:16,zIndex:4000,width:340,maxWidth:"calc(100vw - 32px)",display:"flex",flexDirection:"column",gap:10,pointerEvents:"none"}}>
-      {alertas.length>1&&
-        <button onClick={fecharTodas} style={{alignSelf:"flex-end",pointerEvents:"auto",background:C.card,border:"1px solid "+C.border,borderRadius:6,padding:"3px 9px",color:C.textMuted,fontSize:11,cursor:"pointer"}}>fechar todas ({alertas.length})</button>}
-      {alertas.map(a=>(
-        <div key={chaveVaz(a)} style={{pointerEvents:"auto",background:C.card,border:"1px solid "+C.accent,borderRadius:8,boxShadow:"0 8px 24px rgba(0,0,0,0.45)",overflow:"hidden",animation:"vazEntra .35s ease, vazPisca 1.4s ease-in-out 3"}}>
-          <div style={{display:"flex",alignItems:"center",gap:8,padding:"8px 10px",background:C.accentBg,borderBottom:"1px solid "+C.border}}>
-            <span style={{fontSize:16}}>💧</span>
-            <span style={{fontSize:13,fontWeight:800,color:C.accent,flex:1}}>Vazamento de água novo</span>
-            <button onClick={()=>fechar(a)} title="fechar" style={{background:"transparent",border:"none",color:C.textMuted,fontSize:18,cursor:"pointer",lineHeight:1,padding:"0 2px"}}>×</button>
+    <button key={pisca} onClick={onAbrir} title="Abrir as vistorias"
+      style={{position:"fixed",right:16,bottom:16,zIndex:4000,width:300,maxWidth:"calc(100vw - 32px)",textAlign:"left",cursor:"pointer",padding:0,
+        background:C.card,border:"1px solid "+C.accent,borderRadius:8,boxShadow:"0 8px 24px rgba(0,0,0,0.45)",overflow:"hidden",color:C.text,fontFamily:FONTE_UI,
+        animation:"vazEntra .35s ease, vazPisca 1.4s ease-in-out "+(pisca?3:0)}}>
+      <div style={{display:"flex",alignItems:"center",gap:8,padding:"8px 12px",background:C.accentBg,borderBottom:"1px solid "+C.border}}>
+        <span style={{fontSize:16}}>💧</span>
+        <span style={{fontSize:13,fontWeight:800,color:C.accent,flex:1}}>Vistoria de vazamento</span>
+        <span style={{fontSize:11,color:C.textMuted}}>abrir ›</span>
+      </div>
+      <div style={{padding:"10px 12px",display:"flex",alignItems:"baseline",gap:10,flexWrap:"wrap"}}>
+        <span style={{...numStyle,fontSize:26,fontWeight:800,color:c.pendente?C.amber:C.text,lineHeight:1}}>{c.pendente}</span>
+        <span style={{fontSize:13,color:C.text,fontWeight:600}}>{c.pendente===1?"aguardando vistoria":"aguardando vistoria"}</span>
+        <span style={{fontSize:12,color:C.textMuted,width:"100%"}}>
+          {c.acatado>0&&<span>{c.acatado} com o vistoriador a caminho</span>}
+          {c.acatado>0&&vencidos>0&&" · "}
+          {vencidos>0&&<span style={{color:C.red,fontWeight:700}}>{vencidos} com o prazo vencido</span>}
+        </span>
+      </div>
+    </button>
+  );
+}
+
+const COR_ESTADO={pendente:"amber",acatado:"accent",vistoriado:"green",fechado:"textDim"};
+const NOME_ESTADO={pendente:"Pendente",acatado:"A caminho",vistoriado:"Vistoriado",fechado:"Saiu da lista"};
+const fmtQuando=iso=>{try{const d=new Date(iso),p=n=>String(n).padStart(2,"0");return `${p(d.getDate())}/${p(d.getMonth()+1)} ${p(d.getHours())}:${p(d.getMinutes())}`;}catch{return "";}};
+const botaoVist=(ativo,cor)=>({flex:"1 1 0",minWidth:96,minHeight:46,padding:"10px 12px",borderRadius:8,fontSize:14,fontWeight:700,cursor:"pointer",fontFamily:FONTE_UI,
+  border:"1px solid "+(ativo?cor:C.border),background:ativo?A(cor,"22"):C.cardAlt,color:ativo?cor:C.text});
+
+function VistoriaCartao({a,fotos,urls,podeAgir,semEstado,teste,sess,rows,aoMudar}){
+  const est=estadoDe(a), cor=C[COR_ESTADO[est]], resta=restaDe(a);
+  const [aberto,setAberto]=useState(false);
+  const [editando,setEditando]=useState(false);
+  const [resultado,setResultado]=useState(a.resultado||"");
+  const [veiculo,setVeiculo]=useState(a.veiculo||"");
+  const [obs,setObs]=useState(a.observacao||"");
+  const [ocupado,setOcupado]=useState("");
+  const [msg,setMsg]=useState(null);   // {erro?, texto}
+  const agir=podeAgir&&!semEstado&&!teste;
+  const formAberto=agir&&(aguardando(a)||editando);
+  const fazer=async(rotulo,fn)=>{ setOcupado(rotulo); setMsg(null); try{ await fn(); }catch(e){ setMsg({erro:true,texto:e.message||String(e)}); } setOcupado(""); };
+
+  const enviarFotos=ev=>{
+    const arqs=[...(ev.target.files||[])]; ev.target.value="";
+    if(!arqs.length) return;
+    fazer("foto",async()=>{
+      let n=0;
+      for(const f of arqs){ n++; setOcupado(`enviando foto ${n} de ${arqs.length}…`); await subirFotoVist(a,f,sess?.perfil?.nome||sess?.perfil?.email||null); }
+      await aoMudar();
+    });
+  };
+  const falta=!resultado?"escolha o resultado":(resultado==="AGUA"&&!veiculo)?"diga se é caminhão, carro ou moto":!fotos.length?"envie ao menos uma foto":"";
+  const concluirAgora=()=>fazer("concluindo…",async()=>{
+    await concluir(a,{resultado,veiculo,observacao:obs});
+    /* A vistoria vira a OBSERVAÇÃO e a ETIQUETA do serviço no Pendente.
+       É o segundo passo e pode falhar sem desfazer o primeiro: a vistoria
+       já está gravada, e a tela diz que a nota não foi. */
+    let aviso="";
+    try{
+      const linha=linhaDaCarteira(rows,a);
+      if(NOTA_REG) aviso="A vistoria ficou gravada. A observação do Pendente não foi escrita porque a tela está numa regional à parte.";
+      else if(!linha) aviso="A vistoria ficou gravada. Esta OS ainda não está na carteira do Pendente, então a observação de lá não foi escrita.";
+      else{
+        const os=String(a.numero_os).trim(), tssCart=String(linha["TSS"]).trim();
+        notaCache.delete(os); await carregarNotas([os]);
+        const nota=acharNota(os,tssCart), propria=nota&&!nota.soHerdada?nota:null;
+        const texto=juntarNota(propria?.nota,
+          /* Só a OBSERVAÇÃO passa pelo padronizador (caixa alta, acentos):
+             passando a linha inteira, o "14:16" da hora virava "14: 16". */
+          linhaDaNota({resultado,veiculo,observacao:obs.trim()?padronizarNota(obs).replace(/[.\s]+$/,""):"",quem:sess?.perfil?.nome,quando:Date.now()}));
+        await salvarNota(os,tssCart,texto,sess,linha,tagsComVeiculo(propria?.tags,resultado,veiculo),propria?.agendado_para||null,propria?.prioridade_por||null);
+      }
+    }catch(e){ aviso="A vistoria ficou gravada, mas a observação do Pendente NÃO foi escrita: "+(e.message||e); }
+    setEditando(false);
+    await aoMudar(true);
+    if(aviso) setMsg({erro:true,texto:aviso});
+  });
+
+  return (
+    <div data-vist={a.numero_os} style={{background:C.card,border:"1px solid "+(est==="pendente"&&resta.vencido?C.redBorder:C.border),borderLeft:"4px solid "+cor,borderRadius:8,overflow:"hidden"}}>
+      <button onClick={()=>setAberto(v=>!v)} style={{display:"block",width:"100%",textAlign:"left",background:"transparent",border:"none",padding:"12px 14px",cursor:"pointer",color:C.text,fontFamily:FONTE_UI}}>
+        <div style={{display:"flex",gap:10,alignItems:"flex-start"}}>
+          <div style={{flex:1,minWidth:0}}>
+            <div style={{fontSize:16,fontWeight:700,lineHeight:1.25}}>{a.endereco?(a.endereco+(a.numero?", "+a.numero:"")):<span style={{color:C.textMuted}}>endereço ainda não lido — OS {a.numero_os}</span>}</div>
+            <div style={{fontSize:13,color:C.textMuted,marginTop:2}}>{[a.bairro,a.municipio].filter(Boolean).join(" · ")}</div>
           </div>
-          <div style={{padding:"10px 12px"}}>
-            <div style={{fontSize:14,fontWeight:700,color:C.text}}>{a.endereco}{a.numero?", "+a.numero:""}</div>
-            <div style={{fontSize:12,color:C.textMuted,marginTop:2}}>{[a.bairro,a.municipio].filter(Boolean).join(" · ")}</div>
-            <div style={{fontSize:12,color:C.textMuted,marginTop:6,display:"flex",gap:10,flexWrap:"wrap"}}>
-              <span>OS <b style={{color:C.text,fontFamily:"var(--f-num)"}}>{a.numero_os}</b></span>
-              {a.ato&&<span>ATO {a.ato}</span>}
-              {a.tempo_residual&&<span>resta {a.tempo_residual}</span>}
-            </div>
-            {a.telefone&&<div style={{fontSize:12,color:C.textMuted,marginTop:4}}>☎ <a href={"tel:"+String(a.telefone).replace(/\D/g,"")} style={{color:C.accent,textDecoration:"none"}}>{a.telefone}</a></div>}
-            <div style={{fontSize:11,color:C.textDim,marginTop:6}}>{a.tss}</div>
-            <div style={{display:"flex",gap:8,marginTop:9,flexWrap:"wrap"}}>
-              <a href={linkWhatsVaz(a)} target="_blank" rel="noreferrer"
-                 style={{display:"inline-flex",alignItems:"center",gap:5,fontSize:12,fontWeight:800,color:"#fff",background:"#25D366",textDecoration:"none",borderRadius:6,padding:"5px 11px"}}>📲 Enviar no WhatsApp</a>
-              {linkMapaVaz(a)&&
-                <a href={linkMapaVaz(a)} target="_blank" rel="noreferrer"
-                   style={{display:"inline-flex",alignItems:"center",fontSize:12,fontWeight:700,color:C.accent,textDecoration:"none",border:"1px solid "+C.accent,borderRadius:6,padding:"4px 10px"}}>📍 Mapa</a>}
-            </div>
-          </div>
+          <span style={{fontSize:18,color:C.textDim,lineHeight:1}}>{aberto?"▾":"▸"}</span>
         </div>
-      ))}
+        <div style={{display:"flex",gap:8,flexWrap:"wrap",alignItems:"center",marginTop:8,fontSize:12}}>
+          <span style={{padding:"2px 9px",borderRadius:99,fontWeight:800,color:cor,border:"1px solid "+cor,background:A(cor,"18")}}>{NOME_ESTADO[est]}</span>
+          {aguardando(a)&&resta.texto&&<span style={{...numStyle,fontWeight:700,color:resta.vencido?C.red:C.text}}>{resta.vencido?"vencido há "+resta.texto.replace(/^-/,""):"resta "+resta.texto}{resta.aprox?" (na hora em que o robô viu)":""}</span>}
+          {est==="acatado"&&<span style={{color:C.textMuted}}>{a.acatado_nome||"vistoriador"} desde {fmtQuando(a.acatado_em)}</span>}
+          {est==="vistoriado"&&<span style={{fontWeight:800,color:a.resultado==="AGUA"?C.accent:C.amber}}>{(RESULTADOS.find(r=>r.id===a.resultado)||{}).curto}{a.veiculo?" — "+a.veiculo:""}</span>}
+          {fotos.length>0&&<span style={{color:C.textMuted}}>📷 {fotos.length}</span>}
+        </div>
+      </button>
+
+      {aberto&&<div style={{padding:"0 14px 14px",borderTop:"1px solid "+C.border}}>
+        <div style={{fontSize:13,color:C.textMuted,marginTop:10,display:"flex",gap:"4px 14px",flexWrap:"wrap"}}>
+          <span>OS <b style={{...numStyle,color:C.text}}>{a.numero_os}</b></span>
+          {a.ato&&<span>ATO {a.ato}</span>}
+          <span>{a.tss}</span>
+          {a.complemento&&<span>compl. {a.complemento}</span>}
+        </div>
+        <div style={{display:"flex",gap:8,flexWrap:"wrap",marginTop:10}}>
+          {linkMapaVaz(a)&&<a href={linkMapaVaz(a)} target="_blank" rel="noreferrer" style={{...botaoVist(false,C.accent),flex:"0 1 auto",textDecoration:"none",display:"inline-flex",alignItems:"center",color:C.accent,borderColor:C.accent}}>📍 Abrir no mapa</a>}
+          {a.telefone&&<a href={"tel:"+String(a.telefone).replace(/\D/g,"")} style={{...botaoVist(false,C.accent),flex:"0 1 auto",textDecoration:"none",display:"inline-flex",alignItems:"center"}}>☎ {a.telefone}{a.solicitante?" · "+String(a.solicitante).split(" ")[0]:""}</a>}
+          {a.endereco&&<a href={linkWhatsVaz(a)} target="_blank" rel="noreferrer" style={{...botaoVist(false,C.accent),flex:"0 1 auto",textDecoration:"none",display:"inline-flex",alignItems:"center",color:C.textMuted}}>📲 WhatsApp</a>}
+        </div>
+
+        {est==="fechado"&&<div style={{marginTop:12,fontSize:13,color:C.textMuted}}>Saiu da lista do GEOCALL em {fmtQuando(a.fechado_em)} sem vistoria (executado, cancelado ou mudou de situação).</div>}
+
+        {est==="vistoriado"&&!editando&&<div style={{marginTop:12,fontSize:14}}>
+          <div><b>{(RESULTADOS.find(r=>r.id===a.resultado)||{}).rotulo}</b>{a.veiculo?" — resolve com "+a.veiculo:""}</div>
+          {a.observacao&&<div style={{marginTop:4,color:C.text,whiteSpace:"pre-wrap"}}>{a.observacao}</div>}
+          <div style={{marginTop:4,fontSize:12,color:C.textMuted}}>por {a.vistoriado_nome||"—"} em {fmtQuando(a.vistoriado_em)}{a.fechado_em?" · já saiu da lista do GEOCALL":""}</div>
+        </div>}
+
+        {(fotos.length>0||formAberto)&&<div style={{marginTop:12}}>
+          <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(92px,1fr))",gap:8}}>
+            {fotos.map(f=><div key={f.id} style={{position:"relative",aspectRatio:"1",background:C.cardAlt,borderRadius:6,overflow:"hidden",border:"1px solid "+C.border}}>
+              {urls[f.caminho]?<a href={urls[f.caminho]} target="_blank" rel="noreferrer"><img src={urls[f.caminho]} alt="foto da vistoria" style={{width:"100%",height:"100%",objectFit:"cover",display:"block"}}/></a>
+                :<div style={{display:"flex",alignItems:"center",justifyContent:"center",height:"100%",fontSize:11,color:C.textDim}}>abrindo…</div>}
+              {formAberto&&<button onClick={()=>fazer("apagando…",async()=>{await apagarFotoVist(f);await aoMudar();})} title="apagar esta foto"
+                style={{position:"absolute",top:3,right:3,width:26,height:26,borderRadius:99,border:"none",background:"rgba(0,0,0,0.65)",color:"#fff",fontSize:15,cursor:"pointer",lineHeight:1}}>×</button>}
+            </div>)}
+            {formAberto&&<label style={{aspectRatio:"1",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",gap:4,border:"2px dashed "+C.accent,borderRadius:6,color:C.accent,fontSize:12,fontWeight:700,cursor:"pointer",textAlign:"center",padding:4}}>
+              <span style={{fontSize:24}}>📷</span>foto
+              <input type="file" accept="image/*" multiple onChange={enviarFotos} disabled={!!ocupado} style={{display:"none"}}/>
+            </label>}
+          </div>
+        </div>}
+
+        {formAberto&&<div style={{marginTop:14,display:"flex",flexDirection:"column",gap:12}}>
+          {est==="pendente"&&<button onClick={()=>fazer("marcando…",async()=>{await acatar(a);await aoMudar();})} disabled={!!ocupado} style={{...botaoVist(false,C.accent),flex:"none",borderColor:C.accent,color:C.accent}}>🚗 Estou indo</button>}
+          {est==="acatado"&&<div style={{fontSize:13,color:C.textMuted}}>A caminho desde {fmtQuando(a.acatado_em)} ({a.acatado_nome||"—"}) · <button onClick={()=>fazer("desfazendo…",async()=>{await acatar(a,true);await aoMudar();})} disabled={!!ocupado} style={{background:"none",border:"none",color:C.accent,cursor:"pointer",fontSize:13,padding:0,textDecoration:"underline"}}>não vou mais</button></div>}
+          <div>
+            <div style={{fontSize:12,fontWeight:700,color:C.textMuted,marginBottom:6,letterSpacing:"0.04em"}}>O QUE É?</div>
+            <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
+              {RESULTADOS.map(r=><button key={r.id} onClick={()=>{setResultado(r.id);if(r.id!=="AGUA")setVeiculo("");}} style={botaoVist(resultado===r.id,r.id==="AGUA"?C.accent:C.amber)}>{r.rotulo}</button>)}
+            </div>
+          </div>
+          {resultado==="AGUA"&&<div>
+            <div style={{fontSize:12,fontWeight:700,color:C.textMuted,marginBottom:6,letterSpacing:"0.04em"}}>RESOLVE COM</div>
+            <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
+              {VEICULOS.map(v=><button key={v} onClick={()=>setVeiculo(v)} style={botaoVist(veiculo===v,corDaTag(v))}>{v==="CARRO PEQUENO"?"CARRO":v}</button>)}
+            </div>
+          </div>}
+          <textarea value={obs} onChange={e=>setObs(e.target.value)} placeholder="Observação (opcional)" rows={3}
+            style={{width:"100%",boxSizing:"border-box",padding:"10px 12px",borderRadius:8,border:"1px solid "+C.border,background:C.cardAlt,color:C.text,fontSize:15,fontFamily:FONTE_UI,resize:"vertical"}}/>
+          <button onClick={concluirAgora} disabled={!!falta||!!ocupado}
+            style={{minHeight:50,borderRadius:8,border:"none",fontSize:16,fontWeight:800,fontFamily:FONTE_UI,cursor:falta||ocupado?"default":"pointer",
+              background:falta||ocupado?C.border:C.green,color:falta||ocupado?C.textMuted:"#04130c"}}>
+            {ocupado||(falta?"Para concluir: "+falta:(editando?"Gravar a correção":"Concluir vistoria"))}</button>
+          {editando&&<button onClick={()=>{setEditando(false);setResultado(a.resultado||"");setVeiculo(a.veiculo||"");setObs(a.observacao||"");}} style={{background:"none",border:"none",color:C.textMuted,cursor:"pointer",fontSize:13}}>cancelar a correção</button>}
+        </div>}
+
+        {agir&&est==="vistoriado"&&!editando&&<button onClick={()=>setEditando(true)} style={{marginTop:10,background:"none",border:"none",color:C.accent,cursor:"pointer",fontSize:13,padding:0,textDecoration:"underline"}}>corrigir esta vistoria</button>}
+        {ocupado&&!formAberto&&<div style={{marginTop:8,fontSize:13,color:C.textMuted}}>{ocupado}</div>}
+        {msg&&<div style={{marginTop:10,padding:"8px 10px",borderRadius:6,fontSize:13,background:msg.erro?C.redBg:C.greenBg,border:"1px solid "+(msg.erro?C.redBorder:C.greenBorder),color:msg.erro?C.red:C.green}}>{msg.texto}</div>}
+      </div>}
+    </div>
+  );
+}
+
+/* A tela das vistorias: ocupa a janela inteira, como o Mapa, porque é
+   usada no celular — sem a lateral e sem as tabelas do site em volta. */
+function VistoriaTela({vist,sess,rows,aoFechar,aoSair,aoGravarNota}){
+  const podeAgir=veVistoria(sess?.perfil);
+  const [filtro,setFiltro]=useState("aguardando");
+  const [fotos,setFotos]=useState([]);
+  const [urls,setUrls]=useState({});
+  const [erroFotos,setErroFotos]=useState("");
+  const lista=useMemo(()=>ordenar(vist.lista),[vist.lista]);
+  const c=useMemo(()=>contar(lista),[lista]);
+  const chaveOs=useMemo(()=>lista.map(a=>a.numero_os).sort().join(","),[lista]);
+
+  const lerAsFotos=useCallback(async()=>{
+    if(vist.semEstado||vist.teste){ setFotos([]); return; }
+    try{
+      const fs=await lerFotosVist(lista.map(a=>a.numero_os));
+      setFotos(fs); setErroFotos("");
+      const faltam=fs.map(f=>f.caminho).filter(p=>!urls[p]);
+      if(faltam.length){ const m=await assinarFotosVist(faltam); setUrls(u=>({...u,...m})); }
+    }catch(e){ setErroFotos(e.message||String(e)); }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[chaveOs,vist.semEstado,vist.teste]);
+  useEffect(()=>{ lerAsFotos(); },[lerAsFotos]);
+  useEffect(()=>{ const f=e=>{ if(e.key==="Escape"&&aoFechar) aoFechar(); }; window.addEventListener("keydown",f); return ()=>window.removeEventListener("keydown",f); },[aoFechar]);
+
+  const fotosDe=a=>fotos.filter(f=>String(f.numero_os)===String(a.numero_os)&&String(f.tss)===String(a.tss));
+  const aoMudar=async(gravouNota)=>{ await vist.recarregar(); await lerAsFotos(); if(gravouNota&&aoGravarNota) aoGravarNota(); };
+  const FILTROS=[["aguardando","Aguardando",c.pendente+c.acatado],["vistoriado","Vistoriados",c.vistoriado]];
+  const visiveis=lista.filter(a=>filtro==="aguardando"?aguardando(a):estadoDe(a)==="vistoriado");
+
+  return (
+    <div style={{position:"fixed",inset:0,zIndex:3500,background:C.bg,color:C.text,fontFamily:FONTE_UI,overflowY:"auto"}}>
+      <div style={{position:"sticky",top:0,zIndex:2,background:C.headerBg,borderBottom:"1px solid "+C.border}}>
+        <div style={{maxWidth:760,margin:"0 auto",padding:"10px 14px",display:"flex",alignItems:"center",gap:10}}>
+          <span style={{fontSize:20}}>💧</span>
+          <div style={{flex:1,minWidth:0}}>
+            <div style={{fontSize:16,fontWeight:800}}>Vistoria de vazamento</div>
+            <div style={{fontSize:12,color:C.textMuted,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{sess?.perfil?.nome||sess?.perfil?.email||""}{podeAgir?"":" · só leitura"}</div>
+          </div>
+          {aoFechar&&<button onClick={aoFechar} style={{background:C.card,border:"1px solid "+C.border,borderRadius:8,padding:"8px 12px",color:C.text,fontSize:13,cursor:"pointer",fontFamily:FONTE_UI}}>✕ Fechar</button>}
+          {aoSair&&<button onClick={aoSair} style={{background:"transparent",border:"1px solid "+C.border,borderRadius:8,padding:"8px 12px",color:C.textMuted,fontSize:13,cursor:"pointer",fontFamily:FONTE_UI}}>Sair</button>}
+        </div>
+        <div style={{maxWidth:760,margin:"0 auto",padding:"0 14px 10px",display:"flex",gap:8}}>
+          {FILTROS.map(([id,nome,n])=><button key={id} onClick={()=>setFiltro(id)} style={{flex:1,minHeight:42,borderRadius:8,cursor:"pointer",fontFamily:FONTE_UI,fontSize:14,fontWeight:700,
+            border:"1px solid "+(filtro===id?C.accent:C.border),background:filtro===id?C.accentBg:"transparent",color:filtro===id?C.accent:C.textMuted}}>{nome} <span style={numStyle}>{n}</span></button>)}
+        </div>
+      </div>
+      <div style={{maxWidth:760,margin:"0 auto",padding:"12px 14px 40px",display:"flex",flexDirection:"column",gap:10}}>
+        {vist.teste&&<div style={{padding:"8px 10px",borderRadius:6,fontSize:13,background:C.amberBg,border:"1px solid "+C.amber,color:C.amber}}>Prévia com vazamentos de mentira (?testealerta=1). Os botões de agir ficam desligados.</div>}
+        {vist.semEstado&&<div style={{padding:"8px 10px",borderRadius:6,fontSize:13,background:C.amberBg,border:"1px solid "+C.amber,color:C.amber}}>A vistoria ainda não foi instalada no banco (sql/vistoria.sql). Por enquanto esta lista só mostra os vazamentos das últimas 12 horas, sem estado e sem botões.</div>}
+        {vist.erro&&<div style={{padding:"8px 10px",borderRadius:6,fontSize:13,background:C.redBg,border:"1px solid "+C.redBorder,color:C.red}}>{vist.erro} <button onClick={vist.recarregar} style={{background:"none",border:"none",color:C.red,textDecoration:"underline",cursor:"pointer",fontSize:13}}>tentar de novo</button></div>}
+        {erroFotos&&<div style={{padding:"8px 10px",borderRadius:6,fontSize:13,background:C.redBg,border:"1px solid "+C.redBorder,color:C.red}}>{erroFotos}</div>}
+        {!vist.lido&&!vist.erro&&<div style={{padding:24,textAlign:"center",color:C.textMuted}}>Lendo os vazamentos…</div>}
+        {vist.lido&&!visiveis.length&&<div style={{padding:32,textAlign:"center",color:C.textMuted,fontSize:15}}>{filtro==="aguardando"?"Nenhum vazamento aguardando vistoria.":"Nenhuma vistoria feita nos últimos 3 dias."}</div>}
+        {visiveis.map(a=><VistoriaCartao key={chaveVist(a)} a={a} fotos={fotosDe(a)} urls={urls} podeAgir={podeAgir} semEstado={vist.semEstado} teste={vist.teste} sess={sess} rows={rows} aoMudar={aoMudar}/>)}
+        {c.fechado>0&&filtro==="aguardando"&&<div style={{fontSize:12,color:C.textDim,textAlign:"center",marginTop:6}}>{c.fechado} saíram da lista do GEOCALL sem vistoria e não aparecem aqui.</div>}
+      </div>
     </div>
   );
 }
@@ -8044,6 +8259,11 @@ const PERMISSOES=[
      mesmos motivos da Projeção: a coluna só existe depois do
      sql/reincidencias.sql, e o convite não a conhece. */
   {k:"pode_reincidencias",t:"Reincidências",d:"as ruas com mais pedidos e reparos de vazamento e esgoto",opcional:true,soConta:true},
+  /* O vistoriador de vazamento (24/12/2026). Quem tem age na tela das
+     vistorias (estou indo, fotos, resultado); os outros só leem. A trava
+     de agir é do banco (sql/vistoria.sql). `opcional` e `soConta` pelos
+     motivos de sempre. */
+  {k:"pode_vistoria",t:"Vistoria",d:"o vistoriador de vazamento: vê os novos, manda fotos e o resultado",opcional:true,soConta:true},
   /* A regional Santo Amaro (16/12/2026) — uma carteira à parte, que não
      conta no Geral. `opcional` e `soConta` pelos motivos de sempre. A
      trava é do banco (sql/regional.sql): só lê quem tem esta caixinha
@@ -15118,7 +15338,20 @@ export default function App(){
   // Gas alerts (usa rawRows sem filtro de unidade)
   const gas = useGasAlerts(rawRows);
   // Janelinha de vazamento de água novo — lê a tabela do robô de vistoria.
-  const vaz = useVazamentoAlerta(!!sess);
+  const vist = useVistorias(!!sess);
+  /* O VISTORIADOR SÓ TEM A TELA DELE. (Bryan, 24/12/2026: "esse login
+     do vistoriador terá acesso apenas a tela do celular".) "Só
+     vistoriador" = tem a caixinha Vistoria e nenhuma outra de trabalho
+     (o Mapa toda conta tem). Ele fica PRESO na tela: sem Fechar, e
+     qualquer troca de aba volta para ela. Quem tem outras abas entra
+     no Pendente, como sempre, e abre a vistoria pela janelinha ou pelo
+     menu. A trava é da TELA: pelo banco, toda conta liberada lê a
+     carteira. */
+  const soVistoria=useMemo(()=>{
+    const p=sess?.perfil; if(!p||!p.pode_vistoria) return false;
+    return !Object.keys(p).some(k=>p[k]===true&&(k==="admin"||k==="analise_admin"||(k.startsWith("pode_")&&k!=="pode_vistoria"&&k!=="pode_mapa")));
+  },[sess?.perfil]);
+  useEffect(()=>{ if(soVistoria&&activeTab!=="vistoria") setActiveTab("vistoria"); },[soVistoria,activeTab]);
 
   /* ── A PORTA ──────────────────────────────────────────
      O site inteiro fica atrás do login. Antes a Pendente era aberta a
@@ -15161,7 +15394,8 @@ export default function App(){
               ...(sess?.perfil?.pode_analise?[{id:"analise",label:"Análise",icon:"📷"}]:[]),
               ...(sess?.perfil?.pode_convias?[{id:"convias",label:"CONVIAS",icon:"🚧"}]:[]),
               ...(sess?.perfil?.pode_reincidencias?[{id:"reincidencias",label:"Reincidências",icon:"🔁"}]:[]),
-              ...(sess?.perfil?.pode_cadastro?[{id:"cadastro",label:"Cadastro",icon:"🚰"}]:[])];
+              ...(sess?.perfil?.pode_cadastro?[{id:"cadastro",label:"Cadastro",icon:"🚰"}]:[]),
+              ...(veVistoria(sess?.perfil)?[{id:"vistoria",label:"Vistoria",icon:"💧"}]:[])];
 
   return <SessaoCtx.Provider value={sess}><div style={{minHeight:"100vh",background:C.bg,color:C.text,fontFamily:FONTE_UI,display:"flex"}}>
     {/* A LATERAL APARECE SEMPRE, e não só quando há dados. Ela
@@ -15392,7 +15626,11 @@ export default function App(){
           }}/>}
         <div style={{textAlign:"center",padding:"32px 16px 16px",color:C.textDim,fontSize:11,letterSpacing:0.3,opacity:0.6}}>Desenvolvido por Bryan Mendes Deodato, todos os direitos reservados</div>
       </div>
-      <JanelaVazamento alertas={vaz.alertas} fechar={vaz.fechar} fecharTodas={vaz.fecharTodas}/>
+      {activeTab!=="vistoria"&&<JanelaVazamento lista={vist.lista} pisca={vist.pisca} onAbrir={()=>setActiveTab("vistoria")}/>}
+      {/* A tela das vistorias abre para toda conta logada (quem não tem a
+          caixinha só lê). Fechar volta para o Pendente, como o Mapa. */}
+      {activeTab==="vistoria"&&<VistoriaTela vist={vist} sess={sess} rows={rawRows} aoFechar={soVistoria?null:()=>setActiveTab("pendente")} aoSair={sair}
+        aoGravarNota={async()=>{try{setNotas(await fetchTodasNotas());}catch(e){console.warn("Notas:",e.message);}}}/>}
     </div>
     <style>{`@keyframes fadeIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}@keyframes modalIn{from{opacity:0;transform:scale(0.95)}to{opacity:1;transform:scale(1)}}@keyframes gasPulse{0%,100%{box-shadow:0 0 0 0 rgba(245,158,11,0.3)}50%{box-shadow:0 0 12px 4px rgba(245,158,11,0.15)}}@keyframes analiseFila{0%{margin-left:-30%}100%{margin-left:100%}}@keyframes vazEntra{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:translateY(0)}}@keyframes vazPisca{0%,100%{box-shadow:0 8px 24px rgba(0,0,0,0.45)}50%{box-shadow:0 0 16px 4px var(--c-accent)}}::-webkit-scrollbar{width:6px;height:6px}::-webkit-scrollbar-track{background:transparent}::-webkit-scrollbar-thumb{background:${C.border};border-radius:3px}`}</style>
   </div></SessaoCtx.Provider>;

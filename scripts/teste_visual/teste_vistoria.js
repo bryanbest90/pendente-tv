@@ -1,0 +1,158 @@
+// Vistoria de vazamento: a janelinha única e a tela das vistorias.
+//   npx vite build && npx vite preview --port 4173 &
+//   cp scripts/teste_visual/teste_vistoria.js /tmp/tv.cjs && node /tmp/tv.cjs   (da raiz)
+//
+// O banco é de mentira e GUARDA ESTADO: acatar, subir foto e concluir
+// mudam o que a próxima leitura devolve, como o de verdade.
+//  A) escritório (sem a caixinha): UMA janelinha com a contagem; clicar abre a
+//     tela; não há botão de agir.
+//  B) vistoriador puro, em tela de celular: cai direto na tela; estou indo,
+//     foto, resultado, veículo, concluir; e a observação vai para o Pendente
+//     com o TSS DA CARTEIRA e a etiqueta MOTO.
+//  C) banco sem o sql/vistoria.sql: a lista aparece, com o aviso, sem botões.
+//  D) o som/pisca não repete: recarregar não anuncia de novo.
+const { chromium } = require('/opt/npm-tools/node_modules/playwright');
+const b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url');
+const JWT = 'x.' + b64({ sub: 'u-1', exp: Math.floor(Date.now()/1000)+86400 }) + '.y';
+let falhas = 0; const ok = (c,m) => { console.log((c?'  ok  ':'  FALHOU  ')+m); if(!c) falhas++; };
+const h = n => new Date(Date.now()+n*3600000).toISOString();
+const TSS_LISTA='VAZAMENTO DE AGUA NO PASSEIO', TSS_CART='VAZAMENTO DE ÁGUA NO PASSEIO';
+const base = () => [
+  { numero_os:'111', tss:TSS_LISTA, ato:'32', endereco:'RUA DA PENDENTE', numero:'10', bairro:'JD UM', municipio:'SÃO PAULO', telefone:'11999990000', latitude:-23.7, longitude:-46.7, detectado_em:h(-1), prazo_em:h(5), fechado_em:null },
+  { numero_os:'222', tss:TSS_LISTA, ato:'24', endereco:'RUA DO ACATADO', numero:'20', bairro:'JD DOIS', municipio:'EMBU-GUAÇU', detectado_em:h(-2), prazo_em:h(-1), acatado_em:h(-0.5), acatado_nome:'OUTRO', fechado_em:null },
+  { numero_os:'333', tss:TSS_LISTA, ato:'32', endereco:'RUA DO VISTORIADO', numero:'30', bairro:'JD TRES', municipio:'SÃO PAULO', detectado_em:h(-5), prazo_em:h(2), vistoriado_em:h(-1), vistoriado_nome:'OUTRO', resultado:'NAO_AGUA', observacao:'É ESGOTO.', fechado_em:null },
+];
+const CARTEIRA = [{ 'Número OS':'111', 'TSS':TSS_CART, 'Família':'VAZAMENTO DE ÁGUA', 'Endereço':'RUA DA PENDENTE', 'Número':'10', 'Bairro':'JD UM', 'Município':'SÃO PAULO', 'ATC':'923', 'Tempo Residual':'5h,0m', 'Status da OS':'Planejada' }];
+
+async function abrir({ perfil, semEstado=false, viewport={width:1400,height:900}, guardado=null } = {}){
+  const b = await chromium.launch();
+  const ctx = await b.newContext({ viewport });
+  const page = await ctx.newPage(); const erros=[]; page.on('pageerror',e=>erros.push(e.message));
+  const banco = { vaz: base(), fotos: [], notas: [], chamadas: [], seq: 1 };
+  await page.addInitScript(([jwt,g])=>{ try{ sessionStorage.setItem('sabesp-auth-v1',JSON.stringify({access_token:jwt,refresh_token:'r',expires_at:Math.floor(Date.now()/1000)+86400}));
+    if(g&&!localStorage.getItem('vaz-anunciados-v1')) localStorage.setItem('vaz-anunciados-v1',g); }catch{} }, [JWT,guardado]);
+  await ctx.route(u=>/supabase\.co/.test(u.href), route=>{
+    const req=route.request(); const u=new URL(req.url()); const n=u.pathname.split('/').pop(); const met=req.method();
+    const j=(o,st=200)=>route.fulfill({status:st,contentType:'application/json',headers:{'content-range':'0-0/*','access-control-allow-origin':'*','access-control-expose-headers':'content-range'},body:JSON.stringify(o)});
+    if(met==='OPTIONS') return route.fulfill({status:204,headers:{'access-control-allow-origin':'*','access-control-allow-headers':'*','access-control-allow-methods':'*'}});
+    let corpo=null; try{ corpo=req.postDataJSON(); }catch{}
+    if(met!=='GET') banco.chamadas.push({ met, n, caminho:u.pathname, corpo });
+    if(n==='perfis') return j([{email:'p@x.com',nome:'Pessoa Teste',pode_mapa:true,...perfil}]);
+    if(n==='pendente_meta') return j([{id:1,updated_at:new Date().toISOString(),total_rows:CARTEIRA.length}]);
+    if(n==='pendente_os') return j(CARTEIRA.map(d=>({dados:d})));
+    if(n==='vazamento_alerta'){
+      if(semEstado && u.searchParams.get('select')==='*') return j({code:'42703',message:'column vazamento_alerta.fechado_em does not exist'},400);
+      // o banco antigo não TEM as colunas de estado: devolve as linhas sem elas
+      if(semEstado) return j(banco.vaz.map(({acatado_em,acatado_nome,vistoriado_em,vistoriado_nome,resultado,observacao,fechado_em,prazo_em,...r})=>r));
+      return j(banco.vaz);
+    }
+    if(n==='vistoria_acatar'){ const a=banco.vaz.find(x=>x.numero_os===corpo.p_os); a.acatado_em=corpo.p_desfazer?null:new Date().toISOString(); a.acatado_nome=corpo.p_desfazer?null:'PESSOA TESTE'; return j(a); }
+    if(n==='vistoria_concluir'){ const a=banco.vaz.find(x=>x.numero_os===corpo.p_os);
+      if(!banco.fotos.some(f=>f.numero_os===corpo.p_os)) return j({code:'22023',message:'envie ao menos uma foto antes de concluir'},400);
+      Object.assign(a,{resultado:corpo.p_resultado,veiculo:corpo.p_veiculo,observacao:corpo.p_observacao,vistoriado_em:new Date().toISOString(),vistoriado_nome:'PESSOA TESTE'}); return j(a); }
+    if(n==='vistoria_foto'){
+      if(met==='POST'){ const f={id:banco.seq++,criado_em:new Date().toISOString(),...corpo}; banco.fotos.push(f); return j([f],201); }
+      if(met==='DELETE'){ const id=Number((u.searchParams.get('id')||'').replace('eq.','')); const f=banco.fotos.filter(x=>x.id===id); banco.fotos=banco.fotos.filter(x=>x.id!==id); return j(f); }
+      return j(banco.fotos);
+    }
+    if(met==='POST' && /\/storage\/v1\/object\/sign\/vistoria-fotos/.test(u.pathname)) return j((corpo.paths||[]).map(p=>({path:p,signedURL:'/object/sign/vistoria-fotos/'+p+'?token=t'})));
+    if(/\/storage\/v1\/object\/vistoria-fotos\//.test(u.pathname)) return j({Key:'ok'});
+    if(/\/storage\/v1\/object\/sign\//.test(u.pathname) && met==='GET') return route.fulfill({status:200,contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==','base64')});
+    if(n==='os_nota'){ if(met==='POST'){ banco.notas.push(...corpo); return j([],201); } return j(banco.notas); }
+    return j([]);
+  });
+  await page.goto('http://localhost:4173/');
+  await page.waitForTimeout(1800);
+  return { b, page, erros, banco };
+}
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==','base64');
+
+(async()=>{
+  console.log('\nA. escritório, sem a caixinha: uma janelinha só, tela só de leitura');
+  { const { b, page, erros } = await abrir({ perfil:{ pode_carteira:true } });
+    const jan = page.locator('button[title="Abrir as vistorias"]');
+    ok(await jan.count()===1, 'UMA janelinha, não uma por vazamento — vieram '+await jan.count());
+    const txt = (await jan.innerText().catch(()=>''));
+    ok(/^[\s\S]*\b1\b[\s\S]*aguardando vistoria/.test(txt), 'conta 1 pendente — "'+txt.replace(/\s+/g,' ')+'"');
+    ok(/1 com o vistoriador a caminho/.test(txt), 'diz que 1 está com o vistoriador a caminho');
+    ok(/1 com o prazo vencido/.test(txt), 'diz que 1 está com o prazo vencido');
+    ok(await page.locator('text=RUA DA PENDENTE').count()===0, 'a janelinha não lista endereço');
+    await jan.click(); await page.waitForTimeout(500);
+    ok(await page.locator('text=só leitura').count()===1, 'a tela abre dizendo "só leitura"');
+    ok(await page.locator('[data-vist]').count()===2, 'aguardando: 2 cartões (pendente + a caminho)');
+    ok((await page.locator('[data-vist]').first().getAttribute('data-vist'))==='111', 'quem ninguém pegou vem ANTES de quem já tem vistoriador a caminho');
+    await page.locator('[data-vist="111"] > button').click(); await page.waitForTimeout(200);
+    ok(await page.locator('text=Estou indo').count()===0, 'sem a caixinha NÃO há "Estou indo"');
+    ok(await page.locator('text=Concluir vistoria').count()===0 && await page.locator('text=Para concluir').count()===0, 'nem o botão de concluir');
+    ok(await page.locator('a:has-text("Abrir no mapa")').count()===1, 'mas tem o mapa');
+    ok(await jan.count()===0, 'com a tela aberta a janelinha some');
+    await page.locator('button:has-text("Vistoriados")').click(); await page.waitForTimeout(200);
+    ok(await page.locator('[data-vist="333"]').count()===1 && await page.locator('text=NÃO É ÁGUA').count()>=1, 'vistoriados: mostra o resultado "NÃO É ÁGUA"');
+    await page.locator('button:has-text("Fechar")').click(); await page.waitForTimeout(300);
+    ok(await page.locator('[data-vist]').count()===0 && await jan.count()===1, 'Fechar volta para o Pendente, com a janelinha de novo');
+    ok(!erros.length, 'sem erro de página '+erros.join(' | '));
+    await b.close(); }
+
+  console.log('\nB. vistoriador puro, no celular: o caminho inteiro');
+  { const { b, page, erros, banco } = await abrir({ perfil:{ pode_vistoria:true }, viewport:{width:390,height:844} });
+    ok(await page.locator('text=Vistoria de vazamento').count()>=1 && await page.locator('[data-vist]').count()===2, 'cai direto na tela das vistorias');
+    ok(await page.locator('text=só leitura').count()===0, 'não é só leitura');
+    ok(await page.locator('button:has-text("Fechar")').count()===0, 'o vistoriador NÃO tem botão Fechar: não sai da tela dele');
+    ok(await page.locator('div[style*="z-index: 3500"] button:has-text("Sair")').count()===1, 'tem o Sair (da conta)');
+    await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+    ok(await page.locator('[data-vist]').count()===2, 'Esc não tira ele da tela');
+    const larg = await page.evaluate(()=>document.documentElement.scrollWidth);
+    ok(larg<=390, 'cabe na largura do celular, sem rolar de lado ('+larg+' px)');
+    const c = page.locator('[data-vist="111"]');
+    await c.locator('> button').click(); await page.waitForTimeout(200);
+    ok(/Para concluir: escolha o resultado/.test(await c.innerText()), 'concluir começa travado: "escolha o resultado"');
+    await c.locator('button:has-text("Estou indo")').click(); await page.waitForTimeout(600);
+    ok(banco.chamadas.some(x=>x.n==='vistoria_acatar'&&x.corpo.p_os==='111'&&x.corpo.p_tss===TSS_LISTA&&x.corpo.p_desfazer===false), 'chamou vistoria_acatar com a OS e o TSS da lista');
+    ok(/A caminho desde/.test(await c.innerText()), 'o cartão passa a dizer "A caminho desde"');
+    await c.locator('button:has-text("É vazamento de água")').click();
+    ok(/Para concluir: diga se é caminhão, carro ou moto/.test(await c.innerText()), 'sendo água, exige o veículo');
+    await c.getByRole('button',{name:'MOTO',exact:true}).click();
+    ok(/Para concluir: envie ao menos uma foto/.test(await c.innerText()), 'e exige a foto');
+    await c.locator('input[type=file]').setInputFiles({ name:'vaz.png', mimeType:'image/png', buffer:PNG }); await page.waitForTimeout(1200);
+    ok(banco.chamadas.some(x=>/storage\/v1\/object\/vistoria-fotos\/111\//.test(x.caminho)), 'a foto subiu para a pasta vistoria-fotos, na pasta da OS');
+    ok(banco.fotos.length===1 && banco.fotos[0].numero_os==='111' && banco.fotos[0].tss===TSS_LISTA && banco.fotos[0].enviado_nome==='Pessoa Teste', 'e ficou registrada com OS, TSS e quem enviou');
+    ok(await c.locator('img[alt="foto da vistoria"]').count()===1, 'a miniatura aparece no cartão');
+    await c.locator('textarea').fill('vazando na calçada');
+    ok(/Concluir vistoria/.test(await c.innerText()), 'com tudo preenchido, o botão vira "Concluir vistoria"');
+    await c.locator('button:has-text("Concluir vistoria")').click(); await page.waitForTimeout(1500);
+    const cc = banco.chamadas.find(x=>x.n==='vistoria_concluir');
+    ok(cc && cc.corpo.p_resultado==='AGUA' && cc.corpo.p_veiculo==='MOTO' && cc.corpo.p_observacao==='vazando na calçada', 'chamou vistoria_concluir com AGUA / MOTO / observação');
+    const nota = banco.notas[0];
+    ok(!!nota && nota.numero_os==='111' && nota.tss===TSS_CART, 'a observação foi para o Pendente com o TSS DA CARTEIRA (com acento) — '+(nota&&nota.tss));
+    ok(!!nota && Array.isArray(nota.tags) && nota.tags.includes('MOTO'), 'com a etiqueta MOTO — '+JSON.stringify(nota&&nota.tags));
+    ok(!!nota && /^VISTORIA \d\d\/\d\d \d\d:\d\d \(PESSOA TESTE\): É ÁGUA — MOTO\. VAZANDO NA CALÇADA\.$/.test(nota.nota), 'e o texto padronizado — "'+(nota&&nota.nota)+'"');
+    ok(await page.locator('[data-vist="111"]').count()===0, 'concluído, sai da lista "Aguardando"');
+    await page.locator('button:has-text("Vistoriados")').click(); await page.waitForTimeout(300);
+    ok(/É ÁGUA — MOTO/.test(await page.locator('[data-vist="111"]').innerText()), 'e aparece em "Vistoriados" como É ÁGUA — MOTO');
+    ok(!erros.length, 'sem erro de página '+erros.join(' | '));
+    await b.close(); }
+
+  console.log('\nC. banco sem o sql/vistoria.sql');
+  { const { b, page, erros } = await abrir({ perfil:{ pode_vistoria:true }, semEstado:true });
+    ok(await page.locator('text=ainda não foi instalada no banco').count()===1, 'a tela diz que a vistoria não foi instalada');
+    ok(await page.locator('[data-vist]').count()===3, 'e ainda assim lista os vazamentos');
+    await page.locator('[data-vist="111"] > button').click(); await page.waitForTimeout(200);
+    ok(await page.locator('text=Estou indo').count()===0, 'sem botões de agir');
+    ok(!erros.length, 'sem erro de página '+erros.join(' | '));
+    await b.close(); }
+
+  console.log('\nD. não repete o anúncio');
+  { const { b, page } = await abrir({ perfil:{ pode_carteira:true } });
+    const pisca1 = await page.locator('button[title="Abrir as vistorias"]').evaluate(e=>getComputedStyle(e).animationIterationCount);
+    const guard = await page.evaluate(()=>localStorage.getItem('vaz-anunciados-v1'));
+    ok(/3/.test(pisca1), 'na primeira vez a janelinha pisca — '+pisca1);
+    ok(JSON.parse(guard||'[]').length===1, 'e guarda SÓ o pendente como anunciado (o a caminho e o vistoriado não) — '+guard);
+    await b.close();
+    const r = await abrir({ perfil:{ pode_carteira:true }, guardado:guard });
+    const pisca2 = await r.page.locator('button[title="Abrir as vistorias"]').evaluate(e=>getComputedStyle(e).animationIterationCount);
+    ok(!/3/.test(pisca2), 'recarregando com o mesmo vazamento, NÃO pisca de novo — '+pisca2);
+    await r.b.close(); }
+
+  console.log(falhas ? `\nFALHOU: ${falhas}` : '\nPASSOU');
+  process.exit(falhas ? 1 : 0);
+})();
