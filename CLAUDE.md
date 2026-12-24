@@ -591,6 +591,25 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   liberada lê a carteira pelo banco, como sempre. Para ele ficar só
   nisso, marcar SÓ a Vistoria no Admin.
 
+- **O QUE ELE PEDIU DEPOIS DE USAR (24/12/2026, 17:43 — "gostei,
+  ficou bem bom"), e não desfazer:**
+  1. **CÂMERA NA HORA.** Dois botões no cartão: "📷 Tirar foto"
+     (`capture="environment"`, abre a câmera de trás) e "🖼 Galeria".
+  2. **TRÊS ABAS: Aguardando · Acatados · Vistoriados**, e a de
+     acatados é PARTICULAR para o vistoriador *("para um não ficar
+     vendo o do outro")*: no login que só tem a Vistoria
+     (`particular` = `soVistoria`) o que outro acatou some da tela —
+     compara `acatado_por` com o `idDaSessao`. O escritório vê todos,
+     com o nome. "Aguardando" passou a ser só o que ninguém pegou. Ao
+     tocar em "Estou indo" a tela pula para "Meus acatados" e o cartão
+     nasce aberto. **É trava de tela**, como a do login; e a aba
+     Vistoriados NÃO é particular (ele só falou dos acatados).
+  3. **AS FOTOS DA VISTORIA APARECEM NA OBSERVAÇÃO DO PENDENTE**
+     (`FotosDaVistoria`, dentro do `NotaModal`): procura pela OS, clique
+     abre a foto inteira; sem tabela ou sem foto não desenha nada.
+  4. **O NOME DO VISTORIADOR POR EXTENSO** no cartão vistoriado
+     ("Vistoriador: NOME · data").
+
 - **OS ARQUIVOS:** `sql/vistoria.sql` (uma transação; colunas de
   estado na `vazamento_alerta`, tabela `vistoria_foto`, pasta privada
   `vistoria-fotos`, as funções `vistoria_acatar` e `vistoria_concluir`,
@@ -610,7 +629,7 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   recusas uma a uma (anônimo, conta sem caixinha, escritório tentando
   agir, concluir sem foto / sem veículo / com valor inválido); a conta
   (26 verificações); e as telas num navegador com banco de mentira que
-  guarda estado (`scripts/teste_visual/teste_vistoria.js`, 39
+  guarda estado (`scripts/teste_visual/teste_vistoria.js`, 55
   verificações: escritório, vistoriador em tela de celular do começo
   ao fim, banco sem o SQL, e o anúncio que não repete). **Não vi: nada
   no banco dele, a câmera de um celular de verdade, nem o robô novo no

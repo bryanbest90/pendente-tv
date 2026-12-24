@@ -4491,6 +4491,36 @@ function ItinerarioView({rawRows,notas,sess}){
   </div>;
 }
 
+/* AS FOTOS DA VISTORIA APARECEM NA OBSERVAÇÃO DO PENDENTE. (Bryan,
+   24/12/2026: "mostrar também as fotos ao clicar".) Procura pela OS — o
+   serviço da lista do robô vem sem acento e o da carteira com, e foto de
+   vistoria só existe em vazamento. Sem a tabela, sem foto ou na vista de
+   uma regional não desenha nada: é um extra, não pode travar a nota. */
+function FotosDaVistoria({os}){
+  const [fotos,setFotos]=useState([]);
+  const [urls,setUrls]=useState({});
+  useEffect(()=>{
+    let vivo=true;
+    if(!os||NOTA_REG) return;
+    (async()=>{ try{
+      const fs=await lerFotosVist([os]); if(!vivo||!fs.length) return;
+      const m=await assinarFotosVist(fs.map(f=>f.caminho)); if(vivo){ setFotos(fs); setUrls(m); }
+    }catch{ /* sem o sql/vistoria.sql no banco: fica sem as fotos */ } })();
+    return ()=>{ vivo=false; };
+  },[os]);
+  if(!fotos.length) return null;
+  const quem=[...new Set(fotos.map(f=>f.enviado_nome).filter(Boolean))].join(", ");
+  return (
+    <div data-fotos-vistoria>
+      <div style={{fontSize:11.5,color:C.textDim,marginBottom:7}}>Fotos da vistoria ({fotos.length}){quem?" — "+quem:""} · clique para abrir</div>
+      <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(84px,1fr))",gap:7}}>
+        {fotos.map(f=><a key={f.id} href={urls[f.caminho]} target="_blank" rel="noreferrer" style={{aspectRatio:"1",display:"block",background:C.cardAlt,borderRadius:6,overflow:"hidden",border:"1px solid "+C.border}}>
+          {urls[f.caminho]&&<img src={urls[f.caminho]} alt="foto da vistoria" style={{width:"100%",height:"100%",objectFit:"cover",display:"block"}}/>}
+        </a>)}
+      </div>
+    </div>
+  );
+}
 function NotaModal({linha,nota,sess,onClose,onSalvou}){
   const os=String(linha["Número OS"]||"").trim();
   const tss=String(linha["TSS"]||"").trim();
@@ -4522,6 +4552,7 @@ function NotaModal({linha,nota,sess,onClose,onSalvou}){
         <div style={{fontSize:12.5,color:C.textMuted,marginTop:4}}>OS {os} · {tss}</div>
         <div style={{fontSize:12.5,color:C.textDim,marginTop:2}}>{String(linha["Endereço"]||"").trim()}, {linha["Número"]}{linha["Bairro"]?" — "+linha["Bairro"]:""}</div>
       </div>
+      <FotosDaVistoria os={os}/>
       <div style={{fontSize:12,color:C.textDim,lineHeight:1.55,background:C.cardAlt,padding:"9px 12px",borderRadius:8,border:`1px solid ${C.border}`}}>
         Escreva o que a próxima pessoa precisa saber para não perder viagem.
         Ex.: <i>precisa de laje pronta antes de nivelar o PV — obra do cliente</i>.
@@ -7215,9 +7246,12 @@ const fmtQuando=iso=>{try{const d=new Date(iso),p=n=>String(n).padStart(2,"0");r
 const botaoVist=(ativo,cor)=>({flex:"1 1 0",minWidth:96,minHeight:46,padding:"10px 12px",borderRadius:8,fontSize:14,fontWeight:700,cursor:"pointer",fontFamily:FONTE_UI,
   border:"1px solid "+(ativo?cor:C.border),background:ativo?A(cor,"22"):C.cardAlt,color:ativo?cor:C.text});
 
-function VistoriaCartao({a,fotos,urls,podeAgir,semEstado,teste,sess,rows,aoMudar}){
+function VistoriaCartao({a,fotos,urls,podeAgir,semEstado,teste,sess,rows,aoMudar,aoAcatar}){
   const est=estadoDe(a), cor=C[COR_ESTADO[est]], resta=restaDe(a);
-  const [aberto,setAberto]=useState(false);
+  /* O acatado já nasce ABERTO para quem age: é o serviço em que o
+     vistoriador está trabalhando, e ao tocar em "Estou indo" o cartão
+     muda de aba (é desenhado de novo) — fechado, ele teria de procurar. */
+  const [aberto,setAberto]=useState(()=>est==="acatado"&&podeAgir&&!semEstado&&!teste);
   const [editando,setEditando]=useState(false);
   const [resultado,setResultado]=useState(a.resultado||"");
   const [veiculo,setVeiculo]=useState(a.veiculo||"");
@@ -7301,7 +7335,7 @@ function VistoriaCartao({a,fotos,urls,podeAgir,semEstado,teste,sess,rows,aoMudar
         {est==="vistoriado"&&!editando&&<div style={{marginTop:12,fontSize:14}}>
           <div><b>{(RESULTADOS.find(r=>r.id===a.resultado)||{}).rotulo}</b>{a.veiculo?" — resolve com "+a.veiculo:""}</div>
           {a.observacao&&<div style={{marginTop:4,color:C.text,whiteSpace:"pre-wrap"}}>{a.observacao}</div>}
-          <div style={{marginTop:4,fontSize:12,color:C.textMuted}}>por {a.vistoriado_nome||"—"} em {fmtQuando(a.vistoriado_em)}{a.fechado_em?" · já saiu da lista do GEOCALL":""}</div>
+          <div style={{marginTop:6,fontSize:13,color:C.textMuted}}>Vistoriador: <b style={{color:C.text}}>{a.vistoriado_nome||"—"}</b> · {fmtQuando(a.vistoriado_em)}{a.fechado_em?" · já saiu da lista do GEOCALL":""}</div>
         </div>}
 
         {(fotos.length>0||formAberto)&&<div style={{marginTop:12}}>
@@ -7312,15 +7346,23 @@ function VistoriaCartao({a,fotos,urls,podeAgir,semEstado,teste,sess,rows,aoMudar
               {formAberto&&<button onClick={()=>fazer("apagando…",async()=>{await apagarFotoVist(f);await aoMudar();})} title="apagar esta foto"
                 style={{position:"absolute",top:3,right:3,width:26,height:26,borderRadius:99,border:"none",background:"rgba(0,0,0,0.65)",color:"#fff",fontSize:15,cursor:"pointer",lineHeight:1}}>×</button>}
             </div>)}
-            {formAberto&&<label style={{aspectRatio:"1",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",gap:4,border:"2px dashed "+C.accent,borderRadius:6,color:C.accent,fontSize:12,fontWeight:700,cursor:"pointer",textAlign:"center",padding:4}}>
-              <span style={{fontSize:24}}>📷</span>foto
+            {/* DOIS BOTÕES (Bryan, 24/12/2026: "acessar a câmera para tirar a
+                foto da vistoria na hora"). O capture="environment" abre a
+                câmera de trás direto; sem ele o celular oferece a galeria.
+                No computador os dois abrem a escolha de arquivo. */}
+            {formAberto&&<label data-foto="camera" style={{aspectRatio:"1",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",gap:4,border:"2px solid "+C.accent,background:C.accentBg,borderRadius:6,color:C.accent,fontSize:12,fontWeight:700,cursor:"pointer",textAlign:"center",padding:4}}>
+              <span style={{fontSize:24}}>📷</span>Tirar foto
+              <input type="file" accept="image/*" capture="environment" onChange={enviarFotos} disabled={!!ocupado} style={{display:"none"}}/>
+            </label>}
+            {formAberto&&<label data-foto="galeria" style={{aspectRatio:"1",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",gap:4,border:"2px dashed "+C.border,borderRadius:6,color:C.textMuted,fontSize:12,fontWeight:700,cursor:"pointer",textAlign:"center",padding:4}}>
+              <span style={{fontSize:22}}>🖼</span>Galeria
               <input type="file" accept="image/*" multiple onChange={enviarFotos} disabled={!!ocupado} style={{display:"none"}}/>
             </label>}
           </div>
         </div>}
 
         {formAberto&&<div style={{marginTop:14,display:"flex",flexDirection:"column",gap:12}}>
-          {est==="pendente"&&<button onClick={()=>fazer("marcando…",async()=>{await acatar(a);await aoMudar();})} disabled={!!ocupado} style={{...botaoVist(false,C.accent),flex:"none",borderColor:C.accent,color:C.accent}}>🚗 Estou indo</button>}
+          {est==="pendente"&&<button onClick={()=>fazer("marcando…",async()=>{await acatar(a);await aoMudar();if(aoAcatar)aoAcatar();})} disabled={!!ocupado} style={{...botaoVist(false,C.accent),flex:"none",borderColor:C.accent,color:C.accent}}>🚗 Estou indo</button>}
           {est==="acatado"&&<div style={{fontSize:13,color:C.textMuted}}>A caminho desde {fmtQuando(a.acatado_em)} ({a.acatado_nome||"—"}) · <button onClick={()=>fazer("desfazendo…",async()=>{await acatar(a,true);await aoMudar();})} disabled={!!ocupado} style={{background:"none",border:"none",color:C.accent,cursor:"pointer",fontSize:13,padding:0,textDecoration:"underline"}}>não vou mais</button></div>}
           <div>
             <div style={{fontSize:12,fontWeight:700,color:C.textMuted,marginBottom:6,letterSpacing:"0.04em"}}>O QUE É?</div>
@@ -7353,13 +7395,21 @@ function VistoriaCartao({a,fotos,urls,podeAgir,semEstado,teste,sess,rows,aoMudar
 
 /* A tela das vistorias: ocupa a janela inteira, como o Mapa, porque é
    usada no celular — sem a lateral e sem as tabelas do site em volta. */
-function VistoriaTela({vist,sess,rows,aoFechar,aoSair,aoGravarNota}){
+function VistoriaTela({vist,sess,rows,particular,aoFechar,aoSair,aoGravarNota}){
   const podeAgir=veVistoria(sess?.perfil);
   const [filtro,setFiltro]=useState("aguardando");
   const [fotos,setFotos]=useState([]);
   const [urls,setUrls]=useState({});
   const [erroFotos,setErroFotos]=useState("");
-  const lista=useMemo(()=>ordenar(vist.lista),[vist.lista]);
+  /* TRÊS ABAS: Aguardando (ninguém pegou) · Acatados · Vistoriados.
+     (Bryan, 24/12/2026: "ter a aba Acatados e essa PARA O VISTORIADOR, ser
+     particular, para um não ficar vendo o do outro".) Para o login que só
+     tem a Vistoria (`particular`), o que OUTRO vistoriador acatou some da
+     tela: não é dele e ninguém mais precisa pegar. O escritório vê todos,
+     com o nome de quem acatou. É trava de TELA: pelo banco a lista é a
+     mesma para toda conta liberada. */
+  const meuId=idDaSessao(sess);
+  const lista=useMemo(()=>ordenar(vist.lista).filter(a=>!(particular&&estadoDe(a)==="acatado"&&String(a.acatado_por||"")!==String(meuId||"-"))),[vist.lista,particular,meuId]);
   const c=useMemo(()=>contar(lista),[lista]);
   const chaveOs=useMemo(()=>lista.map(a=>a.numero_os).sort().join(","),[lista]);
 
@@ -7378,8 +7428,8 @@ function VistoriaTela({vist,sess,rows,aoFechar,aoSair,aoGravarNota}){
 
   const fotosDe=a=>fotos.filter(f=>String(f.numero_os)===String(a.numero_os)&&String(f.tss)===String(a.tss));
   const aoMudar=async(gravouNota)=>{ await vist.recarregar(); await lerAsFotos(); if(gravouNota&&aoGravarNota) aoGravarNota(); };
-  const FILTROS=[["aguardando","Aguardando",c.pendente+c.acatado],["vistoriado","Vistoriados",c.vistoriado]];
-  const visiveis=lista.filter(a=>filtro==="aguardando"?aguardando(a):estadoDe(a)==="vistoriado");
+  const FILTROS=[["aguardando","Aguardando",c.pendente],["acatado",particular?"Meus acatados":"Acatados",c.acatado],["vistoriado","Vistoriados",c.vistoriado]];
+  const visiveis=lista.filter(a=>estadoDe(a)===(filtro==="aguardando"?"pendente":filtro));
 
   return (
     <div style={{position:"fixed",inset:0,zIndex:3500,background:C.bg,color:C.text,fontFamily:FONTE_UI,overflowY:"auto"}}>
@@ -7405,7 +7455,7 @@ function VistoriaTela({vist,sess,rows,aoFechar,aoSair,aoGravarNota}){
         {erroFotos&&<div style={{padding:"8px 10px",borderRadius:6,fontSize:13,background:C.redBg,border:"1px solid "+C.redBorder,color:C.red}}>{erroFotos}</div>}
         {!vist.lido&&!vist.erro&&<div style={{padding:24,textAlign:"center",color:C.textMuted}}>Lendo os vazamentos…</div>}
         {vist.lido&&!visiveis.length&&<div style={{padding:32,textAlign:"center",color:C.textMuted,fontSize:15}}>{filtro==="aguardando"?"Nenhum vazamento aguardando vistoria.":"Nenhuma vistoria feita nos últimos 3 dias."}</div>}
-        {visiveis.map(a=><VistoriaCartao key={chaveVist(a)} a={a} fotos={fotosDe(a)} urls={urls} podeAgir={podeAgir} semEstado={vist.semEstado} teste={vist.teste} sess={sess} rows={rows} aoMudar={aoMudar}/>)}
+        {visiveis.map(a=><VistoriaCartao key={chaveVist(a)} a={a} fotos={fotosDe(a)} urls={urls} podeAgir={podeAgir} semEstado={vist.semEstado} teste={vist.teste} sess={sess} rows={rows} aoMudar={aoMudar} aoAcatar={()=>setFiltro("acatado")}/>)}
         {c.fechado>0&&filtro==="aguardando"&&<div style={{fontSize:12,color:C.textDim,textAlign:"center",marginTop:6}}>{c.fechado} saíram da lista do GEOCALL sem vistoria e não aparecem aqui.</div>}
       </div>
     </div>
@@ -15629,7 +15679,7 @@ export default function App(){
       {activeTab!=="vistoria"&&<JanelaVazamento lista={vist.lista} pisca={vist.pisca} onAbrir={()=>setActiveTab("vistoria")}/>}
       {/* A tela das vistorias abre para toda conta logada (quem não tem a
           caixinha só lê). Fechar volta para o Pendente, como o Mapa. */}
-      {activeTab==="vistoria"&&<VistoriaTela vist={vist} sess={sess} rows={rawRows} aoFechar={soVistoria?null:()=>setActiveTab("pendente")} aoSair={sair}
+      {activeTab==="vistoria"&&<VistoriaTela vist={vist} sess={sess} rows={rawRows} particular={soVistoria} aoFechar={soVistoria?null:()=>setActiveTab("pendente")} aoSair={sair}
         aoGravarNota={async()=>{try{setNotas(await fetchTodasNotas());}catch(e){console.warn("Notas:",e.message);}}}/>}
     </div>
     <style>{`@keyframes fadeIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}@keyframes modalIn{from{opacity:0;transform:scale(0.95)}to{opacity:1;transform:scale(1)}}@keyframes gasPulse{0%,100%{box-shadow:0 0 0 0 rgba(245,158,11,0.3)}50%{box-shadow:0 0 12px 4px rgba(245,158,11,0.15)}}@keyframes analiseFila{0%{margin-left:-30%}100%{margin-left:100%}}@keyframes vazEntra{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:translateY(0)}}@keyframes vazPisca{0%,100%{box-shadow:0 8px 24px rgba(0,0,0,0.45)}50%{box-shadow:0 0 16px 4px var(--c-accent)}}::-webkit-scrollbar{width:6px;height:6px}::-webkit-scrollbar-track{background:transparent}::-webkit-scrollbar-thumb{background:${C.border};border-radius:3px}`}</style>
