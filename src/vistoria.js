@@ -106,6 +106,18 @@ export function linhaDaCarteira(rows, a) {
   return (rows || []).find(r => String(r["Número OS"] ?? "").trim() === os && semAcento(r["TSS"]) === t) || null;
 }
 
+/* O CORTE: a vistoria só vale para vazamento que SAIU de 24/12/2026 às
+   11:00 em diante (Bryan, 24/12: "apenas serviços que saíram hoje a
+   partir de 11 da manhã, antes disso ignora"). O robô grava todo
+   vazamento aberto no GEOCALL, inclusive os antigos; quem decide o que
+   aparece é esta data. "Saiu" é a Data de Competência; sem ela, a hora
+   em que o robô o viu. */
+export const VISTORIA_DESDE = "2026-12-24T11:00:00-03:00";
+export function depoisDoCorte(a, desde = VISTORIA_DESDE) {
+  const t = Date.parse(a?.competencia_em || a?.detectado_em || "");
+  return Number.isFinite(t) && t >= Date.parse(desde);
+}
+
 /* ════════════ o banco ════════════ */
 const REST = SUPABASE_URL + "/rest/v1/";
 async function erroDe(res, frase) {
@@ -125,7 +137,7 @@ export async function lerVistorias() {
   const r = await fetch(REST + "vazamento_alerta?select=*&or=(fechado_em.is.null,vistoriado_em.gte." + encodeURIComponent(desde)
     + ")&order=detectado_em.desc,numero_os.asc,tss.asc&limit=1000", { headers: HEADERS });
   if (r.ok) {
-    const lista = (await r.json()).filter(a => !a.fechado_em || a.vistoriado_em);
+    const lista = (await r.json()).filter(a => (!a.fechado_em || a.vistoriado_em) && depoisDoCorte(a));
     return { lista, semEstado: false };
   }
   const corpo = await r.clone().json().catch(() => ({}));

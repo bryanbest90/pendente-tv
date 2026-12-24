@@ -635,6 +635,27 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   consegue, pelo banco, subir foto no serviço de outro — a tela não
   oferece.
 
+- **SÓ ENTRA NA VISTORIA O QUE SAIU DE 24/12/2026 ÀS 11:00 EM DIANTE.**
+  *(Bryan, 24/12/2026, 20:23: "porque tem 31 serviços aguardando
+  vistoria? tem serviço antigo ali, é pra colocar ali apenas serviços
+  que não tem vistoria e que saíram hoje a partir de 11 da manhã, antes
+  disso ignora".)* Eram 31 porque o robô grava TODO vazamento aberto no
+  GEOCALL (a semente) e a tela nova lia todos os abertos — a janela de
+  12 h da tela antiga tinha saído junto com a janelinha por vazamento,
+  e eu não pus nada no lugar. O corte é o `VISTORIA_DESDE` do
+  `src/vistoria.js` (`depoisDoCorte`), aplicado na leitura: vale para a
+  lista e para a contagem da janelinha. "Saiu" é a Data de Competência
+  (`competencia_em`); sem ela, o `detectado_em`. **É um piso fixo, não
+  "as últimas N horas"**: serviço de 24/12 às 11h que ninguém vistoriou
+  continua aparecendo enquanto estiver aberto no GEOCALL. O robô não
+  mudou — continua gravando os antigos, que só não aparecem.
+
+  **Os testes dele foram zerados pelo `sql/vistoria_zerar_testes.sql`**
+  (devolve tudo o que estava acatado ou vistoriado para "Aguardando",
+  tira a linha VISTORIA e a etiqueta do veículo da nota do Pendente,
+  guarda cópia na `vistoria_zerada`). **Zera TUDO, sem escolher: não
+  rodar de novo depois que houver vistoria de verdade.**
+
 - **OS ARQUIVOS:** `sql/vistoria.sql` (uma transação; colunas de
   estado na `vazamento_alerta`, tabela `vistoria_foto`, pasta privada
   `vistoria-fotos`, as funções `vistoria_acatar` e `vistoria_concluir`,

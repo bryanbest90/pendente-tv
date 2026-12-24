@@ -51,4 +51,9 @@ const rows = [{ "Número OS": "1", "TSS": "TROCAR RAMAL DE ÁGUA" }, { "Número 
 t("acha a linha da carteira mesmo com acento diferente", V.linhaDaCarteira(rows, a("1")) === rows[1]);
 t("OS fora da carteira devolve null", V.linhaDaCarteira(rows, a("9")) === null);
 t("mesma OS, outro serviço, não casa", V.linhaDaCarteira([rows[0]], a("1")) === null);
+t("corte: saiu 24/12 às 10:59 fica de fora", V.depoisDoCorte({ competencia_em: "2026-12-24T10:59:00-03:00", detectado_em: "2026-12-24T18:00:00-03:00" }) === false);
+t("corte: saiu 24/12 às 11:00 entra", V.depoisDoCorte({ competencia_em: "2026-12-24T11:00:00-03:00" }) === true);
+t("corte: a hora vale em qualquer fuso (14:00Z = 11:00 de SP)", V.depoisDoCorte({ competencia_em: "2026-12-24T14:00:00+00:00" }) === true && V.depoisDoCorte({ competencia_em: "2026-12-24T13:59:00+00:00" }) === false);
+t("corte: sem competência vale a hora em que o robô viu", V.depoisDoCorte({ detectado_em: "2026-12-25T08:00:00-03:00" }) === true && V.depoisDoCorte({ detectado_em: "2026-12-23T08:00:00-03:00" }) === false);
+t("corte: sem data nenhuma fica de fora", V.depoisDoCorte({}) === false);
 console.log(falhou ? `\n❌ ${falhou} falha(s)` : "\n✅ PASSOU"); process.exit(falhou ? 1 : 0);
