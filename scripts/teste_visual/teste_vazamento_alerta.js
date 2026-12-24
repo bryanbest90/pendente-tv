@@ -46,8 +46,12 @@ async function abrir({ url='http://localhost:4173/', vazRows=[] } = {}){
     ok(await page.locator('text=RUA MANGA NATAL, 124').count()===1, 'mostra endereço e número do primeiro');
     ok(await page.locator('text=AVENIDA DE MENTIRA, 2500').count()===1, 'mostra o segundo (ATO 24)');
     ok(await page.locator('text=fechar todas (2)').count()===1, 'tem "fechar todas (2)"');
-    ok(await page.locator('text=📍 Abrir no mapa').count()===2, 'cada janela tem o botão de mapa (coordenada)');
+    ok(await page.locator('text=📲 Enviar no WhatsApp').count()===2, 'cada janela tem o botão de WhatsApp');
+    ok(await page.locator('text=📍 Mapa').count()===2, 'cada janela tem o botão de mapa');
     ok(await page.locator('text=11977429090').count()===1, 'mostra o telefone do solicitante');
+    { const href=await page.locator('a:has-text("Enviar no WhatsApp")').first().getAttribute('href');
+      ok(/^https:\/\/wa\.me\/\?text=/.test(href||''), 'o botão aponta para o wa.me com texto pronto');
+      ok(decodeURIComponent(href||'').includes('RUA MANGA NATAL'), 'a mensagem leva o endereço'); }
     // fecha uma pelo ×
     await page.locator('button[title="fechar"]').first().click();
     await page.waitForTimeout(300);

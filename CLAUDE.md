@@ -328,6 +328,19 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   (`scripts/teste_visual/teste_vazamento_alerta.js`, prévia + caminho
   do banco + vazio; sabotado, acusou) e o SQL num Postgres local.
 
+- **A JANELINHA TEM BOTÃO "ENVIAR NO WHATSAPP", para o grupo do
+  vistoriador.** *(Bryan, 23/12/2026: "um modo de enviar isso fácil no
+  grupo de whats app que enviamos para o vistoriador".)* O botão verde
+  (`linkWhatsVaz`/`textoWhatsVaz`) abre o WhatsApp com a mensagem
+  pronta — endereço, OS · ATO · resta, telefone e o link do mapa (pelo
+  nosso ponto). **O WhatsApp NÃO deixa um link apontar direto para um
+  grupo por nome** (só link de convite, que abre a tela de entrar, não
+  a de escrever): então é `https://wa.me/?text=...`, que abre com o
+  texto pronto e a pessoa escolhe o grupo. É o mais perto de "um
+  clique" que dá. O link do mapa no texto é o `linkMapaVaz` — nosso
+  ponto quando houver, senão o endereço escrito; a coordenada do
+  GEOCALL nunca.
+
 - **O ROBÔ DE VISTORIA — AINDA NÃO FEITO, decisões já tomadas.** Ideia
   do Bryan: um robô que olha o GEOCALL e compara com o nosso pendente,
   achando vazamento de água novo. *(23/12/2026.)*

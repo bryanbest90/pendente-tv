@@ -7069,6 +7069,34 @@ function loadVistosVaz(){try{const d=localStorage.getItem("vaz-vistos-v1");retur
 function saveVistosVaz(s){try{localStorage.setItem("vaz-vistos-v1",JSON.stringify([...s]));}catch{}}
 const chaveVaz = a => String(a.numero_os)+"|"+String(a.tss);
 
+/* Link do mapa: pelo NOSSO ponto (ligacao/PDE → lat,long) quando houver;
+   senão cai no endereço escrito. A coordenada do GEOCALL não entra. */
+function linkMapaVaz(a){
+  if(a.latitude!=null && a.longitude!=null)
+    return "https://www.google.com/maps/search/?api=1&query="+a.latitude+","+a.longitude;
+  const end=[a.endereco,a.numero,a.bairro,a.municipio].filter(Boolean).join(", ");
+  return end ? "https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(end) : "";
+}
+/* Mensagem pronta para o grupo do vistoriador. WhatsApp não deixa
+   mandar direto para um grupo por link, então abre com o texto pronto
+   e a pessoa escolhe o grupo. */
+function textoWhatsVaz(a){
+  const L=["💧 *Vazamento de água novo*"];
+  const end=(a.endereco||"")+(a.numero?", "+a.numero:"");
+  const loc=[a.bairro,a.municipio].filter(Boolean).join(" · ");
+  if(end) L.push("📍 "+end+(loc?"  ("+loc+")":""));
+  else if(loc) L.push("📍 "+loc);
+  const l2=["OS "+a.numero_os];
+  if(a.ato) l2.push("ATO "+a.ato);
+  if(a.tempo_residual) l2.push("resta "+a.tempo_residual);
+  L.push(l2.join(" · "));
+  if(a.telefone) L.push("☎ "+a.telefone);
+  const m=linkMapaVaz(a);
+  if(m) L.push(m);
+  return L.join("\n");
+}
+function linkWhatsVaz(a){ return "https://wa.me/?text="+encodeURIComponent(textoWhatsVaz(a)); }
+
 /* Som curto estilo "mensagem nova", sintetizado — sem arquivo para
    hospedar. O navegador só deixa tocar depois de um clique na página;
    no uso normal a pessoa já clicou, então sai. Na prévia, se não soar,
@@ -7155,9 +7183,13 @@ function JanelaVazamento({alertas,fechar,fecharTodas}){
             </div>
             {a.telefone&&<div style={{fontSize:12,color:C.textMuted,marginTop:4}}>☎ <a href={"tel:"+String(a.telefone).replace(/\D/g,"")} style={{color:C.accent,textDecoration:"none"}}>{a.telefone}</a></div>}
             <div style={{fontSize:11,color:C.textDim,marginTop:6}}>{a.tss}</div>
-            {(a.latitude!=null&&a.longitude!=null)&&
-              <a href={"https://www.google.com/maps/search/?api=1&query="+a.latitude+","+a.longitude} target="_blank" rel="noreferrer"
-                 style={{display:"inline-block",marginTop:8,fontSize:12,fontWeight:700,color:C.accent,textDecoration:"none",border:"1px solid "+C.accent,borderRadius:6,padding:"3px 10px"}}>📍 Abrir no mapa</a>}
+            <div style={{display:"flex",gap:8,marginTop:9,flexWrap:"wrap"}}>
+              <a href={linkWhatsVaz(a)} target="_blank" rel="noreferrer"
+                 style={{display:"inline-flex",alignItems:"center",gap:5,fontSize:12,fontWeight:800,color:"#fff",background:"#25D366",textDecoration:"none",borderRadius:6,padding:"5px 11px"}}>📲 Enviar no WhatsApp</a>
+              {linkMapaVaz(a)&&
+                <a href={linkMapaVaz(a)} target="_blank" rel="noreferrer"
+                   style={{display:"inline-flex",alignItems:"center",fontSize:12,fontWeight:700,color:C.accent,textDecoration:"none",border:"1px solid "+C.accent,borderRadius:6,padding:"4px 10px"}}>📍 Mapa</a>}
+            </div>
           </div>
         </div>
       ))}
