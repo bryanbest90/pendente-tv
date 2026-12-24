@@ -20,14 +20,31 @@ CREATE TABLE IF NOT EXISTS vazamento_alerta (
   atc            int,
   endereco       text,
   numero         text,
+  complemento    text,
   bairro         text,
   municipio      text,
+  cep            text,
+  pde            text,
+  solicitante    text,            -- Nome Solicitante (quem abriu a OS)
+  telefone       text,            -- Telefone Solicitante — dá para ligar antes
+  latitude       double precision,-- do "Visualizar OS"; abre o ponto no mapa
+  longitude      double precision,
   tempo_residual text,            -- o que o GEOCALL mostra, se vier
   detectado_em   timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (numero_os, tss)
 );
 -- a janelinha pede só os recentes; o índice deixa isso barato
 CREATE INDEX IF NOT EXISTS vazamento_alerta_detectado ON vazamento_alerta (detectado_em DESC);
+
+-- A tabela pode já existir da primeira versão (só endereço básico). Estas
+-- colunas vêm do "Visualizar OS" e são inofensivas de rodar de novo.
+ALTER TABLE vazamento_alerta ADD COLUMN IF NOT EXISTS complemento text;
+ALTER TABLE vazamento_alerta ADD COLUMN IF NOT EXISTS cep         text;
+ALTER TABLE vazamento_alerta ADD COLUMN IF NOT EXISTS pde         text;
+ALTER TABLE vazamento_alerta ADD COLUMN IF NOT EXISTS solicitante text;
+ALTER TABLE vazamento_alerta ADD COLUMN IF NOT EXISTS telefone    text;
+ALTER TABLE vazamento_alerta ADD COLUMN IF NOT EXISTS latitude    double precision;
+ALTER TABLE vazamento_alerta ADD COLUMN IF NOT EXISTS longitude   double precision;
 
 ALTER TABLE vazamento_alerta ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON vazamento_alerta FROM PUBLIC, anon, authenticated;

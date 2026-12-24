@@ -7103,13 +7103,13 @@ function useVazamentoAlerta(ativo){
       let linhas=[];
       if(teste){
         linhas=[
-          {numero_os:"TESTE0001",tss:"VAZAMENTO DE ÁGUA LEITO PAVIMENTADO",familia:"VAZAMENTO DE ÁGUA",ato:"32",endereco:"RUA DE TESTE",numero:"100",bairro:"JD TESTE",municipio:"SÃO PAULO",tempo_residual:"23h,50m",detectado_em:new Date().toISOString()},
-          {numero_os:"TESTE0002",tss:"VAZAMENTO DE ÁGUA NÃO VISÍVEL",familia:"VAZAMENTO DE ÁGUA",ato:"24",endereco:"AVENIDA DE MENTIRA",numero:"2500",bairro:"EMBU GUAÇU",municipio:"EMBU-GUAÇU",tempo_residual:"23h,10m",detectado_em:new Date().toISOString()},
+          {numero_os:"TESTE0001",tss:"VAZAMENTO DE ÁGUA LEITO PAVIMENTADO",familia:"VAZAMENTO DE ÁGUA",ato:"32",endereco:"RUA MANGA NATAL",numero:"124",bairro:"V NATAL",municipio:"SÃO PAULO",telefone:"11977429090",latitude:-23.76077667,longitude:-46.70323167,tempo_residual:"23h,50m",detectado_em:new Date().toISOString()},
+          {numero_os:"TESTE0002",tss:"VAZAMENTO DE ÁGUA NÃO VISÍVEL",familia:"VAZAMENTO DE ÁGUA",ato:"24",endereco:"AVENIDA DE MENTIRA",numero:"2500",bairro:"EMBU GUAÇU",municipio:"EMBU-GUAÇU",telefone:"11988887777",latitude:-23.83,longitude:-46.81,tempo_residual:"23h,10m",detectado_em:new Date().toISOString()},
         ];
       } else {
         try{
           const desde=new Date(Date.now()-12*3600*1000).toISOString();
-          const r=await fetch(SUPABASE_URL+"/rest/v1/vazamento_alerta?select=numero_os,tss,familia,ato,atc,endereco,numero,bairro,municipio,tempo_residual,detectado_em&detectado_em=gte."+desde+"&order=detectado_em.desc",{headers:HEADERS});
+          const r=await fetch(SUPABASE_URL+"/rest/v1/vazamento_alerta?select=numero_os,tss,familia,ato,atc,endereco,numero,bairro,municipio,telefone,latitude,longitude,tempo_residual,detectado_em&detectado_em=gte."+desde+"&order=detectado_em.desc",{headers:HEADERS});
           if(r.ok) linhas=await r.json();
         }catch{}
       }
@@ -7153,7 +7153,11 @@ function JanelaVazamento({alertas,fechar,fecharTodas}){
               {a.ato&&<span>ATO {a.ato}</span>}
               {a.tempo_residual&&<span>resta {a.tempo_residual}</span>}
             </div>
+            {a.telefone&&<div style={{fontSize:12,color:C.textMuted,marginTop:4}}>☎ <a href={"tel:"+String(a.telefone).replace(/\D/g,"")} style={{color:C.accent,textDecoration:"none"}}>{a.telefone}</a></div>}
             <div style={{fontSize:11,color:C.textDim,marginTop:6}}>{a.tss}</div>
+            {(a.latitude!=null&&a.longitude!=null)&&
+              <a href={"https://www.google.com/maps/search/?api=1&query="+a.latitude+","+a.longitude} target="_blank" rel="noreferrer"
+                 style={{display:"inline-block",marginTop:8,fontSize:12,fontWeight:700,color:C.accent,textDecoration:"none",border:"1px solid "+C.accent,borderRadius:6,padding:"3px 10px"}}>📍 Abrir no mapa</a>}
           </div>
         </div>
       ))}

@@ -335,18 +335,62 @@ foto diária e no histórico, que é o que alimenta o gráfico.
     login dele não vê). O caminho: seleciona **ATO 32** (Interlagos +
     Grajau), lê a lista SEM exportar, compara; depois **ATO 24** (Embu
     Guaçu), compara; vazamento novo → grava na `vazamento_alerta`.
-  - **O PERIGO é a conta compartilhada:** o `robo-geocall` do pendente
-    já usa a 40043 de hora em hora, e duas sessões do GEOCALL na mesma
-    conta brigam (o `Ajax Exception` de 26/11). O robô novo **não pode
-    estar no GEOCALL ao mesmo tempo** que a rodada do pendente. A saída
-    combinada: entrar na fila do orquestrador (que já roda um de cada
-    vez) e ceder a vez nos ~18 min da rodada do pendente — assim ele
-    não depende do DADO do pendente, só é educado com a conta. Ainda a
-    decidir com ele: orquestrador serializando vs. o robô pular a
-    janela da rodada sozinho.
+  - **A CONTA 40043 AGUENTA ATÉ TRÊS VISTAS AO MESMO TEMPO, e o Ajax
+    Exception NÃO era disputa de conta.** *(Bryan, 23/12/2026: "esse
+    ajax exception não foi devido a usar a mesma conta, era
+    instabilidade do geocall, podemos usar a mesma conta em até 3
+    vistas diferentes do geocall na mesma conta".)* Isto corrige o que
+    estava escrito aqui: o robô novo pode rodar junto com a rodada de
+    hora em hora do pendente, porque as duas somam duas vistas das três
+    que a conta permite. **Nada de fila do orquestrador nem de pular a
+    janela da rodada** — foi complicação que nasceu de ler o Ajax como
+    briga de sessão. Se o Ajax voltar, é instabilidade do GEOCALL
+    (tentar de novo), não sinal de parar por causa da conta. A regra de
+    uso de 26/11 ("não mexer no GEOCALL enquanto houver coleta") era
+    sobre gente competindo à mão, e era medo do mesmo fantasma; some
+    junto.
   - **Não escreve na carteira (`pendente_os`)** — só na
     `vazamento_alerta`. E o caminho dos cliques sai do ESPIÃO (o Bryan
     navega à mão, o robô lê), não de adivinhar pela tela.
+  - **COMO LER AS DUAS TELAS — decifrado em 23/12/2026 pelo console,
+    não pelo espião (o PC dele não tem Node).** A lista (Pesquisa OS,
+    ATO no seletor `_lyXSABAINDIDATO_XSABAETE`, `*32`/`24`) é a
+    `table.tvGrid`: a **coluna 2** traz número da OS + serviço +
+    endereço + município (várias linhas na mesma célula); a **coluna 9
+    (Descrição TSS)** é o nome limpo — é por ela que se separa água
+    ("VAZAMENTO DE AGUA …") de TROCAR RAMAL etc.; a **5** é a Data de
+    Competência, a **13** o Tempo Residual. O filtro **Status da
+    Operação** tira as finalizadas. O detalhe ("Visualizar OS" / Dados
+    OS) abre **na MESMA aba**, não em janela nova.
+  - **O DETALHE SE LÊ POR RÓTULO, NUNCA POR `id`** (o `id` muda a cada
+    abertura — clock foi `156a85`, depois `157015`). Os valores
+    só-leitura do GeneXus NÃO são `<input>` (por isso um leitor de
+    inputs achou só 5): cada campo é `<label class="Lab">Rótulo</label>`
+    + um elemento com classe **`f fO`** com o valor ao lado, no mesmo
+    `<td>`. Então: acha o `label.Lab` pelo texto fixo ("Endereço",
+    "Longitude"…) e lê o `.f` vizinho. Classes `Lab`/`f` são padrão do
+    GeneXus, estáveis. Campos úteis: Número OS, TSS, Data de
+    Competência, Prazo, Nome/Telefone Solicitante, Endereço, Número,
+    Complemento, Bairro, Município, CEP, PDE, Fornecimento,
+    ATC/SF/ATO/AS, **Longitude/Latitude**. HTML de referência conferido
+    num arquivo de verdade (OS 26119584583).
+  - **ABRIR O DETALHE SÓ DO VAZAMENTO NOVO, não de todos.** Num minuto
+    normal aparece zero ou um água novo; abrir a OS desse um é barato,
+    abrir as ~25 toda rodada é que seria lento. Detecção pela lista
+    (barata), detalhe rico só de quem é novo.
+  - **A `vazamento_alerta` ganhou campos do detalhe** (23/12): a
+    janelinha mostra rua + número + bairro, **telefone** (clicável) e
+    **📍 Abrir no mapa** pela coordenada (Longitude/Latitude →
+    Google Maps). Colunas novas no `sql/vazamento_alerta.sql`
+    (`ALTER ... ADD COLUMN IF NOT EXISTS`, inofensivo de rodar de novo):
+    `complemento, cep, pde, solicitante, telefone, latitude, longitude`.
+  - **AINDA A FAZER: a NAVEGAÇÃO do robô** — escolher ATO/filtro e rodar
+    a busca, e abrir o "Visualizar OS" de uma OS. É a parte dos cliques
+    no GeneXus (que não respondem a `el.click()`, precisam de
+    `frame.click`). A ideia mais barata é uma **pesquisa salva**
+    ("Vazamento ATO 32" / "ATO 24") com os filtros dentro, para o robô
+    só escolher e rodar. Isso se faz na nuvem (Node + puppeteer + conta
+    40043), com o espião de lá — não dá para montar do PC dele sem Node.
 
 ## IDG / ISAP
 
@@ -1652,6 +1696,17 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   prefere isso a depender da conta emprestada. Então a regra de uso é:
   não mexer no GEOCALL enquanto houver pedido sendo coletado.
   *(Bryan, 26/11/2026)*
+
+  **CORRIGIDO em 23/12/2026: o Ajax NÃO era disputa de conta.** *(Bryan:
+  "era instabilidade do geocall, podemos usar a mesma conta em até 3
+  vistas diferentes".)* O que foi observado em 26/11 (a caixinha
+  aparecer e sumir quando ele fechou) foi coincidência com a
+  instabilidade, não prova de briga de sessão. A conta aguenta três
+  vistas, então robô e gente na mesma conta não é o problema. O robô
+  parar ao ver o Ajax continua certo — mas como quem bate em
+  instabilidade e tenta de novo, não como quem cede a vez. A escolha de
+  manter a 552656 no robô de fotos segue de pé; o motivo "a disputa só
+  atrapalha" é que caiu.
 
 - **RESOLVIDO em 27/11/2026: o robô baixa o álbum do Google Fotos, e
   as fotos entram MISTURADAS às do GEOCALL, com etiqueta.** Era o

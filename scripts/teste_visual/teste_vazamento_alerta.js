@@ -43,9 +43,11 @@ async function abrir({ url='http://localhost:4173/', vazRows=[] } = {}){
     const titulo = page.locator('text=Vazamento de água novo');
     await titulo.first().waitFor({ timeout:15000 }).catch(()=>{});
     ok(await titulo.count()===2, 'aparecem as DUAS janelinhas de teste — vieram '+await titulo.count());
-    ok(await page.locator('text=RUA DE TESTE, 100').count()===1, 'mostra endereço e número do primeiro');
+    ok(await page.locator('text=RUA MANGA NATAL, 124').count()===1, 'mostra endereço e número do primeiro');
     ok(await page.locator('text=AVENIDA DE MENTIRA, 2500').count()===1, 'mostra o segundo (ATO 24)');
     ok(await page.locator('text=fechar todas (2)').count()===1, 'tem "fechar todas (2)"');
+    ok(await page.locator('text=📍 Abrir no mapa').count()===2, 'cada janela tem o botão de mapa (coordenada)');
+    ok(await page.locator('text=11977429090').count()===1, 'mostra o telefone do solicitante');
     // fecha uma pelo ×
     await page.locator('button[title="fechar"]').first().click();
     await page.waitForTimeout(300);
