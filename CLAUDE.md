@@ -371,19 +371,36 @@ foto diária e no histórico, que é o que alimenta o gráfico.
     "Longitude"…) e lê o `.f` vizinho. Classes `Lab`/`f` são padrão do
     GeneXus, estáveis. Campos úteis: Número OS, TSS, Data de
     Competência, Prazo, Nome/Telefone Solicitante, Endereço, Número,
-    Complemento, Bairro, Município, CEP, PDE, Fornecimento,
-    ATC/SF/ATO/AS, **Longitude/Latitude**. HTML de referência conferido
-    num arquivo de verdade (OS 26119584583).
+    Complemento, Bairro, Município, CEP, **PDE** (é o RGI do cadastro —
+    o ponto do mapa sai dele, ver abaixo), Fornecimento, ATC/SF/ATO/AS,
+    e a Longitude/Latitude (lida, mas NÃO usada para o mapa). HTML de
+    referência conferido num arquivo de verdade (OS 26119584583).
   - **ABRIR O DETALHE SÓ DO VAZAMENTO NOVO, não de todos.** Num minuto
     normal aparece zero ou um água novo; abrir a OS desse um é barato,
     abrir as ~25 toda rodada é que seria lento. Detecção pela lista
     (barata), detalhe rico só de quem é novo.
   - **A `vazamento_alerta` ganhou campos do detalhe** (23/12): a
     janelinha mostra rua + número + bairro, **telefone** (clicável) e
-    **📍 Abrir no mapa** pela coordenada (Longitude/Latitude →
-    Google Maps). Colunas novas no `sql/vazamento_alerta.sql`
+    **📍 Abrir no mapa**. Colunas novas no `sql/vazamento_alerta.sql`
     (`ALTER ... ADD COLUMN IF NOT EXISTS`, inofensivo de rodar de novo):
     `complemento, cep, pde, solicitante, telefone, latitude, longitude`.
+  - **O PONTO DO MAPA SAI DA NOSSA BASE (`ligacao` pelo PDE), NÃO da
+    coordenada do GEOCALL.** *(Bryan, 23/12/2026: "tem que tomar cuidado
+    com essa coordenada, muitas vezes vem com a localização errada,
+    prefiro que pegue na nossa base".)* A Longitude/Latitude do Dados OS
+    é o "Chegada ao Local" (onde o PDA estava) e vem longe demais em uma
+    de cada sete (>1 km em 27% dos pares — a mesma medida das
+    reincidências). A `ligacao` guarda `x`/`y` por imóvel (UTM SIRGAS
+    2000 zona 23S, EPSG:31983) com a chave `rgi`, e o **PDE do Dados OS
+    É o RGI** (ex.: PDE `0445497688`). Então o robô, pelo PDE, lê a
+    `ligacao`, converte x/y para lat/long (proj4 na nuvem) e grava
+    `latitude`/`longitude` DAÍ. A coordenada do GEOCALL fica de fora.
+    **PDE que não está na `ligacao`: grava lat/long nulos** — a
+    janelinha já esconde o botão de mapa quando faltam (e dá para cair
+    no endereço escrito como plano B, se ele quiser).
+  - **A Longitude/Latitude do GEOCALL continua sendo LIDA no detalhe,
+    mas não é usada para o mapa** — serve no máximo de conferência. Não
+    gravar ela em `latitude`/`longitude`.
   - **AINDA A FAZER: a NAVEGAÇÃO do robô** — escolher ATO/filtro e rodar
     a busca, e abrir o "Visualizar OS" de uma OS. É a parte dos cliques
     no GeneXus (que não respondem a `el.click()`, precisam de
