@@ -629,7 +629,7 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   recusas uma a uma (anônimo, conta sem caixinha, escritório tentando
   agir, concluir sem foto / sem veículo / com valor inválido); a conta
   (26 verificações); e as telas num navegador com banco de mentira que
-  guarda estado (`scripts/teste_visual/teste_vistoria.js`, 55
+  guarda estado (`scripts/teste_visual/teste_vistoria.js`, 53
   verificações: escritório, vistoriador em tela de celular do começo
   ao fim, banco sem o SQL, e o anúncio que não repete). **Não vi: nada
   no banco dele, a câmera de um celular de verdade, nem o robô novo no
