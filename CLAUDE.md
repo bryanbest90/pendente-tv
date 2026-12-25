@@ -715,6 +715,23 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   status dela virou um que não está nos 7 da busca, o robô fecha
   vazamento que ainda precisa de vistoria.
 
+  **CONFIRMADO no mesmo dia:** o log tinha `× 2652557979 saiu da lista
+  do GEOCALL` às 09:05; depois do conserto a OS voltou para ele e foi
+  concluída às 09:40. E ela saiu da lista porque foi EXECUTADA (a
+  observação dele: "foi efetuado a troca de ramal no local") — o robô
+  fechou certo, não há segundo defeito aí.
+
+- **O NOME DO VISTORIADOR NUNCA FICA EM BRANCO** (`sql/vistoria_nome.sql`,
+  25/12/2026). *(Bryan, com a print "Vistoriador: —": "não estou vendo
+  quem mandou a vistoria".)* As rotinas copiam `perfis.nome`, e conta
+  criada sem convite não tem nome. Um gatilho na `vazamento_alerta`
+  preenche o nome que faltar — o da conta; sem ele, o começo do e-mail
+  em maiúsculas — e o arquivo acerta as vistorias já feitas. Não mexe
+  nas rotinas (vale com ou sem a trava). Para o nome por extenso:
+  preencher `perfis.nome` da conta; o Admin não tem campo para isso.
+  Testado no Postgres local (linha antiga, conta sem nome, com nome,
+  soltar, rodar de novo). **No banco dele eu não vi.**
+
 - **VISTORIA NOVA TOCA NO CELULAR DO VISTORIADOR, "estilo WhatsApp" —
   e NÃO é pelo Telegram nem pelo WhatsApp.** *(Bryan, 25/12/2026:
   "aparecer uma notificação estilo whatsapp quando sair uma vistoria
