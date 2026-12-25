@@ -10,6 +10,8 @@ t("vistoriado vence acatado", V.estadoDe(a("1", { acatado_em: "x", vistoriado_em
 t("fechado sem vistoria é fechado", V.estadoDe(a("1", { fechado_em: "z" })) === "fechado");
 t("vistoriado e depois fechado continua vistoriado", V.estadoDe(a("1", { vistoriado_em: "y", fechado_em: "z" })) === "vistoriado");
 t("acatado que saiu do GEOCALL continua acatado", V.estadoDe(a("1", { acatado_em: "x", fechado_em: "z" })) === "acatado");
+t("nota com linha de vistoria é reconhecida", V.temLinhaDeVistoria("CLIENTE AUSENTE\nVISTORIA 25/12 09:40 (JOAO): É água — CAMINHÃO."));
+t("nota sem linha de vistoria (ou vazia) não é", !V.temLinhaDeVistoria("FAZER VISTORIA AMANHA") && !V.temLinhaDeVistoria(null) && !V.temLinhaDeVistoria(""));
 t("aguardando = pendente ou acatado", V.aguardando(a("1")) && V.aguardando(a("1", { acatado_em: "x" })) && !V.aguardando(a("1", { vistoriado_em: "y" })) && !V.aguardando(a("1", { fechado_em: "z" })));
 
 let r = V.restaDe(a("1", { prazo_em: "2026-12-24T20:12:00-03:00" }), AGORA);

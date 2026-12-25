@@ -277,6 +277,20 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
     ok(await page.locator('[data-vist="111"]').count()===1, 'acatado que saiu do GEOCALL continua em "Meus acatados"');
     ok(await page.locator('[data-vist="111"] [data-saiu-geocall]').count()===1, 'e o cartão avisa que saiu da lista do GEOCALL');
     ok(erros.length===0, 'sem erro de página '+erros.join(' | ')); await b.close(); }
+  // J: a vistoria concluída ANTES de a OS estar na carteira ganha a nota depois, sozinha (25/12/2026)
+  { const feita = bc=>{ const x=bc.vaz.find(v=>v.numero_os==='111'); Object.assign(x,{vistoriado_em:h(-0.2),vistoriado_por:'u-7',vistoriado_nome:'VISTORIADOR UM',resultado:'AGUA',veiculo:'CAMINHÃO',observacao:'vazando no passeio'}); };
+    let t = await abrir({ perfil:{ admin:true, pode_carteira:true }, pre: feita }); await t.page.waitForTimeout(2500);
+    const n = t.banco.notas.filter(x=>x.numero_os==='111');
+    ok(n.length===1, 'a nota que faltava foi escrita uma vez só (foram '+n.length+')');
+    ok(n[0] && /^VISTORIA \d{2}\/\d{2} \d{2}:\d{2} \(VISTORIADOR UM\): .*CAMINHÃO\. VAZANDO NO PASSEIO\.$/.test(n[0].nota||''), 'com o nome e a hora de quem vistoriou: '+(n[0]&&n[0].nota));
+    ok(n[0] && (n[0].tags||[]).includes('CAMINHÃO') && n[0].tss===CARTEIRA.find(c=>c['Número OS']==='111')['TSS'], 'com a etiqueta do veículo e o TSS da carteira');
+    ok(t.erros.length===0, 'sem erro de página '+t.erros.join(' | ')); await t.b.close();
+    t = await abrir({ perfil:{ admin:true, pode_carteira:true }, pre: bc=>{ feita(bc); bc.notas.push({numero_os:'111',tss:CARTEIRA.find(c=>c['Número OS']==='111')['TSS'],nota:'VISTORIA 25/12 09:40: É água — MOTO.',tags:['MOTO']}); } }); await t.page.waitForTimeout(2500);
+    ok(t.banco.notas.filter(x=>x.numero_os==='111').length===1, 'nota que já tem a linha VISTORIA não é tocada'); await t.b.close();
+    t = await abrir({ perfil:{ pode_carteira:true }, pre: feita }); await t.page.waitForTimeout(2500);
+    ok(t.banco.notas.filter(x=>x.numero_os==='111').length===0, 'conta sem a caixinha Vistoria não escreve nada'); await t.b.close();
+    t = await abrir({ perfil:{ admin:true, pode_carteira:true }, pre: bc=>{ feita(bc); bc.vaz.find(v=>v.numero_os==='111').numero_os='999'; } }); await t.page.waitForTimeout(2500);
+    ok(t.banco.notas.length===0, 'OS que não está na carteira não ganha nota'); await t.b.close(); }
   console.log(falhas ? `\nFALHOU: ${falhas}` : '\nPASSOU');
   process.exit(falhas ? 1 : 0);
 })();

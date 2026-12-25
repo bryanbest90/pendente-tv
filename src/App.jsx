@@ -5,7 +5,7 @@ import { projetar, dataHoraBR, paraCampo } from "./projecao.js";
 import { XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Area, AreaChart, ComposedChart, Bar as RBar, Line as RLine } from "recharts";
 
 import { SUPABASE_URL, SUPABASE_KEY, HEADERS, authHeaders, usarSessao } from "./supabase.js";
-import { RESULTADOS, VEICULOS, chaveVist, estadoDe, aguardando, restaDe, ordenar, contar, paraAnunciar, linhaDaNota, juntarNota, tagsComVeiculo, linhaDaCarteira, lerVistorias, acatar, concluir, lerFotos as lerFotosVist, assinarFotos as assinarFotosVist, subirFoto as subirFotoVist, apagarFoto as apagarFotoVist, situacaoPush, ligarPush, desligarPush, ehIOS } from "./vistoria.js";
+import { RESULTADOS, VEICULOS, chaveVist, estadoDe, aguardando, restaDe, ordenar, contar, paraAnunciar, linhaDaNota, juntarNota, tagsComVeiculo, linhaDaCarteira, temLinhaDeVistoria, lerVistorias, acatar, concluir, lerFotos as lerFotosVist, assinarFotos as assinarFotosVist, subirFoto as subirFotoVist, apagarFoto as apagarFotoVist, situacaoPush, ligarPush, desligarPush, ehIOS } from "./vistoria.js";
 import { distribuir, gruposDaRota } from "./itinerarioDistribuir.js";
 import { criarRede } from "./itinerarioRede.js";
 import { pacoteValido, prepararPacote, montarRanking, ordenarRanking, detalheDaRua, gerarPlanilhaReincidencias,
@@ -7246,6 +7246,55 @@ const fmtQuando=iso=>{try{const d=new Date(iso),p=n=>String(n).padStart(2,"0");r
 const botaoVist=(ativo,cor)=>({flex:"1 1 0",minWidth:96,minHeight:46,padding:"10px 12px",borderRadius:8,fontSize:14,fontWeight:700,cursor:"pointer",fontFamily:FONTE_UI,
   border:"1px solid "+(ativo?cor:C.border),background:ativo?A(cor,"22"):C.cardAlt,color:ativo?cor:C.text});
 
+/* A VISTORIA VIRA A OBSERVAÇÃO E A ETIQUETA DO SERVIÇO NO PENDENTE.
+   Um lugar só, usado na hora de concluir e no acerto automático (abaixo).
+   Só a OBSERVAÇÃO passa pelo padronizador (caixa alta, acentos): passando
+   a linha inteira, o "14:16" da hora virava "14: 16". */
+async function gravarNotaDaVistoria(a,linha,sess,{resultado,veiculo,obs,quem,quando}){
+  const os=String(a.numero_os).trim(), tssCart=String(linha["TSS"]).trim();
+  notaCache.delete(os); await carregarNotas([os]);
+  if(!notaCache.has(os)) throw new Error("não consegui ler as observações desta OS");
+  const nota=acharNota(os,tssCart), propria=nota&&!nota.soHerdada?nota:null;
+  const texto=juntarNota(propria?.nota,
+    linhaDaNota({resultado,veiculo,observacao:String(obs||"").trim()?padronizarNota(obs).replace(/[.\s]+$/,""):"",quem,quando}));
+  await salvarNota(os,tssCart,texto,sess,linha,tagsComVeiculo(propria?.tags,resultado,veiculo),propria?.agendado_para||null,propria?.prioridade_por||null);
+}
+/* O ACERTO: vistoria concluída cuja observação NÃO chegou ao Pendente.
+   (Bryan, 25/12/2026: "o vistoriador correu uma vistoria, finalizou ela e
+   a vistoria não subiu para o pendente".) A vistoria aparece em até 5
+   minutos (robô próprio) e a carteira é de hora em hora: quem vistoria
+   rápido conclui ANTES de a OS existir na carteira, e a nota não tinha
+   onde ser escrita — o aviso só aparecia no celular dele. Agora quem
+   pode vistoriar (ou é admin), com o site aberto, escreve a nota assim
+   que a OS aparece na carteira, com o nome e a hora de quem vistoriou.
+   Uma tentativa por vistoria por página aberta; nota que já tem a linha
+   VISTORIA não é tocada. */
+function useAcertoNotasVistoria({vist,rows,sess,ligado,aoGravar}){
+  const feitos=useRef(new Set());
+  useEffect(()=>{
+    if(!ligado||!sess?.access_token||!veVistoria(sess?.perfil)||vist.semEstado||vist.teste||!rows?.length) return;
+    const pend=vist.lista.filter(a=>estadoDe(a)==="vistoriado"&&a.resultado&&!feitos.current.has(chaveVist(a)))
+      .map(a=>({a,linha:linhaDaCarteira(rows,a)})).filter(x=>x.linha);
+    if(!pend.length) return;
+    for(const {a} of pend) feitos.current.add(chaveVist(a));
+    (async()=>{
+      let gravou=0;
+      for(const {a,linha} of pend){
+        try{
+          const os=String(a.numero_os).trim();
+          notaCache.delete(os); await carregarNotas([os]);
+          if(!notaCache.has(os)){ feitos.current.delete(chaveVist(a)); continue; }   // a leitura falhou: tenta na próxima
+          const nota=acharNota(os,String(linha["TSS"]).trim()), propria=nota&&!nota.soHerdada?nota:null;
+          if(temLinhaDeVistoria(propria?.nota)) continue;
+          await gravarNotaDaVistoria(a,linha,sess,{resultado:a.resultado,veiculo:a.veiculo,obs:a.observacao,quem:a.vistoriado_nome,quando:a.vistoriado_em});
+          gravou++;
+        }catch(e){ console.warn("Nota da vistoria "+a.numero_os+":",e.message||e); }
+      }
+      if(gravou&&aoGravar) aoGravar();
+    })();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[vist.lista,rows,ligado,sess?.access_token]);
+}
 function VistoriaCartao({a,fotos,urls,podeAgir,semEstado,teste,sess,rows,aoMudar,aoAcatar,aoAviso}){
   const est=estadoDe(a), cor=C[COR_ESTADO[est]], resta=restaDe(a);
   /* O acatado já nasce ABERTO para quem age: é o serviço em que o
@@ -7291,17 +7340,8 @@ function VistoriaCartao({a,fotos,urls,podeAgir,semEstado,teste,sess,rows,aoMudar
     try{
       const linha=linhaDaCarteira(rows,a);
       if(NOTA_REG) aviso="A vistoria ficou gravada. A observação do Pendente não foi escrita porque a tela está numa regional à parte.";
-      else if(!linha) aviso="A vistoria ficou gravada. Esta OS ainda não está na carteira do Pendente, então a observação de lá não foi escrita.";
-      else{
-        const os=String(a.numero_os).trim(), tssCart=String(linha["TSS"]).trim();
-        notaCache.delete(os); await carregarNotas([os]);
-        const nota=acharNota(os,tssCart), propria=nota&&!nota.soHerdada?nota:null;
-        const texto=juntarNota(propria?.nota,
-          /* Só a OBSERVAÇÃO passa pelo padronizador (caixa alta, acentos):
-             passando a linha inteira, o "14:16" da hora virava "14: 16". */
-          linhaDaNota({resultado,veiculo,observacao:obs.trim()?padronizarNota(obs).replace(/[.\s]+$/,""):"",quem:sess?.perfil?.nome,quando:Date.now()}));
-        await salvarNota(os,tssCart,texto,sess,linha,tagsComVeiculo(propria?.tags,resultado,veiculo),propria?.agendado_para||null,propria?.prioridade_por||null);
-      }
+      else if(!linha) aviso="A vistoria ficou gravada. Esta OS ainda não está na carteira do Pendente (ela é atualizada de hora em hora): a observação de lá será escrita sozinha quando a OS entrar.";
+      else await gravarNotaDaVistoria(a,linha,sess,{resultado,veiculo,obs,quem:sess?.perfil?.nome,quando:Date.now()});
     }catch(e){ aviso="A vistoria ficou gravada, mas a observação do Pendente NÃO foi escrita: "+(e.message||e); }
     setEditando(false);
     await aoMudar(true);
@@ -15453,6 +15493,8 @@ export default function App(){
      no Pendente, como sempre, e abre a vistoria pela janelinha ou pelo
      menu. A trava é da TELA: pelo banco, toda conta liberada lê a
      carteira. */
+  useAcertoNotasVistoria({vist,rows:rawRows,sess,ligado:!emRegional,
+    aoGravar:async()=>{try{setNotas(await fetchTodasNotas());}catch(e){console.warn("Notas:",e.message);}}});
   const soVistoria=useMemo(()=>{
     const p=sess?.perfil; if(!p||!p.pode_vistoria) return false;
     return !Object.keys(p).some(k=>p[k]===true&&(k==="admin"||k==="analise_admin"||(k.startsWith("pode_")&&k!=="pode_vistoria"&&k!=="pode_mapa")));

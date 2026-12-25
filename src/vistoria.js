@@ -96,6 +96,12 @@ export function juntarNota(existente, linha) {
   const outras = String(existente || "").split("\n").map(s => s.trim()).filter(s => s && !/^VISTORIA \d{2}\/\d{2} /.test(s));
   return [...outras, linha].join("\n");
 }
+/* A nota já carrega uma linha de vistoria? É o que decide se o acerto
+   automático (a vistoria concluída antes de a OS entrar na carteira)
+   ainda tem o que escrever. */
+export function temLinhaDeVistoria(nota) {
+  return String(nota || "").split("\n").some(s => /^VISTORIA \d{2}\/\d{2} /.test(s.trim()));
+}
 /* Troca a etiqueta de veículo (só uma vale) e mantém todas as outras. */
 export function tagsComVeiculo(tags, resultado, veiculo) {
   const base = (tags || []).filter(t => !VEICULOS.includes(t));

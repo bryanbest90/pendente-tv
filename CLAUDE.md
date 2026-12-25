@@ -732,6 +732,27 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   Testado no Postgres local (linha antiga, conta sem nome, com nome,
   soltar, rodar de novo). **No banco dele eu não vi.**
 
+- **A VISTORIA CONCLUÍDA ANTES DE A OS ENTRAR NA CARTEIRA GANHA A NOTA
+  DEPOIS, SOZINHA** (`useAcertoNotasVistoria`, 25/12/2026). *(Bryan,
+  20:16: "o vistoriador correu uma vistoria, finalizou ela e a vistoria
+  não subiu para o pendente"; ele desconfiava da rua marcada com gás.)*
+  **O gás não tem como ser:** ele só pinta a linha, não filtra nem muda
+  nada. O buraco que o código tinha é de relógio: a vistoria aparece em
+  até 5 minutos e a carteira é de hora em hora, então quem vistoria
+  rápido conclui antes de a OS existir na carteira — e a nota só era
+  escrita NA HORA de concluir, com o aviso aparecendo só no celular
+  dele. Agora quem pode vistoriar (ou é admin), com o site aberto,
+  escreve a nota assim que a OS aparece na carteira, com o nome e a
+  hora de quem vistoriou; nota que já tem a linha VISTORIA não é
+  tocada; uma tentativa por vistoria por página aberta. A gravação
+  virou uma função só (`gravarNotaDaVistoria`). Cenário J do
+  `teste_vistoria.js` (94 no total; sabotado, acusou).
+  **O que eu NÃO vi: que foi isso com a OS dele** — não tenho o número
+  dela nem o banco. Se a nota não aparecer depois de ele recarregar,
+  a causa é outra. **O que o acerto não cobre:** OS que já SAIU da
+  carteira (executada) não tem linha onde pôr a nota; e sem ninguém
+  com a caixinha Vistoria (ou admin) com o site aberto, ninguém acerta.
+
 - **VISTORIA NOVA TOCA NO CELULAR DO VISTORIADOR, "estilo WhatsApp" —
   e NÃO é pelo Telegram nem pelo WhatsApp.** *(Bryan, 25/12/2026:
   "aparecer uma notificação estilo whatsapp quando sair uma vistoria
