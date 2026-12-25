@@ -683,6 +683,16 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   12 minutos, Chrome órfão morto pela etiqueta `--robo-vistoria-marca`,
   log em `logs/vistoria.log`. Faz LOGIN A CADA RODADA.
 
+  **LIGADO em 25/12/2026, 08:53, e a primeira rodada passou no GEOCALL
+  de verdade.** *(Bryan: "saiu um vazamento hoje mas não apareceu para
+  as vistorias" — o robô estava DESLIGADO: eu tinha deixado o comando
+  de ligar na véspera e não confirmei se ele rodou.)* A rodada inteira
+  (login, ATO 32 e ATO 24) leva cerca de um minuto e meio, então cabe
+  folgada nos 5. Ficou provado o que nunca tinha rodado: a volta ao
+  Filtro entre o 32 e o 24, o ponto pela `ligacao` (4 de 4), a
+  gravação (4 linhas novas) e o `fechado_em` (5 saíram da lista).
+  **Lista VAZIA continua sem ter sido vista.**
+
   **O que falta, e eu sei:** se o robô parar de rodar, NADA avisa — nem
   a tela, nem Telegram; só o `ver`. A `vazamento_alerta` não guarda a
   hora da última rodada boa. E quanto leva uma rodada no GEOCALL eu não
