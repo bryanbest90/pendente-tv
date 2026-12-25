@@ -671,6 +671,24 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   voltou, volta; linha antiga sem endereço é completada. Abre o detalhe
   de TODO vazamento novo (teto de 90 por rodada).
 
+- **O ROBÔ RODA SOZINHO DE 5 EM 5 MINUTOS, pela agenda do Linux**
+  (`nuvem/vistoria_agendar.sh` no repositório dos robôs; `ver` mostra
+  as últimas rodadas, `parar` desliga, um número troca o intervalo).
+  *(Bryan, 24/12/2026, 22:13: "agora já está rodando esse robô? de 5 em
+  5 minutos vai atualizar?" — não estava; rodava só à mão.)* É crontab
+  do usuário, FORA do orquestrador: a conta 40043 aguenta três vistas e
+  a rodada de hora em hora do pendente não precisa ceder a vez. Cada
+  chamada passa pelo `nuvem/vistoria_cron.sh`: uma rodada por vez (a
+  seguinte sai com "pulei" no log se a anterior não acabou), morta aos
+  12 minutos, Chrome órfão morto pela etiqueta `--robo-vistoria-marca`,
+  log em `logs/vistoria.log`. Faz LOGIN A CADA RODADA.
+
+  **O que falta, e eu sei:** se o robô parar de rodar, NADA avisa — nem
+  a tela, nem Telegram; só o `ver`. A `vazamento_alerta` não guarda a
+  hora da última rodada boa. E quanto leva uma rodada no GEOCALL eu não
+  medi: se passar de 5 minutos, metade das chamadas vira "pulei" e o
+  intervalo de verdade é 10.
+
 - **O QUE EU VI E O QUE NÃO VI.** Vi: o SQL num Postgres local, com as
   recusas uma a uma (anônimo, conta sem caixinha, escritório tentando
   agir, concluir sem foto / sem veículo / com valor inválido); a conta
