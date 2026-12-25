@@ -220,3 +220,76 @@ export async function apagarFoto(foto) {
   if (!(await r.json())?.length) throw new Error("Nada foi apagado — pode ser falta de permissão.");
   await fetch(SUPABASE_URL + "/storage/v1/object/vistoria-fotos", { method: "DELETE", headers: HEADERS, body: JSON.stringify({ prefixes: [foto.caminho] }) }).catch(() => {});
 }
+
+/* ════════════ a notificação no celular ("estilo WhatsApp") ════════════
+   (Bryan, 25/12/2026: "no celular do vistoriador, aparecer uma notificação
+    estilo whatsapp quando sair uma vistoria nova".)
+   É a notificação do próprio site (Web Push): o celular toca em "Ativar",
+   o navegador devolve um endereço só dele, e esse endereço vai para o banco
+   (vistoria_push_ligar). Quem MANDA é o robô, na hora em que grava o
+   vazamento novo (robo-vistoria/push.js) — por isso chega com o site fechado.
+   No iPhone só funciona com o site posto na Tela de Início e aberto por lá. */
+const temPush = () => typeof window !== "undefined" && "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+export const ehIOS = () => typeof navigator !== "undefined" && (/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
+const instalado = () => typeof window !== "undefined" && ((window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) || window.navigator.standalone === true);
+const b64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+function deB64(s) {
+  const t = String(s).replace(/-/g, "+").replace(/_/g, "/"), bin = atob(t + "=".repeat((4 - t.length % 4) % 4));
+  return Uint8Array.from(bin, c => c.charCodeAt(0));
+}
+async function registro() { return navigator.serviceWorker.register("/sw.js"); }
+async function chavePublica() {
+  const r = await fetch(REST + "rpc/vistoria_push_chave_publica", { method: "POST", headers: HEADERS, body: "{}" });
+  if (r.status === 404) return { falta: "sql" };
+  if (!r.ok) throw new Error(await erroDe(r, "Não consegui ler a chave da notificação"));
+  const k = await r.json();
+  return k ? { chave: k } : { falta: "robo" };
+}
+const gravarAssinatura = sub => {
+  const j = sub.toJSON();
+  return rpc("vistoria_push_ligar", { p_endpoint: j.endpoint, p_p256dh: j.keys?.p256dh, p_auth: j.keys?.auth, p_aparelho: (navigator.userAgent || "").slice(0, 200) }, "Não consegui ligar a notificação");
+};
+
+/* Em que pé está a notificação NESTE aparelho:
+   "sem-suporte" | "ios-instalar" | "bloqueado" | "nao-instalado" (falta o SQL)
+   | "sem-chave" (falta o comando na nuvem) | "desligado" | "ligado".
+   Estando ligado no aparelho, regrava no banco calado: se o robô tinha tirado
+   este celular da lista (ou a conta logada mudou), ele volta sozinho. */
+export async function situacaoPush() {
+  if (!temPush()) return ehIOS() && !instalado() ? "ios-instalar" : "sem-suporte";
+  if (Notification.permission === "denied") return "bloqueado";
+  const k = await chavePublica();
+  if (k.falta) return k.falta === "sql" ? "nao-instalado" : "sem-chave";
+  const reg = await navigator.serviceWorker.getRegistration("/");
+  const sub = reg ? await reg.pushManager.getSubscription() : null;
+  if (!sub || Notification.permission !== "granted") return "desligado";
+  const usada = sub.options?.applicationServerKey ? b64(sub.options.applicationServerKey) : "";
+  if (usada && usada !== k.chave) return "desligado";      // a chave do robô foi trocada: precisa ativar de novo
+  await gravarAssinatura(sub);
+  return "ligado";
+}
+/* O toque em "Ativar". O pedido de permissão é a PRIMEIRA coisa, antes de
+   qualquer espera: no iPhone, depois de uma espera o toque "vence" e o
+   pedido nem aparece. */
+export async function ligarPush() {
+  if (!temPush()) throw new Error("Este navegador não recebe notificação.");
+  const perm = await Notification.requestPermission();
+  if (perm !== "granted") throw new Error(perm === "denied" ? "A notificação foi bloqueada neste aparelho. Libere nas configurações do navegador (ou do aplicativo) e tente de novo." : "A permissão não foi dada.");
+  const k = await chavePublica();
+  if (k.falta) throw new Error(k.falta === "sql" ? "A notificação ainda não foi instalada no banco (sql/vistoria_push.sql)." : "A notificação ainda não foi ligada no robô (nuvem/vistoria_push.sh).");
+  const reg = await registro(); await navigator.serviceWorker.ready;
+  let sub = await reg.pushManager.getSubscription();
+  if (sub && sub.options?.applicationServerKey && b64(sub.options.applicationServerKey) !== k.chave) { await sub.unsubscribe(); sub = null; }
+  if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: deB64(k.chave) });
+  await gravarAssinatura(sub);
+  return "ligado";
+}
+export async function desligarPush() {
+  const reg = temPush() ? await navigator.serviceWorker.getRegistration("/") : null;
+  const sub = reg ? await reg.pushManager.getSubscription() : null;
+  if (!sub) return "desligado";
+  const endpoint = sub.endpoint;
+  await sub.unsubscribe();
+  await rpc("vistoria_push_desligar", { p_endpoint: endpoint }, "Não consegui desligar").catch(() => {});
+  return "desligado";
+}

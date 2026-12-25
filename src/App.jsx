@@ -5,7 +5,7 @@ import { projetar, dataHoraBR, paraCampo } from "./projecao.js";
 import { XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Area, AreaChart, ComposedChart, Bar as RBar, Line as RLine } from "recharts";
 
 import { SUPABASE_URL, SUPABASE_KEY, HEADERS, authHeaders, usarSessao } from "./supabase.js";
-import { RESULTADOS, VEICULOS, chaveVist, estadoDe, aguardando, restaDe, ordenar, contar, paraAnunciar, linhaDaNota, juntarNota, tagsComVeiculo, linhaDaCarteira, lerVistorias, acatar, concluir, lerFotos as lerFotosVist, assinarFotos as assinarFotosVist, subirFoto as subirFotoVist, apagarFoto as apagarFotoVist } from "./vistoria.js";
+import { RESULTADOS, VEICULOS, chaveVist, estadoDe, aguardando, restaDe, ordenar, contar, paraAnunciar, linhaDaNota, juntarNota, tagsComVeiculo, linhaDaCarteira, lerVistorias, acatar, concluir, lerFotos as lerFotosVist, assinarFotos as assinarFotosVist, subirFoto as subirFotoVist, apagarFoto as apagarFotoVist, situacaoPush, ligarPush, desligarPush, ehIOS } from "./vistoria.js";
 import { distribuir, gruposDaRota } from "./itinerarioDistribuir.js";
 import { criarRede } from "./itinerarioRede.js";
 import { pacoteValido, prepararPacote, montarRanking, ordenarRanking, detalheDaRua, gerarPlanilhaReincidencias,
@@ -7412,6 +7412,33 @@ function VistoriaCartao({a,fotos,urls,podeAgir,semEstado,teste,sess,rows,aoMudar
 
 /* A tela das vistorias: ocupa a janela inteira, como o Mapa, porque é
    usada no celular — sem a lateral e sem as tabelas do site em volta. */
+/* A NOTIFICAÇÃO NO CELULAR ("estilo WhatsApp"). (Bryan, 25/12/2026: "no
+   celular do vistoriador, aparecer uma notificação estilo whatsapp quando
+   sair uma vistoria nova".) Uma linha em cima da lista, só para quem pode
+   vistoriar: o botão de ativar NESTE aparelho, ou a frase de que está
+   ligada. Cada aparelho ativa o seu. Quem manda o aviso é o robô. */
+function SinoVistoria(){
+  const [est,setEst]=useState(null);
+  const [ocupado,setOcupado]=useState(false);
+  const [erro,setErro]=useState("");
+  useEffect(()=>{ let vivo=true; situacaoPush().then(e=>{ if(vivo) setEst(e); }).catch(()=>{ if(vivo) setEst("desligado"); }); return ()=>{ vivo=false; }; },[]);
+  const fazer=async f=>{ setOcupado(true); setErro(""); try{ setEst(await f()); }catch(e){ setErro(e.message||String(e)); try{ setEst(await situacaoPush()); }catch{} } setOcupado(false); };
+  if(!est||est==="nao-instalado"||est==="sem-chave") return null;
+  const caixa={padding:"10px 12px",borderRadius:8,fontSize:13,border:"1px solid "+C.border,background:C.card,color:C.textMuted,display:"flex",alignItems:"center",gap:10,flexWrap:"wrap"};
+  return (
+    <div data-sino={est} style={caixa}>
+      {est==="ligado"&&<><span style={{flex:1,minWidth:180,color:C.text}}>🔔 Notificações <b>ligadas</b> neste aparelho.</span>
+        <button onClick={()=>fazer(desligarPush)} disabled={ocupado} style={{background:"none",border:"none",color:C.textMuted,textDecoration:"underline",cursor:"pointer",fontSize:13,padding:0}}>desligar</button></>}
+      {est==="desligado"&&<><span style={{flex:1,minWidth:180}}>Receba um aviso no celular quando sair vistoria nova, mesmo com o site fechado.</span>
+        <button data-sino-ativar onClick={()=>fazer(ligarPush)} disabled={ocupado} style={{minHeight:42,padding:"8px 14px",borderRadius:8,border:"1px solid "+C.accent,background:C.accentBg,color:C.accent,fontSize:14,fontWeight:700,cursor:"pointer",fontFamily:FONTE_UI}}>{ocupado?"ativando…":"🔔 Ativar notificações"}</button></>}
+      {est==="ios-instalar"&&<span>🔔 Para receber notificação no iPhone: toque em <b>Compartilhar</b> (o quadrado com a seta), depois em <b>Adicionar à Tela de Início</b>. Abra o site pelo ícone novo, entre de novo e ative aqui.</span>}
+      {est==="bloqueado"&&<span>🔕 As notificações estão <b>bloqueadas</b> para este site neste aparelho. Libere nas configurações do navegador e volte aqui.</span>}
+      {est==="sem-suporte"&&<span>🔕 Este navegador não recebe notificação{ehIOS()?" (o iPhone precisa do iOS 16.4 ou mais novo)":""}.</span>}
+      {erro&&<span style={{flexBasis:"100%",color:C.red}}>{erro}</span>}
+    </div>
+  );
+}
+
 function VistoriaTela({vist,sess,rows,particular,aoFechar,aoSair,aoGravarNota}){
   const podeAgir=veVistoria(sess?.perfil);
   const [filtro,setFiltro]=useState("aguardando");
@@ -7475,6 +7502,7 @@ function VistoriaTela({vist,sess,rows,particular,aoFechar,aoSair,aoGravarNota}){
         </div>
       </div>
       <div style={{maxWidth:760,margin:"0 auto",padding:"12px 14px 40px",display:"flex",flexDirection:"column",gap:10}}>
+        {podeAgir&&!vist.teste&&!vist.semEstado&&<SinoVistoria/>}
         {vist.teste&&<div style={{padding:"8px 10px",borderRadius:6,fontSize:13,background:C.amberBg,border:"1px solid "+C.amber,color:C.amber}}>Prévia com vazamentos de mentira (?testealerta=1). Os botões de agir ficam desligados.</div>}
         {vist.semEstado&&<div style={{padding:"8px 10px",borderRadius:6,fontSize:13,background:C.amberBg,border:"1px solid "+C.amber,color:C.amber}}>A vistoria ainda não foi instalada no banco (sql/vistoria.sql). Por enquanto esta lista só mostra os vazamentos das últimas 12 horas, sem estado e sem botões.</div>}
         {vist.erro&&<div style={{padding:"8px 10px",borderRadius:6,fontSize:13,background:C.redBg,border:"1px solid "+C.redBorder,color:C.red}}>{vist.erro} <button onClick={vist.recarregar} style={{background:"none",border:"none",color:C.red,textDecoration:"underline",cursor:"pointer",fontSize:13}}>tentar de novo</button></div>}
@@ -15429,6 +15457,20 @@ export default function App(){
     return !Object.keys(p).some(k=>p[k]===true&&(k==="admin"||k==="analise_admin"||(k.startsWith("pode_")&&k!=="pode_vistoria"&&k!=="pode_mapa")));
   },[sess?.perfil]);
   useEffect(()=>{ if(soVistoria&&activeTab!=="vistoria") setActiveTab("vistoria"); },[soVistoria,activeTab]);
+  /* Tocar na notificação do celular abre as vistorias: com o site fechado
+     ele abre em /?vistoria=1; com o site já aberto, o carteiro (public/sw.js)
+     manda o recado para a página. */
+  useEffect(()=>{
+    if(!sess) return;
+    if(new URLSearchParams(window.location.search).has("vistoria")){
+      setActiveTab("vistoria");
+      try{ window.history.replaceState(null,"",window.location.pathname); }catch{}
+    }
+    if(!("serviceWorker" in navigator)) return;
+    const f=e=>{ if(e.data&&e.data.abrir==="vistoria") setActiveTab("vistoria"); };
+    navigator.serviceWorker.addEventListener("message",f);
+    return ()=>navigator.serviceWorker.removeEventListener("message",f);
+  },[sess]);
 
   /* ── A PORTA ──────────────────────────────────────────
      O site inteiro fica atrás do login. Antes a Pendente era aberta a

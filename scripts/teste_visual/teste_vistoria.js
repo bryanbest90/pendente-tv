@@ -24,13 +24,24 @@ const base = () => [
 ];
 const CARTEIRA = [{ 'Número OS':'111', 'TSS':TSS_CART, 'Família':'VAZAMENTO DE ÁGUA', 'Endereço':'RUA DA PENDENTE', 'Número':'10', 'Bairro':'JD UM', 'Município':'SÃO PAULO', 'ATC':'923', 'Tempo Residual':'5h,0m', 'Status da OS':'Planejada' }];
 
-async function abrir({ perfil, semEstado=false, viewport={width:1400,height:900}, guardado=null, pre=null, corrida=false } = {}){
+async function abrir({ perfil, semEstado=false, viewport={width:1400,height:900}, guardado=null, pre=null, corrida=false, push='sem-sql', perm='default', url='http://localhost:4173/' } = {}){
   const b = await chromium.launch();
   const ctx = await b.newContext({ viewport });
   const page = await ctx.newPage(); const erros=[]; page.on('pageerror',e=>erros.push(e.message));
   const banco = { vaz: base(), fotos: [], notas: [], chamadas: [], seq: 1 }; if(pre) pre(banco);
   await page.addInitScript(([jwt,g])=>{ try{ sessionStorage.setItem('sabesp-auth-v1',JSON.stringify({access_token:jwt,refresh_token:'r',expires_at:Math.floor(Date.now()/1000)+86400}));
     if(g&&!localStorage.getItem('vaz-anunciados-v1')) localStorage.setItem('vaz-anunciados-v1',g); }catch{} }, [JWT,guardado]);
+  // O celular de mentira: o navegador de teste não fala com o serviço de
+  // notificação de verdade, então a assinatura e a permissão são fingidas
+  // (guardadas no localStorage, para sobreviver ao recarregar).
+  await page.addInitScript((perm)=>{ try{
+    if(!localStorage.getItem('fake-perm')) localStorage.setItem('fake-perm',perm);
+    const fake={ endpoint:'https://fcm.googleapis.com/fcm/send/CELULAR-1', options:{}, toJSON(){ return {endpoint:this.endpoint,keys:{p256dh:'P256',auth:'AUTH'}}; }, unsubscribe:async()=>{ localStorage.removeItem('fake-sub'); return true; } };
+    PushManager.prototype.getSubscription=async()=>localStorage.getItem('fake-sub')?fake:null;
+    PushManager.prototype.subscribe=async(o)=>{ localStorage.setItem('fake-keylen',String(o.applicationServerKey.length)); localStorage.setItem('fake-visivel',String(o.userVisibleOnly)); localStorage.setItem('fake-sub','1'); return fake; };
+    Object.defineProperty(Notification,'permission',{get:()=>localStorage.getItem('fake-perm')});
+    Notification.requestPermission=async()=>{ if(localStorage.getItem('fake-perm')==='default') localStorage.setItem('fake-perm','granted'); return localStorage.getItem('fake-perm'); };
+  }catch{} }, perm);
   await ctx.route(u=>/supabase\.co/.test(u.href), route=>{
     const req=route.request(); const u=new URL(req.url()); const n=u.pathname.split('/').pop(); const met=req.method();
     const j=(o,st=200)=>route.fulfill({status:st,contentType:'application/json',headers:{'content-range':'0-0/*','access-control-allow-origin':'*','access-control-expose-headers':'content-range'},body:JSON.stringify(o)});
@@ -46,6 +57,8 @@ async function abrir({ perfil, semEstado=false, viewport={width:1400,height:900}
       if(semEstado) return j(banco.vaz.map(({acatado_em,acatado_nome,vistoriado_em,vistoriado_nome,resultado,observacao,fechado_em,prazo_em,...r})=>r));
       return j(banco.vaz);
     }
+    if(n==='vistoria_push_chave_publica'){ if(push==='sem-sql') return j({code:'PGRST202',message:'Could not find the function'},404); return j(push==='sem-chave'?null:CHAVE_PUB); }
+    if(n==='vistoria_push_ligar'||n==='vistoria_push_desligar') return j(true);
     if(n==='vistoria_acatar'){ const a=banco.vaz.find(x=>x.numero_os===corpo.p_os);
       // o banco de verdade recusa quando outro já pegou (sql/vistoria_trava.sql)
       if(corrida && !corpo.p_desfazer && !a.acatado_por){ a.acatado_em=new Date().toISOString(); a.acatado_por='u-9'; a.acatado_nome='OUTRO'; }
@@ -65,10 +78,11 @@ async function abrir({ perfil, semEstado=false, viewport={width:1400,height:900}
     if(n==='os_nota'){ if(met==='POST'){ banco.notas.push(...corpo); return j([],201); } return j(banco.notas); }
     return j([]);
   });
-  await page.goto('http://localhost:4173/');
+  await page.goto(url);
   await page.waitForTimeout(1800);
   return { b, page, erros, banco };
 }
+const CHAVE_PUB='BEl62iUYgUivxIkv69yViEuiBIa-Ib9-SkvMeAtA3LFgDzkrxZJjSgSnfckjBJuBkr3qBUYIHBQFLXYp5Nksh8U';
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==','base64');
 
 (async()=>{
@@ -212,6 +226,49 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
     ok(!erros.length, 'sem erro de página '+erros.join(' | '));
     await b.close(); }
 
+
+  console.log('\nH. notificação no celular: ativar, continuar ligada, desligar');
+  {
+    const VIST={pode_vistoria:true};
+    let t = await abrir({ perfil:VIST, viewport:{width:390,height:800}, push:'ok' });
+    await t.page.waitForSelector('[data-sino]',{timeout:5000}).catch(()=>{});
+    ok(await t.page.locator('[data-sino="desligado"]').count()===1, 'o vistoriador vê o botão de ativar');
+    await t.page.locator('[data-sino-ativar]').click(); await t.page.waitForSelector('[data-sino="ligado"]',{timeout:8000}).catch(()=>{});
+    ok(await t.page.locator('[data-sino="ligado"]').count()===1, 'depois de ativar, a tela diz que está ligada');
+    let lig = t.banco.chamadas.filter(c=>c.n==='vistoria_push_ligar');
+    ok(lig.length===1 && lig[0].corpo.p_endpoint==='https://fcm.googleapis.com/fcm/send/CELULAR-1' && lig[0].corpo.p_p256dh==='P256' && lig[0].corpo.p_auth==='AUTH', 'o endereço do celular foi para o banco');
+    ok(await t.page.evaluate(()=>localStorage.getItem('fake-keylen'))==='65' && await t.page.evaluate(()=>localStorage.getItem('fake-visivel'))==='true', 'assinou com a chave pública do robô (65 bytes)');
+    ok(await t.page.evaluate(async()=>!!(await navigator.serviceWorker.getRegistration('/'))), 'o carteiro (sw.js) ficou registrado');
+    await t.page.reload(); await t.page.waitForSelector('[data-sino]',{timeout:8000}).catch(()=>{}); await t.page.waitForTimeout(600);
+    ok(await t.page.locator('[data-sino="ligado"]').count()===1, 'recarregar: continua ligada');
+    ok(t.banco.chamadas.filter(c=>c.n==='vistoria_push_ligar').length===2, 'e regrava o celular no banco sozinha (volta se o robô tinha tirado)');
+    await t.page.getByText('desligar',{exact:true}).click(); await t.page.waitForSelector('[data-sino="desligado"]',{timeout:8000}).catch(()=>{});
+    ok(await t.page.locator('[data-sino="desligado"]').count()===1 && t.banco.chamadas.some(c=>c.n==='vistoria_push_desligar'&&c.corpo.p_endpoint.endsWith('CELULAR-1')), 'desligar tira o celular do banco');
+    ok(t.erros.length===0, 'sem erro de página '+t.erros.join(' | ')); await t.b.close();
+
+    t = await abrir({ perfil:VIST, viewport:{width:390,height:800}, push:'ok', perm:'denied' });
+    await t.page.waitForSelector('[data-sino]',{timeout:5000}).catch(()=>{});
+    ok(await t.page.locator('[data-sino="bloqueado"]').count()===1 && await t.page.locator('[data-sino-ativar]').count()===0, 'permissão bloqueada no aparelho: a tela diz, sem botão');
+    await t.b.close();
+    for(const [push,nome] of [['sem-sql','banco sem o sql/vistoria_push.sql'],['sem-chave','robô ainda sem a chave']]){
+      t = await abrir({ perfil:VIST, viewport:{width:390,height:800}, push }); await t.page.waitForTimeout(800);
+      ok(await t.page.locator('[data-sino]').count()===0 && await t.page.getByRole('button',{name:/^Vistoriados/}).count()===1, nome+': a tela abre normal, sem o botão');
+      ok(t.erros.length===0, 'sem erro de página '+t.erros.join(' | ')); await t.b.close();
+    }
+    t = await abrir({ perfil:{pode_carteira:true}, push:'ok', url:'http://localhost:4173/?vistoria=1' }); await t.page.waitForTimeout(800);
+    ok(await t.page.getByRole('button',{name:/^Vistoriados/}).count()===1, 'a notificação abre o site em /?vistoria=1 e cai na tela das vistorias');
+    ok(await t.page.locator('[data-sino]').count()===0, 'quem não tem a caixinha Vistoria não vê o botão de notificação');
+    ok(!/vistoria=1/.test(t.page.url()), 'o endereço volta ao normal (F5 não reabre a tela)');
+    await t.b.close();
+    t = await abrir({ perfil:{pode_carteira:true}, push:'ok' });
+    ok(await t.page.getByRole('button',{name:/^Vistoriados/}).count()===0, 'escritório entra no Pendente, como sempre');
+    await t.page.evaluate(()=>navigator.serviceWorker.dispatchEvent(new MessageEvent('message',{data:{abrir:'vistoria'}}))); await t.page.waitForTimeout(500);
+    ok(await t.page.getByRole('button',{name:/^Vistoriados/}).count()===1, 'com o site aberto, tocar na notificação troca para a tela das vistorias');
+    const sw = await t.page.evaluate(async()=>{ const a=await fetch('/sw.js'); const m=await fetch('/manifest.webmanifest'); return { sw:a.status, txt:await a.text(), man:(await m.json()).display, ic:(await fetch('/icone-192.png')).status }; });
+    ok(sw.sw===200 && /addEventListener\("push"/.test(sw.txt) && !/addEventListener\("fetch"/.test(sw.txt), 'o sw.js está no ar, trata "push" e NÃO guarda página (sem "fetch")');
+    ok(sw.man==='standalone' && sw.ic===200, 'manifesto e ícone no ar (para a Tela de Início do iPhone)');
+    await t.b.close();
+  }
   console.log(falhas ? `\nFALHOU: ${falhas}` : '\nPASSOU');
   process.exit(falhas ? 1 : 0);
 })();

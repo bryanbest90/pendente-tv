@@ -699,6 +699,56 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   medi: se passar de 5 minutos, metade das chamadas vira "pulei" e o
   intervalo de verdade é 10.
 
+- **VISTORIA NOVA TOCA NO CELULAR DO VISTORIADOR, "estilo WhatsApp" —
+  e NÃO é pelo Telegram nem pelo WhatsApp.** *(Bryan, 25/12/2026:
+  "aparecer uma notificação estilo whatsapp quando sair uma vistoria
+  nova"; ofereci o atalho do Telegram e ele respondeu "prefiro que não
+  seja pelo telegram, faz no estilo do whatsapp, mas não precisa
+  notificar pelo whatsapp".)* É a notificação do próprio site (Web
+  Push): chega com o site fechado e tocar nela abre as vistorias.
+
+  **As peças:** `public/sw.js` (o "carteiro": recebe e mostra; **sem
+  `fetch`, de propósito** — não guarda página, então versão velha do
+  site nunca fica presa no celular), `public/manifest.webmanifest` e os
+  ícones (para a Tela de Início), o `SinoVistoria` na `VistoriaTela`
+  (só para quem pode vistoriar), `sql/vistoria_push.sql` e, no robô,
+  `robo-vistoria/push.js` + `nuvem/vistoria_push.sh`.
+
+  **Quem manda é o ROBÔ**, logo depois de gravar o vazamento novo: até
+  3 novos, um aviso por vazamento; mais que isso, um aviso só. O texto
+  leva rua, número, bairro e prazo — **nome e telefone do cliente
+  não**. Vale o mesmo corte de 24/12 11h (`VISTORIA_DESDE`, repetido no
+  `push.js`: **mudando num, mudar no outro**), e a semente não toca.
+  Só recebe quem AINDA tem a caixinha (ou é admin); celular que o
+  serviço diz que sumiu (404/410) sai da lista. **Falha de notificação
+  não derruba a rodada**, só grita no log.
+
+  **A CHAVE PARTICULAR mora só na nuvem** (`robo-vistoria/push.json`,
+  fora do Git); a pública o robô publica na `vistoria_push_chave` e o
+  site lê de lá — ninguém copia chave à mão. **NÃO APAGAR o
+  `push.json`: chave nova desliga todo celular já ativado.** As duas
+  tabelas são fechadas à conta logada; o site só usa três rotinas
+  (`vistoria_push_chave_publica`, `_ligar`, `_desligar`). O endereço do
+  celular é o que permite mandar aviso para ele, por isso nem a própria
+  conta lê a tabela, e o log do robô não o escreve.
+
+  **Cada APARELHO ativa o seu**, e ligado no aparelho ele se regrava no
+  banco a cada abertura da tela (volta sozinho se o robô o tinha
+  tirado; se outra conta entrar no mesmo celular, passa para ela).
+  **No iPhone só funciona com o site na Tela de Início e aberto por
+  lá** (iOS 16.4+); a tela explica. O pedido de permissão é a PRIMEIRA
+  coisa do toque — depois de uma espera o iPhone nem mostra o pedido.
+  O som é o do aparelho: site não escolhe toque.
+
+  **O que eu vi:** o SQL no Postgres local (quem liga, quem não, robô
+  lê e apaga, rodar de novo não perde a chave — e faltava o `GRANT` do
+  `service_role`, pego no teste); o robô com banco e serviço de mentira
+  mas com a cifra e a assinatura DE VERDADE (`teste_push.js`, 18); e a
+  tela num navegador com celular fingido (cenário H do
+  `teste_vistoria.js`, 84 no total; sabotado, acusou 3). **O que eu NÃO
+  vi: uma notificação chegar num celular de verdade** — nem Android,
+  nem iPhone. O `bash nuvem/vistoria_push.sh testar` é a prova.
+
 - **O QUE EU VI E O QUE NÃO VI.** Vi: o SQL num Postgres local, com as
   recusas uma a uma (anônimo, conta sem caixinha, escritório tentando
   agir, concluir sem foto / sem veículo / com valor inválido); a conta
