@@ -32,8 +32,11 @@ const semAcento = s => String(s ?? "").normalize("NFD").replace(/[\u0300-\u036f]
    foi executado continua sendo "vistoriado" — é o que houve com ele. */
 export function estadoDe(a) {
   if (a.vistoriado_em) return "vistoriado";
-  if (a.fechado_em) return "fechado";
+  /* Acatado vem ANTES de fechado (25/12/2026): o serviço que o vistoriador
+     pegou e que saiu da lista do GEOCALL continua com ele. Antes sumia das
+     três abas, com o vistoriador na rua a caminho. */
   if (a.acatado_em) return "acatado";
+  if (a.fechado_em) return "fechado";
   return "pendente";
 }
 export const aguardando = a => { const e = estadoDe(a); return e === "pendente" || e === "acatado"; };
@@ -134,10 +137,10 @@ const SEL_ANTIGO = "numero_os,tss,familia,ato,atc,endereco,numero,bairro,municip
    devolve `semEstado` — a tela diz isso em vez de fingir. */
 export async function lerVistorias() {
   const desde = new Date(Date.now() - 3 * 86400000).toISOString();
-  const r = await fetch(REST + "vazamento_alerta?select=*&or=(fechado_em.is.null,vistoriado_em.gte." + encodeURIComponent(desde)
+  const r = await fetch(REST + "vazamento_alerta?select=*&or=(fechado_em.is.null,acatado_em.not.is.null,vistoriado_em.gte." + encodeURIComponent(desde)
     + ")&order=detectado_em.desc,numero_os.asc,tss.asc&limit=1000", { headers: HEADERS });
   if (r.ok) {
-    const lista = (await r.json()).filter(a => (!a.fechado_em || a.vistoriado_em) && depoisDoCorte(a));
+    const lista = (await r.json()).filter(a => (!a.fechado_em || a.vistoriado_em || a.acatado_em) && depoisDoCorte(a));
     return { lista, semEstado: false };
   }
   const corpo = await r.clone().json().catch(() => ({}));

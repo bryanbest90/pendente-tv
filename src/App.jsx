@@ -7340,6 +7340,7 @@ function VistoriaCartao({a,fotos,urls,podeAgir,semEstado,teste,sess,rows,aoMudar
           {a.endereco&&<a href={linkWhatsVaz(a)} target="_blank" rel="noreferrer" style={{...botaoVist(false,C.accent),flex:"0 1 auto",textDecoration:"none",display:"inline-flex",alignItems:"center",color:C.textMuted}}>📲 WhatsApp</a>}
         </div>
 
+        {est==="acatado"&&a.fechado_em&&<div data-saiu-geocall style={{marginTop:12,padding:"8px 10px",borderRadius:6,border:"1px solid "+C.amber,color:C.amber,fontSize:13,fontWeight:700}}>⚠ Este serviço saiu da lista do GEOCALL em {fmtQuando(a.fechado_em)} (executado, cancelado ou mudou de situação). A vistoria ainda pode ser concluída aqui.</div>}
         {est==="fechado"&&<div style={{marginTop:12,fontSize:13,color:C.textMuted}}>Saiu da lista do GEOCALL em {fmtQuando(a.fechado_em)} sem vistoria (executado, cancelado ou mudou de situação).</div>}
 
         {est==="vistoriado"&&!editando&&<div style={{marginTop:12,fontSize:14}}>

@@ -269,6 +269,14 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
     ok(sw.man==='standalone' && sw.ic===200, 'manifesto e ícone no ar (para a Tela de Início do iPhone)');
     await t.b.close();
   }
+  // I: o serviço que o vistoriador pegou e SAIU da lista do GEOCALL continua com ele (25/12/2026)
+  { const { b, page, erros } = await abrir({ perfil:{ pode_vistoria:true }, viewport:{width:390,height:844}, pre: bc=>{
+      const x=bc.vaz.find(v=>v.numero_os==='111'); x.acatado_em=h(-0.3); x.acatado_por='u-1'; x.acatado_nome='PESSOA TESTE'; x.fechado_em=h(-0.1); } });
+    await page.waitForTimeout(900);
+    await page.locator('button:has-text("Meus acatados")').click(); await page.waitForTimeout(300);
+    ok(await page.locator('[data-vist="111"]').count()===1, 'acatado que saiu do GEOCALL continua em "Meus acatados"');
+    ok(await page.locator('[data-vist="111"] [data-saiu-geocall]').count()===1, 'e o cartão avisa que saiu da lista do GEOCALL');
+    ok(erros.length===0, 'sem erro de página '+erros.join(' | ')); await b.close(); }
   console.log(falhas ? `\nFALHOU: ${falhas}` : '\nPASSOU');
   process.exit(falhas ? 1 : 0);
 })();

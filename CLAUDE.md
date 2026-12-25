@@ -699,6 +699,22 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   medi: se passar de 5 minutos, metade das chamadas vira "pulei" e o
   intervalo de verdade é 10.
 
+- **SERVIÇO ACATADO QUE SAI DA LISTA DO GEOCALL CONTINUA COM O
+  VISTORIADOR.** *(Bryan, 25/12/2026, 09:17: o vistoriador estava na
+  rua com a OS 2652557979 e ela "sumiu das vistorias, dos acatados e
+  também não foi finalizada".)* O robô marca `fechado_em` em tudo o que
+  sai da lista (executado, cancelado, mudou de situação), e a tela
+  escondia todo fechado que não tivesse vistoria — inclusive o que
+  alguém já tinha pegado. Agora `estadoDe` põe acatado ANTES de
+  fechado, a leitura traz o acatado mesmo fechado, e o cartão avisa em
+  âmbar que o serviço saiu do GEOCALL; ele ainda pode concluir ou
+  devolver ("não vou mais" — aí some, porque volta a ser fechado sem
+  dono). Cenário I do `teste_vistoria.js` (sabotado, acusou 2).
+  **O que eu NÃO vi: o log do robô confirmando que foi isso com essa
+  OS**, nem POR QUE ela saiu da lista com o serviço em aberto — se o
+  status dela virou um que não está nos 7 da busca, o robô fecha
+  vazamento que ainda precisa de vistoria.
+
 - **VISTORIA NOVA TOCA NO CELULAR DO VISTORIADOR, "estilo WhatsApp" —
   e NÃO é pelo Telegram nem pelo WhatsApp.** *(Bryan, 25/12/2026:
   "aparecer uma notificação estilo whatsapp quando sair uma vistoria
