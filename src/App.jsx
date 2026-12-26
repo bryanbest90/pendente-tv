@@ -7221,30 +7221,46 @@ function useVistorias(ativo){
   return { lista, semEstado, erro, lido, recarregar, pisca, teste };
 }
 
+/* (Bryan, 26/12/2026: "as vezes ele atrapalha o modal, fica na frente, seria
+   bom ter como minimizar ele ou deixar atrás do modal".) As duas coisas:
+   camada 900, ABAIXO de todo modal (o menor é 1000), e o "–" que a encolhe
+   para uma pastilha com o número. A escolha fica no navegador (vaz-min-v1);
+   minimizada ela continua piscando e o som continua tocando. */
 function JanelaVazamento({lista,pisca,onAbrir}){
   const c=useMemo(()=>contar(lista||[]),[lista]);
+  const [min,setMin]=useState(()=>{try{return localStorage.getItem("vaz-min-v1")==="1";}catch{return false;}});
+  const trocar=v=>{setMin(v);try{localStorage.setItem("vaz-min-v1",v?"1":"0");}catch{}};
   if(!(c.pendente+c.acatado)) return null;
   const vencidos=(lista||[]).filter(a=>aguardando(a)&&restaDe(a).vencido).length;
+  const base={position:"fixed",right:16,bottom:16,zIndex:900,cursor:"pointer",background:C.card,border:"1px solid "+C.accent,
+    boxShadow:"0 8px 24px rgba(0,0,0,0.45)",color:C.text,fontFamily:FONTE_UI,animation:"vazEntra .35s ease, vazPisca 1.4s ease-in-out "+(pisca?3:0)};
+  if(min) return (
+    <button key={"m"+pisca} data-vaz-min="1" onClick={()=>trocar(false)} title="Mostrar o aviso de vistoria"
+      style={{...base,display:"flex",alignItems:"center",gap:6,padding:"6px 12px",borderRadius:999}}>
+      <span style={{fontSize:14}}>💧</span>
+      <span style={{...numStyle,fontSize:15,fontWeight:800,color:c.pendente?C.amber:C.text}}>{c.pendente}</span>
+    </button>
+  );
   return (
-    <button key={pisca} onClick={onAbrir} title="Abrir as vistorias"
-      style={{position:"fixed",right:16,bottom:16,zIndex:4000,width:300,maxWidth:"calc(100vw - 32px)",textAlign:"left",cursor:"pointer",padding:0,
-        background:C.card,border:"1px solid "+C.accent,borderRadius:8,boxShadow:"0 8px 24px rgba(0,0,0,0.45)",overflow:"hidden",color:C.text,fontFamily:FONTE_UI,
-        animation:"vazEntra .35s ease, vazPisca 1.4s ease-in-out "+(pisca?3:0)}}>
+    <div key={pisca} data-vaz-janela="1" onClick={onAbrir} title="Abrir as vistorias" role="button"
+      style={{...base,width:300,maxWidth:"calc(100vw - 32px)",textAlign:"left",borderRadius:8,overflow:"hidden"}}>
       <div style={{display:"flex",alignItems:"center",gap:8,padding:"8px 12px",background:C.accentBg,borderBottom:"1px solid "+C.border}}>
         <span style={{fontSize:16}}>💧</span>
         <span style={{fontSize:13,fontWeight:800,color:C.accent,flex:1}}>Vistoria de vazamento</span>
         <span style={{fontSize:11,color:C.textMuted}}>abrir ›</span>
+        <button data-vaz-minimizar="1" onClick={e=>{e.stopPropagation();trocar(true);}} title="Minimizar o aviso"
+          style={{width:24,height:22,lineHeight:1,padding:0,borderRadius:5,border:"1px solid "+C.border,background:C.card,color:C.text,fontSize:15,fontWeight:800,cursor:"pointer",fontFamily:FONTE_UI}}>–</button>
       </div>
       <div style={{padding:"10px 12px",display:"flex",alignItems:"baseline",gap:10,flexWrap:"wrap"}}>
         <span style={{...numStyle,fontSize:26,fontWeight:800,color:c.pendente?C.amber:C.text,lineHeight:1}}>{c.pendente}</span>
-        <span style={{fontSize:13,color:C.text,fontWeight:600}}>{c.pendente===1?"aguardando vistoria":"aguardando vistoria"}</span>
+        <span style={{fontSize:13,color:C.text,fontWeight:600}}>aguardando vistoria</span>
         <span style={{fontSize:12,color:C.textMuted,width:"100%"}}>
           {c.acatado>0&&<span>{c.acatado} com o vistoriador a caminho</span>}
           {c.acatado>0&&vencidos>0&&" · "}
           {vencidos>0&&<span style={{color:C.red,fontWeight:700}}>{vencidos} com o prazo vencido</span>}
         </span>
       </div>
-    </button>
+    </div>
   );
 }
 

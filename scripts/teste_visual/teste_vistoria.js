@@ -88,13 +88,24 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
 (async()=>{
   console.log('\nA. escritório, sem a caixinha: uma janelinha só, tela só de leitura');
   { const { b, page, erros } = await abrir({ perfil:{ pode_carteira:true } });
-    const jan = page.locator('button[title="Abrir as vistorias"]');
+    const jan = page.locator('[data-vaz-janela]');
     ok(await jan.count()===1, 'UMA janelinha, não uma por vazamento — vieram '+await jan.count());
     const txt = (await jan.innerText().catch(()=>''));
     ok(/^[\s\S]*\b1\b[\s\S]*aguardando vistoria/.test(txt), 'conta 1 pendente — "'+txt.replace(/\s+/g,' ')+'"');
     ok(/1 com o vistoriador a caminho/.test(txt), 'diz que 1 está com o vistoriador a caminho');
     ok(/1 com o prazo vencido/.test(txt), 'diz que 1 está com o prazo vencido');
     ok(await page.locator('text=RUA DA PENDENTE').count()===0, 'a janelinha não lista endereço');
+    // (26/12) atrás dos modais, e minimiza
+    const z = await jan.evaluate(e=>+getComputedStyle(e).zIndex);
+    ok(z<1000, 'a janelinha fica ABAIXO dos modais (camada '+z+', modais de 1000 para cima)');
+    await page.locator('[data-vaz-minimizar]').click(); await page.waitForTimeout(300);
+    ok(await jan.count()===0 && await page.locator('[data-vaz-min]').count()===1, 'o "–" encolhe para a pastilha');
+    ok(await page.locator('text=só leitura').count()===0, 'minimizar NÃO abre as vistorias');
+    ok(/\b1\b/.test(await page.locator('[data-vaz-min]').innerText()), 'a pastilha mostra o número (1)');
+    await page.reload(); await page.waitForTimeout(2500);
+    ok(await page.locator('[data-vaz-min]').count()===1 && await jan.count()===0, 'continua minimizada depois de recarregar');
+    await page.locator('[data-vaz-min]').click(); await page.waitForTimeout(300);
+    ok(await jan.count()===1, 'clicar na pastilha traz a janelinha de volta');
     await jan.click(); await page.waitForTimeout(500);
     ok(await page.locator('text=só leitura').count()===1, 'a tela abre dizendo "só leitura"');
     ok(await page.locator('[data-vist]').count()===1, 'Aguardando: só o que ninguém pegou (1)');
@@ -171,13 +182,13 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
 
   console.log('\nD. não repete o anúncio');
   { const { b, page } = await abrir({ perfil:{ pode_carteira:true } });
-    const pisca1 = await page.locator('button[title="Abrir as vistorias"]').evaluate(e=>getComputedStyle(e).animationIterationCount);
+    const pisca1 = await page.locator('[data-vaz-janela]').evaluate(e=>getComputedStyle(e).animationIterationCount);
     const guard = await page.evaluate(()=>localStorage.getItem('vaz-anunciados-v1'));
     ok(/3/.test(pisca1), 'na primeira vez a janelinha pisca — '+pisca1);
     ok(JSON.parse(guard||'[]').length===1, 'e guarda SÓ o pendente como anunciado (o a caminho e o vistoriado não) — '+guard);
     await b.close();
     const r = await abrir({ perfil:{ pode_carteira:true }, guardado:guard });
-    const pisca2 = await r.page.locator('button[title="Abrir as vistorias"]').evaluate(e=>getComputedStyle(e).animationIterationCount);
+    const pisca2 = await r.page.locator('[data-vaz-janela]').evaluate(e=>getComputedStyle(e).animationIterationCount);
     ok(!/3/.test(pisca2), 'recarregando com o mesmo vazamento, NÃO pisca de novo — '+pisca2);
     await r.b.close(); }
 
@@ -196,7 +207,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
 
   console.log('\nG. serviço que está com outro: quem age não mexe; o administrador solta');
   { const { b, page } = await abrir({ perfil:{ pode_vistoria:true, pode_carteira:true } });
-    await page.locator('button[title="Abrir as vistorias"]').click(); await page.waitForTimeout(400);
+    await page.locator('[data-vaz-janela]').click(); await page.waitForTimeout(400);
     await page.locator('button:has-text("Acatados")').click(); await page.waitForTimeout(200);
     const c = page.locator('[data-vist="222"]'); await c.locator('> button').click(); await page.waitForTimeout(200);
     ok(/Este serviço está com\s*OUTRO/.test(await c.innerText()), 'quem não é o dono lê "Este serviço está com OUTRO"');
@@ -204,7 +215,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
     ok(await c.locator('text=soltar para outro pegar').count()===0, 'e, não sendo administrador, sem "soltar"');
     await b.close(); }
   { const { b, page, banco } = await abrir({ perfil:{ admin:true, pode_vistoria:true, pode_carteira:true } });
-    await page.locator('button[title="Abrir as vistorias"]').click(); await page.waitForTimeout(400);
+    await page.locator('[data-vaz-janela]').click(); await page.waitForTimeout(400);
     await page.locator('button:has-text("Acatados")').click(); await page.waitForTimeout(200);
     const c = page.locator('[data-vist="222"]'); await c.locator('> button').click(); await page.waitForTimeout(200);
     await c.locator('button:has-text("soltar para outro pegar")').click(); await page.waitForTimeout(900);

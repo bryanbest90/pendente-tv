@@ -753,6 +753,19 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   carteira (executada) não tem linha onde pôr a nota; e sem ninguém
   com a caixinha Vistoria (ou admin) com o site aberto, ninguém acerta.
 
+- **A JANELINHA FICA ATRÁS DOS MODAIS E TEM O "–" DE MINIMIZAR**
+  (26/12/2026). *(Bryan: "as vezes ele atrapalha o modal, fica na
+  frente, seria bom ter como minimizar ele ou deixar atrás do modal".)*
+  Fiz as duas: a camada dela é 900, abaixo de todo modal (o menor é
+  1000) — **modal novo tem de nascer de 1000 para cima, e a janelinha
+  não volta para cima deles**; e o "–" do cabeçalho a encolhe para uma
+  pastilha com o número, no mesmo canto. A escolha fica no navegador
+  (`vaz-min-v1`); clicar na pastilha traz a janelinha de volta.
+  Minimizada ela continua piscando e o som continua tocando. **O preço,
+  e eu sei:** com um modal ou o Mapa aberto (que é uma janela do tamanho
+  da tela) o aviso não aparece — só o som avisa. Cenário A do
+  `teste_vistoria.js`.
+
 - **O SOM DO AVISO SÃO TRÊS TOQUES RÁPIDOS E AGUDOS, NO VOLUME MÁXIMO**
   (`tocarPloin`, 26/12/2026). *(Bryan: "gostei muito dele, mas está um
   pouco baixo para os vistoriadores"; mandei o atual e cinco opções em
