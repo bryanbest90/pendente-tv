@@ -753,6 +753,16 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   carteira (executada) não tem linha onde pôr a nota; e sem ninguém
   com a caixinha Vistoria (ou admin) com o site aberto, ninguém acerta.
 
+- **O SOM DO AVISO SÃO TRÊS TOQUES RÁPIDOS E AGUDOS, NO VOLUME MÁXIMO**
+  (`tocarPloin`, 26/12/2026). *(Bryan: "gostei muito dele, mas está um
+  pouco baixo para os vistoriadores"; mandei o atual e cinco opções em
+  áudio e ele escolheu a última: "coloca o ultimo".)* Antes eram duas
+  notas puras a um quarto do volume. **Não baixar nem encurtar sem ele
+  pedir.** Continua sendo o som do SITE ABERTO; com o site fechado a
+  notificação usa o toque do aparelho, que o site não escolhe. Eu não
+  ouvi nenhum dos dois — os arquivos foram gerados pelas mesmas notas e
+  tempos do código.
+
 - **VISTORIA NOVA TOCA NO CELULAR DO VISTORIADOR, "estilo WhatsApp" —
   e NÃO é pelo Telegram nem pelo WhatsApp.** *(Bryan, 25/12/2026:
   "aparecer uma notificação estilo whatsapp quando sair uma vistoria

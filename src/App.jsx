@@ -7125,19 +7125,27 @@ function linkWhatsVaz(a){ return "https://wa.me/?text="+encodeURIComponent(texto
    no uso normal a pessoa já clicou, então sai. Na prévia, se não soar,
    é só clicar uma vez na tela que o próximo toca. */
 function tocarPloin(){
+  /* TRÊS TOQUES RÁPIDOS E AGUDOS, NO VOLUME MÁXIMO. (Bryan, 26/12/2026:
+     "gostei muito dele, mas está um pouco baixo para os vistoriadores";
+     ouviu seis opções e escolheu a última, a "insistente".) O som de
+     antes eram duas notas puras a um quarto do volume. Cada nota leva
+     quatro harmônicos: é o que faz aparecer em alto-falante de celular.
+     A soma dos pesos (1,95) vezes 0,48 fica logo abaixo do teto — subir
+     daqui distorce em vez de aumentar. */
   try{
     const AC=window.AudioContext||window.webkitAudioContext; if(!AC) return;
     const ac=new AC();
-    [[784,0],[988,0.13]].forEach(([hz,t])=>{
+    const nota=(hz,t,dur)=>[[1,1],[2,0.5],[3,0.3],[4,0.15]].forEach(([k,peso])=>{
       const o=ac.createOscillator(), g=ac.createGain();
-      o.type="sine"; o.frequency.value=hz; o.connect(g); g.connect(ac.destination);
+      o.type="sine"; o.frequency.value=hz*k; o.connect(g); g.connect(ac.destination);
       const s=ac.currentTime+t;
       g.gain.setValueAtTime(0.0001,s);
-      g.gain.exponentialRampToValueAtTime(0.25,s+0.01);
-      g.gain.exponentialRampToValueAtTime(0.0001,s+0.12);
-      o.start(s); o.stop(s+0.13);
+      g.gain.exponentialRampToValueAtTime(0.48*peso,s+0.01);
+      g.gain.exponentialRampToValueAtTime(0.0015*peso,s+dur);
+      o.start(s); o.stop(s+dur+0.01);
     });
-    setTimeout(()=>{try{ac.close();}catch{}},700);
+    [0,0.45,0.9].forEach(t=>{ nota(988,t,0.16); nota(1319,t+0.16,0.22); });
+    setTimeout(()=>{try{ac.close();}catch{}},1900);
   }catch{}
 }
 
