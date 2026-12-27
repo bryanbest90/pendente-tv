@@ -943,6 +943,22 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   tinha ficado, e o robô clicou na aba e esperou: é a leitura acima
   confirmada. Por que só começou hoje continua sem resposta.
 
+  **E EU DISSE "RESOLVIDO" CEDO: 10:30 e 10:35 falharam de novo, por
+  OUTRO motivo.** O ATO 24 passou nas duas (o conserto do filtro
+  segura). O erro foi no ATO 32: a lista chegou, houve 40 s de
+  silêncio e depois um vazamento novo abriu em 0,7 s — a cara de um
+  detalhe que "não abriu em 40 s" e do seguinte abrindo normal. **A
+  linha do erro eu não vi:** o comando que passei a ele filtrava a
+  palavra "detalhe" e a escondeu. Hipótese, não prova: o primeiro
+  clique no "Visualizar OS" se perde. O `lerDetalhe` passou a dar até
+  4 cliques de 10 s (só clica de novo com o botão ainda à vista),
+  escreve no log em qual pegou, e o erro final diz qual OS estava
+  aberta no lugar. **Vazamento cujo detalhe falha NÃO é gravado
+  naquela rodada** — entra na seguinte, com até 5 minutos de atraso
+  por falha. **Quatro rodadas boas não são prova quando a falha
+  depende do que há na lista; não dizer "resolvido" sem ter visto o
+  caso que falhava passar.**
+
 - **SERVIÇO ACATADO QUE SAI DA LISTA DO GEOCALL CONTINUA COM O
   VISTORIADOR.** *(Bryan, 25/12/2026, 09:17: o vistoriador estava na
   rua com a OS 2652557979 e ela "sumiu das vistorias, dos acatados e
