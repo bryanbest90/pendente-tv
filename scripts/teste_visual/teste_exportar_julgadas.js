@@ -38,6 +38,8 @@ async function roda(perfil){
 (async()=>{
   console.log('\n1. quem administra a Analise');
   { const {b,page,erros,est}=await roda({email:'b@x.com',nome:'Bryan',pode_analise:true,analise_admin:true,pode_mapa:true});
+    // espera a peça chegar em vez de contar tempo fixo: na rodada inteira a máquina fica lenta (27/12)
+    await page.locator('[data-exportar-julgadas]').waitFor({timeout:15000}).catch(()=>{});
     ok(await page.locator('[data-exportar-julgadas]').count()===1,'o botao aparece');
     const [dl]=await Promise.all([page.waitForEvent('download',{timeout:15000}),page.locator('[data-exportar-julgadas]').click()]);
     const caminho=await dl.path(); const pac=JSON.parse(fs.readFileSync(caminho,'utf8'));
@@ -50,7 +52,8 @@ async function roda(perfil){
     ok(f.veredito==='NAO_CONFORME'&&f.superficie==='CALCADA'&&f.numero_os==='OS1'&&f.tse==='REPOSICAO'&&/^https:\/\/.*\/storage\/v1\/object\/sign\/analise-fotos\/9\/OS1\/REPOSICAO\/foto_1\.jpg\?token=T$/.test(f.url),'cada foto leva veredito, superficie, OS, etapa e o link');
     ok(pac.sem_link===1&&pac.fotos[7].url===null,'foto que o bucket nao assinou vai sem link, e o pacote conta ('+pac.sem_link+')');
     ok(new Date(pac.vence_em)-new Date(pac.feito_em)===172800000,'o pacote diz quando os links vencem');
-    ok(/1203 fotos julgadas por você/.test(await page.locator('[data-exportar-aviso]').innerText()),'a tela diz quantas foram');
+    await page.locator('[data-exportar-aviso]').waitFor({timeout:15000}).catch(()=>{});
+    ok(/1203 fotos julgadas por você/.test(await page.locator('[data-exportar-aviso]').innerText().catch(()=>'')),'a tela diz quantas foram');
     ok(erros.length===0,'sem erro de pagina '+JSON.stringify(erros)); await b.close(); }
   console.log('\n2. quem so julga (sem "Analise — pedir")');
   { const {b,page,erros}=await roda({email:'s@x.com',nome:'Suzana',pode_analise:true,pode_mapa:true});
