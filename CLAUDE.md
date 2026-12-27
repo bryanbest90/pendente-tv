@@ -8,6 +8,189 @@ registro, volta a ser "corrigida" errado meses depois.
 > arquivo guarda o que vale para sempre; o outro guarda o que está em pé
 > hoje e o que ficou em aberto, e é o que evita recontar tudo de novo.
 
+## O site em arquivos, e o teste antes de publicar
+
+- **O `src/App.jsx` FOI DIVIDIDO em 27/12/2026, sem mudar o que o site
+  faz.** *(Bryan: "pode fazer o dividir o arquivo também".)* Eram 16
+  mil linhas num arquivo; agora são três camadas, e a seta só desce:
+  `App.jsx` (a moldura: sessão, carteira, menu, troca de abas) →
+  `src/telas/*.jsx` (uma aba ou janela grande por arquivo) →
+  `src/nucleo.jsx` (o que mais de uma tela usa). O mapa, com o que é
+  cada arquivo, é o `src/LEIA-ME.md`.
+
+  **ONDE ESTE ARQUIVO DIZ "no `src/App.jsx`", A PEÇA PODE ESTAR NUMA
+  TELA OU NO NÚCLEO.** Tudo o que está escrito abaixo foi escrito antes
+  da divisão. Achar pelo nome: `grep -rn "NomeDaPeca" src/`. As regras
+  continuam valendo iguais; só o endereço mudou.
+
+  **A REGRA QUE SEGURA A DIVISÃO: o núcleo não importa de tela nenhuma,
+  e nenhuma tela importa do `App.jsx`.** Peça que só uma tela usa nasce
+  no arquivo da tela; usada por duas, vai para o núcleo. Tela pode usar
+  outra tela pronta só "para baixo" (Pendente → OSModal → Notas;
+  Produção → Pendente; Admin → Robos). Importar ao contrário cria
+  círculo, e círculo com constante do topo do arquivo quebra o site na
+  ABERTURA ("Cannot access X before initialization"), não na
+  compilação.
+
+  **Variável do topo que é reatribuída (`let`) mora no mesmo arquivo de
+  quem a reatribui** (`NOTA_TAB` com o `usarNotasDe`, `REGUA_ISAP` com
+  o `carregarReguaIsap`…): o que vem por `import` não pode ser
+  atribuído.
+
+  **O `fetch` com segunda chance é do `nucleo.jsx` e chega por
+  `import { fetch }`.** Antes ele fazia sombra ao do navegador "para o
+  arquivo inteiro"; agora vale para o arquivo que o importa. **Arquivo
+  novo de tela que lê o banco tem de importar o `fetch` do núcleo**,
+  senão usa o do navegador, sem a segunda chance, e ninguém nota.
+
+  **Como foi feito, para não repetir à mão:** um programa leu o arquivo
+  (o analisador do Babel), viu quem usa quem, e pôs cada peça no
+  arquivo da única tela que a alcança — ou no núcleo, se duas
+  alcançam. Três conferências antes de gravar: nenhum texto perdido
+  (letra por letra), nenhum nome sem dono, nenhum círculo. Depois: 16
+  de 20 retratos de tela idênticos byte a byte (dez telas, escuro e
+  claro) — os quatro diferentes só no relógio do "há N min" —, e o
+  teste único inteiro passando antes e depois (21 de 21).
+
+- **`npm test` É O TESTE ANTES DE PUBLICAR** (`scripts/testar_tudo.mjs`,
+  27/12/2026). *(Bryan: "e os testes antes da publicação".)* Compila o
+  site, sobe a prévia, roda TODAS as contas (`scripts/teste_*.mjs`) e
+  TODAS as telas (`scripts/teste_visual/teste_*.js`) e termina em
+  **PODE PUBLICAR** ou **NÃO PUBLICAR**, com a lista do que falhou.
+  `npm test -- contas` roda só as contas; `npm test -- vistoria` só os
+  testes com esse nome. **Publicar só depois dele.**
+
+  **Teste novo entra sozinho** (é pelo nome do arquivo), desde que
+  termine escrevendo `PASSOU` e saia com código 0: teste que não diz
+  nem "passou" nem "falhou" conta como FALHA. O que é ferramenta e não
+  teste (retrato, medidas da divisão do itinerário) está na lista
+  `FERRAMENTAS` do próprio arquivo.
+
+  **Na primeira vez que rodou ele achou um teste velho errado:** o
+  `teste_itinerario_caixinha.js` ainda esperava o perfil ser recusado
+  (mudou em 16/12, com o `select=*`). Ninguém tinha rodado aquele teste
+  desde então — é para isso que serve rodar todos.
+
+  **O que ele NÃO cobre:** o banco de verdade, os SQL e os robôs. Os
+  robôs têm os testes deles (`node comum/teste_*.js`,
+  `node robo-vistoria/teste_*.js`), ainda rodados um a um.
+
+## Robô parado avisa
+
+- **CADA ROBÔ "BATE O PONTO" NO BANCO, E QUEM PARA É AVISADO NA TELA E
+  NO TELEGRAM** (27/12/2026). *(Bryan: "vamos fazer o aviso quando o
+  robô para".)* Era o buraco anotado na vistoria ("se o robô parar,
+  NADA avisa") e o de 14/10 (17 horas de dado parado). As peças:
+
+  - `sql/robo_batida.sql`: a tabela `robo_batida` (uma linha por robô:
+    última rodada boa, última tentativa, erro, falhas seguidas), a
+    `robo_bateu(...)` (só a chave de serviço) e a `robos_estado()`
+    (toda conta liberada; devolve cada robô com `atrasado`).
+  - **A REGRA DE "PARADO" MORA NO BANCO, num lugar só:** sem rodada
+    BOA há mais de `tolerancia_min`, pela hora do banco. Rodada que
+    falha não conta — robô que roda e falha toda vez está parado.
+  - Quem bate: o **orquestrador**, no fim de cada job (um lugar só,
+    vale para todo robô do config — `comum/batida.js`), e o
+    `nuvem/vistoria_cron.sh`, que roda fora dele.
+  - **A tolerância sai da própria agenda** (`toleranciaDe`): de hora em
+    hora = 2 rodadas + o prazo (pendente: 150 min); uma vez por dia =
+    ~25 h 45; vistoria = 20 min. `tolerancia_min` no config passa por
+    cima. `node orquestrador.js --listar` mostra a de cada um.
+  - No site (`src/robos.js`, `src/telas/Robos.jsx`): uma **faixa âmbar
+    em cima da tela, para toda conta**, dizendo qual robô, há quanto
+    tempo e se ele "está tentando e falhando" ou "não está nem
+    tentando" (orquestrador ou máquina parados — pedem providências
+    diferentes). No Admin, o quadro com todos os robôs e o erro da
+    última tentativa. Na tela do vistoriador, um aviso só quando o robô
+    DELE para.
+  - Na nuvem, o **vigia** (`comum/vigia.js`, de 10 em 10 minutos pela
+    agenda do Linux — `nuvem/vigia_agendar.sh`; FORA do orquestrador,
+    para perceber quando é ele que morre): avisa no Telegram quando um
+    robô para, repete de 6 em 6 horas e avisa quando volta.
+
+  **FALHA DE LEITURA NÃO VIRA "ROBÔ PARADO":** "não consegui perguntar
+  ao banco" não acende a faixa. E **sem o SQL nada quebra**: os robôs
+  escrevem uma linha no log e o site não mostra faixa nenhuma.
+
+  **O que ele NÃO pega, e eu sei:** a máquina da nuvem inteira
+  desligada não manda Telegram (o vigia mora nela) — aí só a faixa do
+  site avisa, para quem abrir o site. O **robô de fotos** não bate (tem
+  laço próprio e só trabalha quando há pedido). E o Telegram depende de
+  `"telegram": {token, chat_id}` no `robo-geocall/config.json` — **eu
+  não sei se está configurado na nuvem**; `bash nuvem/vigia_agendar.sh
+  testar` diz.
+
+  **O que eu vi e o que não vi.** Vi: o SQL num Postgres local, caso a
+  caso (falha não apaga a última boa, conta sem caixinha lê zero, conta
+  logada não bate, anônimo barrado); a batida e o vigia sem banco nem
+  Telegram (`node comum/teste_batida.js`, 20); a faixa, o quadro e a
+  tela do vistoriador num navegador (`teste_robos.js`, sabotado:
+  acusou 3). **Não vi: nada no banco dele, o orquestrador de verdade
+  batendo, nem uma mensagem chegando no Telegram.**
+
+## Cadastro — nome, confirmar senha e validação por e-mail
+
+- **A TELA DE CRIAR CONTA PEDE NOME, E-MAIL, SENHA E CONFIRMAR A SENHA,
+  E A CONTA SÓ ENTRA DEPOIS DE CONFIRMAR O E-MAIL** (27/12/2026).
+  *(Bryan: "o cadastro, acredito que temos que validar através do
+  email, travar ainda não, um registro simples, nome, email e confirmar
+  senha".)* **O cadastro continua ABERTO** — "travar ainda não" é dele;
+  não fechar por convite ou domínio sem ele pedir. A lógica mora no
+  `src/conta.js` (roda sozinha: `node scripts/teste_conta.mjs`) e a
+  tela no `src/telas/Login.jsx`.
+
+  **QUEM LIGA A CONFIRMAÇÃO É O SUPABASE, NÃO O SITE** (Authentication →
+  "Confirm email"). O site serve dos dois jeitos: desligada, o cadastro
+  devolve a sessão e a pessoa entra direto, como sempre; ligada, a tela
+  troca para "Confira o seu e-mail". **A ordem de ligar lá e publicar
+  aqui não importa.**
+
+  **O E-MAIL SÓ CHEGA COM SERVIDOR DE E-MAIL PRÓPRIO NO SUPABASE
+  (SMTP).** É a explicação do "esse e-mail nunca chega" que estava no
+  `sql/producao.sql`: sem SMTP próprio o Supabase só entrega para quem
+  é da equipe do projeto, e 2 por hora (conferido na documentação
+  deles em 27/12/2026). **Ligar a confirmação SEM o SMTP tranca o
+  cadastro de todo mundo** — a ordem lá dentro é SMTP primeiro, testar,
+  e só então ligar a confirmação. As contas que já existem não são
+  afetadas: nasceram confirmadas.
+
+  **A VOLTA DO E-MAIL:** o link traz a pessoa ao site com a sessão
+  depois do "#" do endereço; o `App.jsx` lê isso ANTES da sessão
+  guardada, entra, e limpa o endereço (o token não fica à vista nem
+  volta no F5). Link vencido ou já usado vira uma frase na tela de
+  login. O "Site URL" do Supabase tem de ser o endereço do site, senão
+  o link volta para o lugar errado.
+
+  **TRÊS JEITOS DE CONFIRMAR, de propósito:** o link; o **código de 6
+  números** (só existe se o modelo do e-mail tiver o `{{ .Token }}` — o
+  modelo em português está no `docs/email_confirmacao.html`); e o botão
+  **"Já cliquei no link — entrar"**, para quem abriu o e-mail no
+  celular e o site no computador. O código existe porque e-mail de
+  empresa costuma "abrir" o link sozinho para conferir vírus, e o link
+  só vale uma vez — é o defeito que eu espero ver primeiro, e o código
+  é a saída.
+
+  **E-MAIL QUE JÁ TEM CONTA NÃO DÁ ERRO NO SUPABASE** (com a confirmação
+  ligada ele devolve um usuário de mentira, sem `identities`, para não
+  revelar quem tem conta). O `criarConta` confere isso e diz "já tem
+  conta" — sem a conferência a tela prometeria um e-mail que nunca
+  chega.
+
+  **O NOME VAI PARA O `perfis.nome` POR UM GATILHO**
+  (`sql/cadastro_nome.sql`): o site manda o nome junto do cadastro, e o
+  gatilho o copia para o perfil **só quando o nome está vazio** (o do
+  convite não é trocado). É o que resolve de origem o "Vistoriador: —".
+  Sem o SQL o cadastro funciona igual, só fica sem nome no perfil.
+
+  **O que eu vi e o que não vi.** Vi: as regras sem navegador (29
+  verificações), a tela inteira num navegador com Supabase de mentira
+  (`teste_cadastro.js`: senhas diferentes não mandam nada, tela de
+  espera, reenviar com um minuto de intervalo, código, volta do e-mail,
+  link vencido, conta já existente; sabotado, acusou 3) e o SQL do nome
+  num Postgres local. **Não vi: um e-mail de verdade chegando**, nem o
+  link de verdade voltando ao site — dependem do SMTP, que é dele
+  configurar.
+
 ## Famílias
 
 - **DESOBSTRUÇÃO faz parte da carteira.** Não excluir em lugar nenhum:
@@ -693,7 +876,8 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   gravação (4 linhas novas) e o `fechado_em` (5 saíram da lista).
   **Lista VAZIA continua sem ter sido vista.**
 
-  **O que falta, e eu sei:** se o robô parar de rodar, NADA avisa — nem
+  **O que faltava** *(resolvido em 27/12/2026 — ver "Robô parado
+  avisa", no começo deste arquivo)*: se o robô parar de rodar, NADA avisa — nem
   a tela, nem Telegram; só o `ver`. A `vazamento_alerta` não guarda a
   hora da última rodada boa. E quanto leva uma rodada no GEOCALL eu não
   medi: se passar de 5 minutos, metade das chamadas vira "pulei" e o

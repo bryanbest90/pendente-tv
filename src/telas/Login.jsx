@@ -1,0 +1,259 @@
+/* ════════════════════════════════════════════════════════════
+   Login.jsx — a tela de entrar e de criar conta.
+   O que é usado por mais de uma tela mora no src/nucleo.jsx.
+   ════════════════════════════════════════════════════════════ */
+import { useState, useEffect } from "react";
+import { validarCadastro, entrarComSenha, criarConta as criarContaNoBanco, reenviarConfirmacao, confirmarCodigo } from "../conta.js";
+import { FONTE_UI, FONTE_NUM, C, fetchPerfil } from "../nucleo.jsx";
+
+
+/* A TELA DE LOGIN É A PRIMEIRA PÁGINA, e o site inteiro fica atrás
+   dela. Antes a Pendente era aberta a quem chegasse e o login existia
+   só para as abas restritas.
+     (Bryan, 04/12/2026: "a primeira página tem que ser um painel de
+      login, e depois que a pessoa digitar, daí sim libera o
+      pendente-tv")
+   Sem `onClose`, ela não fecha: não há para onde voltar. */
+export function LoginModal({onClose,onOk,avisoInicial}){
+  const [email,setEmail]=useState("");
+  const [senha,setSenha]=useState("");
+  const [nome,setNome]=useState("");
+  const [senha2,setSenha2]=useState("");
+  const [erro,setErro]=useState("");
+  const [busy,setBusy]=useState(false);
+  const [criando,setCriando]=useState(false);   // modo criar conta
+  const [foco,setFoco]=useState("");            // qual campo está em foco, para o anel
+  const [aviso,setAviso]=useState(avisoInicial||"");
+  /* ESPERANDO A CONFIRMAÇÃO DO E-MAIL (27/12/2026). Guarda o e-mail
+     que está esperando; a tela troca para "confira o seu e-mail", com
+     o reenviar e o campo do código. Só acontece com a confirmação
+     LIGADA no Supabase — desligada, a conta entra direto como antes. */
+  const [esperando,setEsperando]=useState("");
+  const [codigo,setCodigo]=useState("");
+  const [reenviadoEm,setReenviadoEm]=useState(0);
+  const [agoraSeg,setAgoraSeg]=useState(0);
+  useEffect(()=>{ if(!esperando) return; const id=setInterval(()=>setAgoraSeg(Date.now()),1000); return ()=>clearInterval(id); },[esperando]);
+  const faltaReenviar=Math.max(0,60-Math.floor(((agoraSeg||Date.now())-reenviadoEm)/1000));
+  const aquiMesmo=()=>{try{return window.location.origin+window.location.pathname;}catch{return undefined;}};
+
+  const concluir=async sessao=>{
+    const perfil=await fetchPerfil(sessao.access_token);
+    if(!perfil) throw new Error("A conta existe, mas o perfil dela não apareceu no banco. Avise quem administra o sistema.");
+    onOk({access_token:sessao.access_token,refresh_token:sessao.refresh_token,expires_at:sessao.expires_at,perfil});
+  };
+
+  const criarConta=async()=>{
+    if(busy)return;
+    setErro("");setAviso("");
+    const falta=validarCadastro({nome,email,senha,senha2});
+    if(falta){setErro(falta);return;}
+    setBusy(true);
+    try{
+      const r=await criarContaNoBanco({nome,email,senha,voltarPara:aquiMesmo()});
+      if(r.confirmar){ setEsperando(r.email); setReenviadoEm(Date.now()); setCodigo(""); }
+      else await concluir(r.sessao);
+    }catch(e){setErro(e.message);}
+    setBusy(false);
+  };
+
+  const entrar=async()=>{
+    if(busy)return;
+    setErro("");setBusy(true);
+    try{
+      /* NÃO EXIGE PERMISSÃO NENHUMA PARA ENTRAR: quem tem conta vê a
+         Pendente; as outras abas dependem do que estiver marcado.
+         (Bryan, 04/12/2026) */
+      await concluir(await entrarComSenha(email,senha));
+    }catch(e){
+      // conta criada e ainda não confirmada: leva para a tela de confirmar, em vez de só dizer não
+      if(e.codigo==="email_not_confirmed"){ setEsperando(email.trim().toLowerCase()); setCodigo(""); setAviso(""); }
+      else setErro(e.message);
+    }
+    setBusy(false);
+  };
+
+  const reenviar=async()=>{
+    if(busy||faltaReenviar>0)return;
+    setErro("");setAviso("");setBusy(true);
+    try{ await reenviarConfirmacao(esperando,aquiMesmo()); setReenviadoEm(Date.now()); setAviso("E-mail enviado de novo. Olhe também a caixa de spam."); }
+    catch(e){setErro(e.message);}
+    setBusy(false);
+  };
+  const confirmar=async()=>{
+    if(busy||codigo.replace(/\D/g,"").length<6)return;
+    setErro("");setAviso("");setBusy(true);
+    try{ await concluir(await confirmarCodigo(esperando,codigo)); }
+    catch(e){setErro(e.message);}
+    setBusy(false);
+  };
+  /* "Já confirmei": quem clicou no link em OUTRO aparelho (o e-mail
+     aberto no celular, o site no computador) volta aqui e entra com a
+     senha que acabou de criar — ela ainda está na tela. */
+  const jaConfirmei=async()=>{
+    if(busy)return;
+    if(!senha){ setEsperando(""); setCriando(false); setAviso("Agora é só entrar com o seu e-mail e a sua senha."); return; }
+    setErro("");setAviso("");setBusy(true);
+    try{ await concluir(await entrarComSenha(esperando,senha)); }
+    catch(e){ setErro(e.codigo==="email_not_confirmed"?"Ainda não está confirmado. Abra o e-mail e clique no link (olhe também o spam).":e.message); }
+    setBusy(false);
+  };
+
+  const inp={width:"100%",boxSizing:"border-box",padding:"11px 13px",borderRadius:10,fontSize:13.5,
+    border:`1px solid ${C.border}`,background:C.cardAlt,color:C.text,outline:"none",
+    transition:"border-color .15s, box-shadow .15s"};
+
+  const campo=(props)=><div style={{display:"flex",flexDirection:"column",gap:5}}>
+    <span style={{fontSize:10,letterSpacing:.8,textTransform:"uppercase",color:C.textDim,
+      fontWeight:600}}>{props.rotulo}</span>
+    <input {...props.input} style={{...inp,
+      borderColor:props.foco?C.accent:C.border,
+      boxShadow:props.foco?`0 0 0 3px ${C.accentBg}`:"none"}}/>
+  </div>;
+
+  return <div onClick={onClose||undefined} style={{position:"fixed",inset:0,zIndex:3000,
+      display:"flex",alignItems:"center",justifyContent:"center",padding:"24px 16px",
+      overflowY:"auto",
+      /* FONTE E COR AQUI, e não herdadas: como modal, esta tela ficava
+         DENTRO do site e pegava as duas do contêiner de fora. Virando
+         a primeira página, não há mais de quem herdar — e o resultado
+         era texto quase invisível em serifa, no padrão do navegador.
+         Só aparece olhando. (04/12/2026) */
+      fontFamily:FONTE_UI, color:C.text,
+      /* O FUNDO É O DA PORTA DE ENTRADA, não um véu por cima do site:
+         desde 04/12/2026 esta tela é a primeira página, e não mais um
+         modal. Com `onClose` ela ainda é usada como modal (quando
+         alguém troca de conta), e aí volta a escurecer o que está
+         atrás. */
+      background:onClose?"rgba(2,6,16,0.78)":
+        `radial-gradient(1100px 620px at 50% -12%, #16304f 0%, ${C.bg} 62%)`,
+      backdropFilter:onClose?"blur(4px)":"none"}}>
+    <div onClick={e=>e.stopPropagation()} style={{width:392,maxWidth:"100%"}}>
+
+      {/* A MARCA. Um relógio porque o que este site faz é contar
+          prazo — e desenhado aqui, em SVG, para não depender de
+          arquivo nem de fonte de emoji, que muda de forma conforme o
+          sistema de quem abre. */}
+      <div style={{textAlign:"center",marginBottom:20}}>
+        <div style={{width:54,height:54,margin:"0 auto 13px",borderRadius:16,
+          display:"flex",alignItems:"center",justifyContent:"center",
+          background:"linear-gradient(145deg,#3b82f6,#1d4ed8)",
+          boxShadow:"0 10px 30px -10px rgba(59,130,246,.65)"}}>
+          <svg width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="#fff"
+            strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+            <circle cx="12" cy="12" r="9"/><path d="M12 7.2V12l3.1 1.9"/>
+          </svg>
+        </div>
+        <h3 style={{margin:0,fontSize:21,fontWeight:800,letterSpacing:-.3}}>Pendente TV</h3>
+        <p style={{margin:"5px 0 0",fontSize:12,color:C.textDim}}>
+          Controle de prazos · Polo Interlagos</p>
+      </div>
+
+      <div style={{background:C.card,borderRadius:16,border:`1px solid ${C.border}`,
+        padding:"24px 24px 20px",boxShadow:"0 24px 60px -24px rgba(0,0,0,.75)"}}>
+        {esperando?<div data-espera-email>
+          {/* A CONTA FOI CRIADA E FALTA CONFIRMAR O E-MAIL. */}
+          <div style={{fontSize:13.5,fontWeight:700,marginBottom:3}}>Confira o seu e-mail</div>
+          <div style={{fontSize:12,color:C.textDim,marginBottom:14,lineHeight:1.55}}>
+            Enviamos um e-mail para <b style={{color:C.text}}>{esperando}</b>. Abra e clique no link para confirmar a conta.
+            Se não achar, olhe a caixa de <b style={{color:C.text}}>spam</b>.
+          </div>
+          <div style={{display:"flex",flexDirection:"column",gap:11}}>
+            {aviso&&<div style={{fontSize:12,color:C.green,lineHeight:1.45}}>{aviso}</div>}
+            {erro&&<div style={{fontSize:12,color:C.red,background:C.redBg,border:`1px solid ${C.redBorder}`,borderRadius:9,padding:"9px 11px",lineHeight:1.45}}>{erro}</div>}
+            <button data-ja-confirmei onClick={jaConfirmei} disabled={busy}
+              style={{padding:"11px 0",borderRadius:10,fontSize:13,fontWeight:700,cursor:busy?"not-allowed":"pointer",border:"none",color:"#fff",background:busy?"#1e3a68":C.accent}}>
+              {busy?"Conferindo…":"Já cliquei no link — entrar"}</button>
+            <button data-reenviar onClick={reenviar} disabled={busy||faltaReenviar>0}
+              style={{padding:"9px 0",borderRadius:10,fontSize:12.5,fontWeight:600,cursor:(busy||faltaReenviar>0)?"not-allowed":"pointer",border:`1px solid ${C.border}`,background:C.cardAlt,color:faltaReenviar>0?C.textDim:C.text}}>
+              {faltaReenviar>0?`Reenviar o e-mail (em ${faltaReenviar} s)`:"Reenviar o e-mail"}</button>
+            <div style={{borderTop:`1px solid ${C.border}`,paddingTop:11}}>
+              <div style={{fontSize:11.5,color:C.textDim,marginBottom:6}}>O e-mail veio com um código de 6 números? Digite aqui:</div>
+              <div style={{display:"flex",gap:8}}>
+                <input data-codigo value={codigo} inputMode="numeric" maxLength={8} placeholder="000000"
+                  onChange={e=>setCodigo(e.target.value.replace(/\D/g,"").slice(0,6))} onKeyDown={e=>e.key==="Enter"&&confirmar()}
+                  style={{...inp,flex:1,letterSpacing:4,textAlign:"center",fontSize:16,fontFamily:FONTE_NUM}}/>
+                <button data-confirmar-codigo onClick={confirmar} disabled={busy||codigo.length<6}
+                  style={{padding:"0 14px",borderRadius:10,fontSize:12.5,fontWeight:700,cursor:(busy||codigo.length<6)?"not-allowed":"pointer",border:`1px solid ${C.border}`,background:C.cardAlt,color:codigo.length<6?C.textDim:C.text}}>Confirmar</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        :<>
+        <div style={{fontSize:13.5,fontWeight:700,marginBottom:3}}>
+          {criando?"Criar conta":"Entrar"}</div>
+        <div style={{fontSize:11.5,color:C.textDim,marginBottom:17,lineHeight:1.5}}>
+          {criando
+            ? "Preencha os quatro campos. A senha é sua: ninguém da empresa a vê — nem quem administra o sistema."
+            : "Use o e-mail e a senha da sua conta."}
+        </div>
+
+        <div style={{display:"flex",flexDirection:"column",gap:13}}>
+          {criando&&campo({rotulo:"Nome",foco:foco==="nome",input:{
+            type:"text",placeholder:"nome e sobrenome",value:nome,autoFocus:true,autoComplete:"name","data-campo":"nome",
+            onFocus:()=>setFoco("nome"),onBlur:()=>setFoco(""),
+            onChange:e=>setNome(e.target.value),
+            onKeyDown:e=>e.key==="Enter"&&criarConta()}})}
+          {campo({rotulo:"E-mail",foco:foco==="email",input:{
+            type:"email",placeholder:"nome@empresa.com",value:email,autoFocus:!criando,autoComplete:"email","data-campo":"email",
+            onFocus:()=>setFoco("email"),onBlur:()=>setFoco(""),
+            onChange:e=>setEmail(e.target.value),
+            onKeyDown:e=>e.key==="Enter"&&(criando?criarConta():entrar())}})}
+          {campo({rotulo:"Senha",foco:foco==="senha",input:{
+            type:"password",placeholder:criando?"pelo menos 6 caracteres":"••••••••",value:senha,
+            autoComplete:criando?"new-password":"current-password","data-campo":"senha",
+            onFocus:()=>setFoco("senha"),onBlur:()=>setFoco(""),
+            onChange:e=>setSenha(e.target.value),
+            onKeyDown:e=>e.key==="Enter"&&(criando?criarConta():entrar())}})}
+          {criando&&campo({rotulo:"Confirmar a senha",foco:foco==="senha2",input:{
+            type:"password",placeholder:"a mesma senha, de novo",value:senha2,autoComplete:"new-password","data-campo":"senha2",
+            onFocus:()=>setFoco("senha2"),onBlur:()=>setFoco(""),
+            onChange:e=>setSenha2(e.target.value),
+            onKeyDown:e=>e.key==="Enter"&&criarConta()}})}
+
+          {aviso&&<div style={{fontSize:12,color:C.amber,background:C.amberBg,
+            border:`1px solid rgba(245,158,11,.3)`,borderRadius:9,padding:"9px 11px",
+            lineHeight:1.45}}>{aviso}</div>}
+          {erro&&<div data-erro-login style={{fontSize:12,color:C.red,background:C.redBg,
+            border:`1px solid ${C.redBorder}`,borderRadius:9,padding:"9px 11px",
+            lineHeight:1.45}}>{erro}</div>}
+
+          {(()=>{const falta=busy||!email||!senha||(criando&&(!nome||!senha2));
+            return <button data-enviar onClick={criando?criarConta:entrar} disabled={falta}
+            style={{padding:"11px 0",borderRadius:10,fontSize:13,fontWeight:700,marginTop:2,
+              cursor:falta?"not-allowed":"pointer",border:"none",color:"#fff",
+              background:falta?"#1e3a68":C.accent,
+              boxShadow:falta?"none":"0 8px 22px -10px rgba(59,130,246,.9)",
+              transition:"background .15s"}}>
+            {busy?(criando?"Criando…":"Entrando…"):(criando?"Criar conta":"Entrar")}
+          </button>;})()}
+        </div>
+        </>}
+      </div>
+
+      {/* O CAMINHO DE QUEM NÃO TEM CONTA FICA FORA DO CARTÃO, com uma
+          linha dizendo o que acontece — senão "criar conta" parece
+          outro jeito de entrar, e a pessoa tenta ali com uma senha que
+          ainda não existe. */}
+      <div style={{textAlign:"center",marginTop:15,fontSize:12,color:C.textDim}}>
+        {esperando?"E-mail errado? ":criando?"Já tem conta? ":"Primeira vez aqui? "}
+        <button data-trocar-modo onClick={()=>{ if(esperando){setEsperando("");setCriando(true);} else setCriando(c=>!c); setErro("");setAviso("");}}
+          style={{background:"none",border:"none",padding:0,cursor:"pointer",fontSize:12,
+            fontWeight:700,color:C.accent}}>
+          {esperando?"voltar e corrigir":criando?"entrar":"criar conta"}
+        </button>
+        {!criando&&!esperando&&<div style={{fontSize:11,marginTop:4,color:C.textDim,opacity:.85}}>
+          Conta nova enxerga só o Pendente e o Mapa até ser liberada.
+        </div>}
+      </div>
+
+      {onClose&&<div style={{textAlign:"center",marginTop:14}}>
+        <button onClick={onClose} style={{background:"none",border:"none",cursor:"pointer",
+          fontSize:12,color:C.textDim}}>cancelar</button>
+      </div>}
+
+      <div style={{textAlign:"center",marginTop:22,fontSize:10.5,color:C.textDim,opacity:.6}}>
+        Desenvolvido por Bryan Mendes Deodato
+      </div>
+    </div>
+  </div>;
+}

@@ -1,0 +1,82 @@
+# O mapa do `src/` — onde está cada coisa
+
+Até 27/12/2026 o site era um arquivo só, o `App.jsx`, com 16 mil linhas. Foi dividido **sem mudar o que o site faz**: as mesmas peças, com os mesmos textos, em arquivos separados. Este mapa diz onde procurar.
+
+## As três camadas
+
+```
+App.jsx      a moldura: quem entrou, a carteira, o menu, a troca de abas
+   ↓ usa
+telas/       uma aba (ou uma janela grande) por arquivo
+   ↓ usa
+nucleo.jsx   o que mais de uma tela usa
+```
+
+A seta só desce: **o núcleo não usa nenhuma tela, e nenhuma tela usa o App**. É isso que impede os arquivos de dependerem em círculo. Algumas telas usam outra tela pronta (a Pendente usa a janela de OS, que usa a de notas; a Produção usa o gráfico da Pendente; o Admin usa o quadro dos robôs) — sempre para baixo, nunca de volta.
+
+## Para achar uma peça pelo nome
+
+```
+grep -rn "function NomeDaPeca\|const NomeDaPeca" src/
+```
+
+## Onde pôr uma peça nova
+
+- Só uma tela usa → no arquivo da tela.
+- Duas ou mais telas usam → no `nucleo.jsx` (e `export` na frente).
+- É conta ou regra que roda sem tela (dá para testar com `node`) → arquivo próprio em `src/`, como o `projecao.js`.
+
+## Os arquivos
+
+| arquivo | linhas | o que é |
+|---|---|---|
+| `App.jsx` | 1730 | A moldura do site: a sessão, ler/conferir/importar a carteira, as regionais, o cabeçalho, o menu, a troca de abas. |
+| `nucleo.jsx` | 1481 | O que mais de uma tela usa: cores e letras, regras de família e serviço, leituras do banco comuns, notas e etiquetas, pecinhas pequenas. |
+| `telas/Pendente.jsx` | 1865 | As peças da aba Pendente: o painel, a lateral, a linha de cada família, o gráfico do histórico, a projeção, o alerta de gás e os modais dela. |
+| `telas/Itinerario.jsx` | 1655 | A aba Itinerário e as janelas dela: equipes, canteiros, "Logins e serviços", Sugerir. |
+| `telas/Analise.jsx` | 1370 | A aba Análise: pedir e julgar as fotos das valas, o relatório do pedido. |
+| `telas/Producao.jsx` | 1303 | A aba Produção e o relatório do período. |
+| `telas/Convias.jsx` | 1091 | A aba CONVIAS: casos, linha do tempo, fotos, relatório. |
+| `telas/Carteira.jsx` | 1019 | A aba Carteira (Na Rua 8h30 e agora). |
+| `telas/Mapa.jsx` | 693 | A aba Mapa de ocorrências (setores, pinos, ruas). |
+| `telas/OSModal.jsx` | 668 | A janela que lista os serviços de uma família ou de uma busca, com a busca nos executados. |
+| `telas/Cadastro.jsx` | 595 | A aba Cadastro de ligações. |
+| `telas/Idg.jsx` | 529 | A aba IDG. |
+| `telas/Etiquetas.jsx` | 504 | A aba Etiquetas. |
+| `telas/Vistoria.jsx` | 481 | A vistoria de vazamento: a janelinha do aviso, a tela do vistoriador, os cartões, o sino. |
+| `telas/Reincidencias.jsx` | 332 | A aba Reincidências (as ruas). |
+| `telas/Notas.jsx` | 268 | As janelas de observação (nota) e a lista de notas. |
+| `telas/Admin.jsx` | 266 | A aba Admin: contas, caixinhas, convites. |
+| `telas/Login.jsx` | 259 | A tela de entrar e de criar conta. |
+| `telas/Robos.jsx` | 68 | O aviso de robô parado: a faixa de cima e o quadro do Admin. |
+
+## As contas e regras (rodam sem tela)
+
+| arquivo | linhas | o que é |
+|---|---|---|
+| `supabase.js` | 39 | O endereço e a chave do banco, e o cabeçalho que leva o token de quem entrou. |
+| `conta.js` | 152 | Criar conta, confirmar o e-mail, entrar (as chamadas e as frases de erro). |
+| `robos.js` | 62 | Ler a situação dos robôs e escrever a frase do aviso. |
+| `vistoria.js` | 304 | As regras da vistoria (estados, prazo, nota, fotos, notificação). |
+| `convias.js` | 700 | As leituras e gravações da aba CONVIAS. |
+| `prazo.js` | 40 | Ler o "Tempo Residual" (dias, horas, minutos). |
+| `projecao.js` | 115 | A conta da projeção de vencidos. |
+| `reincidencias.js` | 369 | A conta das ruas que mais pedem vazamento. |
+| `itinerarioDistribuir.js` | 316 | A divisão dos serviços entre os logins (Sugerir). |
+| `itinerarioRede.js` | 100 | A distância pela rua (malha do OpenStreetMap). |
+| `relatorioAnalise.js` | 448 | O PDF e a planilha do pedido julgado. |
+| `relatorioCarteira.js` | 142 | A planilha da carteira. |
+| `relatorioEntradas.js` | 165 | A planilha de entradas. |
+| `relatorioProducao.js` | 592 | As planilhas da Produção. |
+| `planilhaEstilo.js` | 73 | O estilo comum das planilhas. |
+| `main.jsx` | 9 | A primeira linha do site: põe o App na página. |
+
+`data/` guarda os desenhos e malhas (setores do mapa, ruas, vizinhança dos setores).
+
+## Antes de publicar
+
+```
+npm test
+```
+
+Compila o site e roda todos os testes (as contas e as telas num navegador de teste). No fim diz **PODE PUBLICAR** ou **NÃO PUBLICAR**, com a lista do que falhou. `npm test -- contas` roda só as contas (segundos); `npm test -- vistoria` só os testes com esse nome.
