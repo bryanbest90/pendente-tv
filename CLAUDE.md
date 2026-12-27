@@ -966,6 +966,22 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   depende do que há na lista; não dizer "resolvido" sem ter visto o
   caso que falhava passar.**
 
+- **O ROBÔ DE VISTORIA CONTA SEMPRE COM O GEOCALL LENTO** *(Bryan,
+  27/12/2026, 11:24: "leve em consideração sempre que o geocall pode
+  estar lento".)* Terceira falha do dia, às 11:00: lápis da Família
+  clicado no ATO 24 e a janela de escolha não abriu em 10 s — com todos
+  os passos anteriores em 1 a 2 s. E a rodada levou SEIS minutos para
+  acabar: cada foto de erro ficou 3 minutos pendurada (o prazo do
+  puppeteer), sinal de que a tela tinha travado; a rodada das 11:05 foi
+  pulada. O que mudou no `robo-vistoria/index.js`: (1) **segunda chance
+  por ATO** — falhou, volta ao filtro e refaz uma vez; (2) o lápis ganha
+  até 3 cliques de 15 s; (3) depois de clicar na aba Filtro, só vale o
+  filtro que FICA, e espera 30 s; (4) **a foto de erro desiste em 8 s**;
+  (5) caixa de aviso do navegador é escrita no log e fechada. **Regra
+  para todo passo novo deste robô: espera longa, clique repetível e log
+  dizendo em qual tentativa pegou.** Nada disso rodou no GEOCALL quando
+  foi escrito — só a sintaxe. Por que a tela travou eu não sei.
+
 - **SERVIÇO ACATADO QUE SAI DA LISTA DO GEOCALL CONTINUA COM O
   VISTORIADOR.** *(Bryan, 25/12/2026, 09:17: o vistoriador estava na
   rua com a OS 2652557979 e ela "sumiu das vistorias, dos acatados e
