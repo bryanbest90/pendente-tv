@@ -224,6 +224,22 @@ registro, volta a ser "corrigida" errado meses depois.
   conta já avisa antes (`data-dica-spam`). No meio do parágrafo ninguém
   lia. **Não devolver o aviso para dentro do texto.**
 
+  **O E-MAIL VOLTOU A TER BOTÃO, E GANHOU O LOGO (27/12/2026, 13:04).**
+  *(Bryan, com a print do e-mail no lixo eletrônico da empresa: "não
+  dava pra ser um botão bonito invés desse link feio? e também colocar
+  nosso logo".)* A versão sem botão e sem cor TAMBÉM caiu no lixo
+  eletrônico — tirar o botão não comprou nada, então não há motivo
+  para o e-mail feio. O modelo (`docs/email_confirmacao.html`) é um
+  cartão: logo, botão "Confirmar minha conta" e o código numa caixa;
+  o link escrito saiu (o código é a saída de quem o botão não serve).
+  **O logo é o relógio azul da tela de login**, num arquivo do site
+  (`public/logo-email.png`) — **não apagar nem renomear: o e-mail
+  aponta para ele pelo endereço do site.** Programa de e-mail que
+  bloqueia imagem mostra "Pendente TV" escrito. Feito em tabelas, com
+  estilo na linha, por causa do Outlook. **Eu vi o desenho num
+  navegador, não num Outlook nem num Gmail de verdade.** Quem cola o
+  modelo no Supabase é ele.
+
   **E-MAIL QUE JÁ TEM CONTA NÃO DÁ ERRO NO SUPABASE** (com a confirmação
   ligada ele devolve um usuário de mentira, sem `identities`, para não
   revelar quem tem conta). O `criarConta` confere isso e diz "já tem

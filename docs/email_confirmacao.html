@@ -1,15 +1,38 @@
-<!-- MODELO DO E-MAIL DE CONFIRMAÇÃO (27/12/2026)
-     Onde colar: Supabase → Authentication → Emails → "Confirm signup".
+<!-- MODELO DO E-MAIL DE CONFIRMAÇÃO (27/12/2026, com botão e logo)
+     Onde colar: Supabase → Authentication → Emails → "Confirm signup"
+     (colar TUDO, este comentário pode ir junto ou não).
      Assunto sugerido:  Pendente-TV: código de confirmação
      {{ .Token }} é o código que a tela "Confira o seu e-mail" aceita;
-     {{ .ConfirmationURL }} é o link. Os dois confirmam a conta.
-     DE PROPÓSITO SEM BOTÃO E SEM COR: a primeira versão (botão azul
-     grande apontando para outro endereço) caiu no spam do Gmail. E-mail
-     simples, com o código em cima e o link escrito, parece menos com
-     propaganda. Não há garantia: remetente novo de Gmail tem fama baixa. -->
-<p>Olá,</p>
-<p>O seu código de confirmação do Pendente-TV é:</p>
-<p style="font-size:24px;font-weight:bold;letter-spacing:4px">{{ .Token }}</p>
-<p>Digite o código na tela do site. Se preferir, confirme por este link:</p>
-<p><a href="{{ .ConfirmationURL }}">{{ .ConfirmationURL }}</a></p>
-<p>Se você não criou uma conta no Pendente-TV, pode ignorar este e-mail.</p>
+     {{ .ConfirmationURL }} é o link do botão. Os dois confirmam a conta.
+     O logo é um arquivo do próprio site (public/logo-email.png). Programa
+     de e-mail que bloqueia imagem mostra o texto "Pendente TV" no lugar.
+     Feito em tabelas e com estilo na própria linha porque o Outlook não
+     entende o resto; nele o botão sai de canto reto, e funciona igual.
+     A versão sem botão e sem cor (de manhã) também caiu no lixo
+     eletrônico do e-mail da empresa: tirar o botão não resolveu. -->
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#f1f5f9;margin:0;padding:0">
+  <tr><td align="center" style="padding:28px 12px">
+    <table role="presentation" width="480" cellpadding="0" cellspacing="0" border="0" style="width:480px;max-width:100%;background:#ffffff;border:1px solid #e2e8f0;border-radius:14px">
+      <tr><td align="center" style="padding:30px 28px 6px">
+        <img src="https://pendente-tv.vercel.app/logo-email.png" width="60" height="60" alt="Pendente TV" style="display:block;border:0;width:60px;height:60px;border-radius:16px">
+      </td></tr>
+      <tr><td align="center" style="padding:8px 28px 0;font-family:Segoe UI,Arial,Helvetica,sans-serif;font-size:21px;font-weight:bold;color:#0f172a">Pendente TV</td></tr>
+      <tr><td align="center" style="padding:2px 28px 0;font-family:Segoe UI,Arial,Helvetica,sans-serif;font-size:12px;color:#64748b">Controle de prazos · Polo Interlagos</td></tr>
+      <tr><td align="center" style="padding:24px 28px 0;font-family:Segoe UI,Arial,Helvetica,sans-serif;font-size:15px;line-height:22px;color:#334155">Falta só confirmar o seu e-mail para entrar.</td></tr>
+      <tr><td align="center" style="padding:22px 28px 0">
+        <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
+          <td align="center" bgcolor="#2563eb" style="background:#2563eb;border-radius:10px">
+            <a href="{{ .ConfirmationURL }}" target="_blank" style="display:inline-block;padding:13px 34px;font-family:Segoe UI,Arial,Helvetica,sans-serif;font-size:15px;font-weight:bold;color:#ffffff;text-decoration:none;border-radius:10px">Confirmar minha conta</a>
+          </td>
+        </tr></table>
+      </td></tr>
+      <tr><td align="center" style="padding:26px 28px 0;font-family:Segoe UI,Arial,Helvetica,sans-serif;font-size:13px;line-height:19px;color:#64748b">Ou digite este código na tela do site:</td></tr>
+      <tr><td align="center" style="padding:8px 28px 0">
+        <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
+          <td align="center" style="background:#f1f5f9;border:1px solid #e2e8f0;border-radius:10px;padding:11px 22px;font-family:Consolas,Courier New,monospace;font-size:26px;font-weight:bold;letter-spacing:5px;color:#0f172a">{{ .Token }}</td>
+        </tr></table>
+      </td></tr>
+      <tr><td align="center" style="padding:26px 28px 28px;font-family:Segoe UI,Arial,Helvetica,sans-serif;font-size:12px;line-height:18px;color:#94a3b8">Se você pedir o e-mail de novo, só vale o código do mais recente.<br>Se você não criou uma conta no Pendente TV, pode ignorar este e-mail.</td></tr>
+    </table>
+  </td></tr>
+</table>
