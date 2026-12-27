@@ -180,9 +180,17 @@ export function LoginModal({onClose,onOk,avisoInicial}){
           {/* A CONTA FOI CRIADA E FALTA CONFIRMAR O E-MAIL. */}
           <div style={{fontSize:13.5,fontWeight:700,marginBottom:3}}>Confira o seu e-mail</div>
           <div style={{fontSize:12,color:C.textDim,marginBottom:14,lineHeight:1.55}}>
-            Enviamos um e-mail para <b style={{color:C.text}}>{esperando}</b>. Abra e clique no link para confirmar a conta.
-            Se não achar, olhe a caixa de <b style={{color:C.text}}>spam</b>. Pode levar alguns minutos, principalmente em
+            Enviamos um e-mail para <b style={{color:C.text}}>{esperando}</b>. Abra e clique no link para confirmar a conta,
+            ou digite o código aqui embaixo. Pode levar alguns minutos, principalmente em
             e-mail de empresa. Se pedir de novo, só vale o código do e-mail mais recente.
+          </div>
+          {/* O AVISO DO SPAM É UMA CAIXA À PARTE (Bryan, 27/12/2026): no meio
+              do parágrafo ninguém lia, e o primeiro e-mail de verdade caiu lá. */}
+          <div data-aviso-spam style={{fontSize:12,color:C.text,background:C.amberBg,border:`1px solid ${C.amber}`,
+            borderRadius:9,padding:"9px 11px",marginBottom:14,lineHeight:1.5}}>
+            <b style={{color:C.amber}}>⚠ Não achou o e-mail?</b> Ele às vezes cai no <b>spam</b>, no <b>lixo
+            eletrônico</b> ou na <b>lixeira</b>. Olhe nessas pastas antes de pedir de novo — procure
+            por “Pendente-TV”.
           </div>
           <div style={{display:"flex",flexDirection:"column",gap:11}}>
             {aviso&&<div style={{fontSize:12,color:C.green,lineHeight:1.45}}>{aviso}</div>}
@@ -253,6 +261,9 @@ export function LoginModal({onClose,onOk,avisoInicial}){
               transition:"background .15s"}}>
             {busy?(criando?"Criando…":"Entrando…"):(criando?"Criar conta":"Entrar")}
           </button>;})()}
+          {criando&&<div data-dica-spam style={{fontSize:11.5,color:C.textDim,lineHeight:1.5,textAlign:"center"}}>
+            Depois de criar, você recebe um e-mail para confirmar a conta. Se ele não aparecer,
+            olhe o <b style={{color:C.text}}>spam</b> e a lixeira.</div>}
         </div>
         </>}
       </div>

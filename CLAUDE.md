@@ -211,6 +211,19 @@ registro, volta a ser "corrigida" errado meses depois.
   nele. **O conserto de verdade da entrega continua sendo domínio
   próprio com serviço de e-mail; decisão dele.**
 
+  **CONFIRMADO ÀS 12:51: era ATRASO do e-mail da empresa, não o link
+  aberto pelo filtro.** *(Bryan: "deu certo sim, inclusive deletei o
+  usuário pelo supabase e fiz de novo e foi, e pelo link também vai, o
+  problema é só quando o email não chega".)* O reenvio das 12:44 chegou
+  em um minuto e o código valeu; e o site, que tenta entrar antes de
+  reenviar, NÃO entrou — a conta não estava confirmada, então a causa
+  (2) acima fica descartada para esse caso. **O aviso do spam virou uma
+  caixa âmbar à parte na tela de espera** (`data-aviso-spam`: spam, lixo
+  eletrônico e lixeira; pedido dele: "era bom colocar um aviso no site
+  de que as vezes pode chegar no spam ou lixeira"), e a tela de criar
+  conta já avisa antes (`data-dica-spam`). No meio do parágrafo ninguém
+  lia. **Não devolver o aviso para dentro do texto.**
+
   **E-MAIL QUE JÁ TEM CONTA NÃO DÁ ERRO NO SUPABASE** (com a confirmação
   ligada ele devolve um usuário de mentira, sem `identities`, para não
   revelar quem tem conta). O `criarConta` confere isso e diz "já tem

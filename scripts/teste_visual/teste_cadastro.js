@@ -48,6 +48,7 @@ async function preencher(page,{nome='Ana Souza',email='ana@empresa.com',senha='a
     ok(await campo(page,'email').count()===1&&await campo(page,'nome').count()===0,'a porta abre em "Entrar": só e-mail e senha');
     await page.locator('[data-trocar-modo]').click();
     ok(await campo(page,'nome').count()===1&&await campo(page,'senha2').count()===1,'"criar conta" mostra os quatro campos: nome, e-mail, senha, confirmar');
+    ok(/spam/i.test(await page.locator('[data-dica-spam]').innerText().catch(()=>'')),'antes de criar, a tela já avisa que o e-mail de confirmação pode cair no spam');
     await preencher(page,{senha2:'abc124'}); await page.locator('[data-enviar]').click(); await page.waitForTimeout(400);
     ok(/não estão iguais/.test(await page.locator('[data-erro-login]').innerText().catch(()=>''))&&est.signup.length===0,'senhas diferentes: avisa e NÃO manda nada ao banco');
     await preencher(page,{email:'ana@empresa'}); await page.locator('[data-enviar]').click(); await page.waitForTimeout(400);
@@ -57,6 +58,8 @@ async function preencher(page,{nome='Ana Souza',email='ana@empresa.com',senha='a
     ok(est.signup[0].volta==='http://localhost:4173/','e diz ao Supabase para onde o link do e-mail volta',est.signup[0].volta);
     const esp=page.locator('[data-espera-email]');
     ok(await esp.count()===1&&/ana@empresa\.com/.test(await esp.innerText())&&/spam/.test(await esp.innerText()),'a tela troca para "confira o seu e-mail", com o endereço e a dica do spam');
+    { const cx=page.locator('[data-aviso-spam]'); const t=await cx.innerText().catch(()=>'');
+      ok(await cx.count()===1&&/spam/i.test(t)&&/lixo eletrônico/i.test(t)&&/lixeira/i.test(t),'o aviso do spam é uma caixa à parte, e fala de spam, lixo eletrônico e lixeira',t); }
     ok(!(await dentro(page)),'e NÃO entra antes de confirmar');
     ok(await page.locator('[data-reenviar]').isDisabled()&&/em \d+ s/.test(await page.locator('[data-reenviar]').innerText()),'o reenviar espera um minuto (não dispara e-mail em rajada)');
     await page.locator('[data-ja-confirmei]').click(); await page.waitForTimeout(800);
