@@ -66,12 +66,28 @@ async function preencher(page,{nome='Ana Souza',email='ana@empresa.com',senha='a
     ok(await dentro(page),'depois de confirmar (em outro aparelho), "já cliquei" entra com a senha que estava na tela');
     ok(erros.length===0,'sem erro de página',erros); await fechar(); }
 
+  console.log('\nH. o e-mail da empresa "abriu" o link sozinho: a conta já está confirmada');
+  { const {page,erros,est,fechar}=await abrir(b);
+    await page.locator('[data-trocar-modo]').click(); await preencher(page); await page.locator('[data-enviar]').click(); await page.waitForTimeout(800);
+    ok(/minutos/.test(await page.locator('[data-espera-email]').innerText())&&/mais recente/.test(await page.locator('[data-espera-email]').innerText()),'a tela avisa que pode demorar e que só vale o código do e-mail mais recente');
+    est.confirmado=true;   // o filtro de e-mail da empresa abriu o link: o código foi gasto
+    await page.locator('[data-codigo]').fill('11112222'); await page.locator('[data-confirmar-codigo]').click(); await page.waitForTimeout(1800);
+    ok(est.verify.length===1&&est.login===1&&await dentro(page),'código recusado, mas a conta já estava confirmada: entra, em vez de dizer "vencido"',{verify:est.verify.length,login:est.login});
+    ok(erros.length===0,'sem erro de página',erros); await fechar(); }
+  { const {page,erros,est,fechar}=await abrir(b);
+    await page.locator('[data-trocar-modo]').click(); await preencher(page); await page.locator('[data-enviar]').click(); await page.waitForTimeout(800);
+    est.confirmado=true;
+    await page.evaluate(()=>{ const d=Date.now; Date.now=()=>d()+61000; }); await page.waitForTimeout(1300);
+    await page.locator('[data-reenviar]').click(); await page.waitForTimeout(1800);
+    ok(est.resend===0&&await dentro(page),'pedir reenvio com a conta já confirmada: entra, em vez de "reenviar" um e-mail que o Supabase não manda',{resend:est.resend});
+    ok(erros.length===0,'sem erro de página',erros); await fechar(); }
+
   console.log('\nB. o código de 6 números');
   { const {page,erros,est,fechar}=await abrir(b);
     await page.locator('[data-trocar-modo]').click(); await preencher(page); await page.locator('[data-enviar]').click(); await page.waitForTimeout(800);
     ok(await page.locator('[data-confirmar-codigo]').isDisabled(),'sem os 6 números o botão não age');
     await page.locator('[data-codigo]').fill('000000'); await page.locator('[data-confirmar-codigo]').click(); await page.waitForTimeout(800);
-    ok(/vencido/.test(await page.locator('[data-espera-email]').innerText())&&!(await dentro(page)),'código errado: frase clara, não entra');
+    ok(/não vale/.test(await page.locator('[data-espera-email]').innerText())&&!(await dentro(page)),'código errado: frase clara, não entra');
     // o código do Supabase tem de 6 a 10 números conforme o projeto (no do Bryan, 8)
     await page.locator('[data-codigo]').fill('5941 18a04'); await page.waitForTimeout(200);
     ok(await page.locator('[data-codigo]').inputValue()==='59411804','o campo aceita os 8 números do código (não corta em 6)',await page.locator('[data-codigo]').inputValue());

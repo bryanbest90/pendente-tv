@@ -188,10 +188,28 @@ registro, volta a ser "corrigida" errado meses depois.
     (SPF/DKIM) — custa um domínio, e é decisão dele. A tela já manda
     olhar o spam.
 
-  **CONFERIDO POR ELE em 27/12/2026, 12:28:** *("pode contar como certo
-  também, já está funcionando, fiz o teste".)* Um cadastro de verdade
-  foi até o fim. O que eu não sei: se ele trocou o modelo do e-mail, se
-  ainda cai no spam e se o `sql/cadastro_nome.sql` foi rodado.
+  **FUNCIONOU NO GMAIL E NÃO NO E-MAIL CORPORATIVO (27/12/2026).** Às
+  12:28 ele deu como certo; às 12:33 voltou atrás: no e-mail da empresa
+  o primeiro e-mail demorou, ele pediu de novo, o primeiro chegou e o
+  código deu "vencido", e os dois reenvios seguintes nunca chegaram.
+  Duas causas possíveis, e eu NÃO sei qual foi:
+  (1) **cada reenvio cancela o código anterior** — o e-mail atrasado
+  trazia um código já trocado, e os novos ainda estavam presos no
+  filtro da empresa (remetente Gmail novo, por SMTP);
+  (2) **o filtro da empresa abriu o link sozinho** — isso confirma a
+  conta e gasta o código, e para conta já confirmada o Supabase aceita
+  o "reenviar" e não manda nada. É o defeito que eu esperava, e casa
+  com "os reenvios nunca chegaram".
+  O que o site passou a fazer (`entrarSeJaConfirmou`, no `Login.jsx`):
+  antes de dizer que o código não vale, e antes de reenviar, tenta
+  entrar com a senha que está na tela — se a conta já estava
+  confirmada, entra. A tela de espera diz que pode levar minutos e que
+  só vale o código do e-mail mais recente. Cenário H do
+  `teste_cadastro.js` (falhou em 3 antes do conserto). **O limite do
+  Supabase com SMTP próprio é 30 e-mails por hora no projeto e 60 s por
+  pessoa** (documentação deles, 27/12/2026) — três pedidos não batem
+  nele. **O conserto de verdade da entrega continua sendo domínio
+  próprio com serviço de e-mail; decisão dele.**
 
   **E-MAIL QUE JÁ TEM CONTA NÃO DÁ ERRO NO SUPABASE** (com a confirmação
   ligada ele devolve um usuário de mentira, sem `identities`, para não

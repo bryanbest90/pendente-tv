@@ -75,9 +75,25 @@ export function LoginModal({onClose,onOk,avisoInicial}){
   const reenviar=async()=>{
     if(busy||faltaReenviar>0)return;
     setErro("");setAviso("");setBusy(true);
-    try{ await reenviarConfirmacao(esperando,aquiMesmo()); setReenviadoEm(Date.now()); setAviso("E-mail enviado de novo. Olhe também a caixa de spam."); }
+    try{
+      if(await entrarSeJaConfirmou()){ setBusy(false); return; }
+      await reenviarConfirmacao(esperando,aquiMesmo()); setReenviadoEm(Date.now());
+      setAviso("E-mail enviado de novo. Pode levar alguns minutos. Só vale o código do e-mail mais recente — os anteriores deixam de funcionar.");
+    }
     catch(e){setErro(e.message);}
     setBusy(false);
+  };
+  /* A CONTA PODE JÁ ESTAR CONFIRMADA SEM A PESSOA TER FEITO NADA
+     (Bryan, 27/12/2026, no e-mail corporativo: o código veio "vencido" e
+     os reenvios nunca chegaram). Filtro de e-mail de empresa abre o link
+     sozinho para conferir vírus: isso confirma a conta e gasta o código
+     — e para conta já confirmada o Supabase aceita o "reenviar" e não
+     manda nada. Então, antes de dizer "vencido" ou de reenviar, tenta
+     entrar com a senha que está na tela. Devolve true se entrou. */
+  const entrarSeJaConfirmou=async()=>{
+    if(!senha) return false;
+    try{ await concluir(await entrarComSenha(esperando,senha)); return true; }
+    catch{ return false; }
   };
   /* O TAMANHO DO CÓDIGO É O SUPABASE QUE ESCOLHE (de 6 a 10 números,
      conforme o projeto). Eu tinha travado em 6; no projeto dele vêm 8,
@@ -88,7 +104,12 @@ export function LoginModal({onClose,onOk,avisoInicial}){
     if(busy||codigo.replace(/\D/g,"").length<6)return;
     setErro("");setAviso("");setBusy(true);
     try{ await concluir(await confirmarCodigo(esperando,codigo)); }
-    catch(e){setErro(e.message);}
+    catch(e){
+      if(await entrarSeJaConfirmou()){ setBusy(false); return; }
+      setErro(e.codigo==="otp_expired"
+        ?"Este código não vale. Se você pediu o e-mail mais de uma vez, só o código do ÚLTIMO e-mail funciona — espere ele chegar. Se a conta já existe, volte e entre com o e-mail e a senha."
+        :e.message);
+    }
     setBusy(false);
   };
   /* "Já confirmei": quem clicou no link em OUTRO aparelho (o e-mail
@@ -160,7 +181,8 @@ export function LoginModal({onClose,onOk,avisoInicial}){
           <div style={{fontSize:13.5,fontWeight:700,marginBottom:3}}>Confira o seu e-mail</div>
           <div style={{fontSize:12,color:C.textDim,marginBottom:14,lineHeight:1.55}}>
             Enviamos um e-mail para <b style={{color:C.text}}>{esperando}</b>. Abra e clique no link para confirmar a conta.
-            Se não achar, olhe a caixa de <b style={{color:C.text}}>spam</b>.
+            Se não achar, olhe a caixa de <b style={{color:C.text}}>spam</b>. Pode levar alguns minutos, principalmente em
+            e-mail de empresa. Se pedir de novo, só vale o código do e-mail mais recente.
           </div>
           <div style={{display:"flex",flexDirection:"column",gap:11}}>
             {aviso&&<div style={{fontSize:12,color:C.green,lineHeight:1.45}}>{aviso}</div>}
