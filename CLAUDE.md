@@ -955,7 +955,14 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   escreve no log em qual pegou, e o erro final diz qual OS estava
   aberta no lugar. **Vazamento cujo detalhe falha NÃO é gravado
   naquela rodada** — entra na seguinte, com até 5 minutos de atraso
-  por falha. **Quatro rodadas boas não são prova quando a falha
+  por falha. **A linha do erro, vista às 10:45:** 10:31 falhou a 26119839736 (única
+  nova); 10:36 falhou a 2652576649 e a 26119839736, logo depois, abriu
+  em 0,7 s. Em cada rodada falha o PRIMEIRO detalhe e a OS muda — não é
+  uma OS com defeito. Combina com o clique perdido; o texto antigo
+  ("ou abriu o de outra OS") não separa as duas causas, o novo separa.
+  **A versão dos 4 cliques (12594b7) está na nuvem desde 10:45; ainda
+  não vi um "abriu no Nº clique" no log.**
+  **Quatro rodadas boas não são prova quando a falha
   depende do que há na lista; não dizer "resolvido" sem ter visto o
   caso que falhava passar.**
 
