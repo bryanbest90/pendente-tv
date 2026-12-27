@@ -901,6 +901,27 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   medi: se passar de 5 minutos, metade das chamadas vira "pulei" e o
   intervalo de verdade é 10.
 
+- **A TRAVA DE "UMA RODADA POR VEZ" FICOU PRESA POR UM FILHO ÓRFÃO, E O
+  ROBÔ PASSOU 2h20 SÓ DIZENDO "pulei"** (27/12/2026, das 07:35 às
+  ~10:00). *(Bryan: "o robô das vistorias parece não estar mais
+  funcionando".)* A rodada das 07:35 falhou no ATO 24 ("não selecionei
+  o ATO 24. Opções: null"), o `xvfb-run` não conseguiu limpar, e um
+  processo filho que sobrou ficou com a trava aberta — os filhos a
+  HERDAVAM. O script da rodada tinha acabado; a trava não. **Não foi a
+  mudança da batida** (a versão antiga é que rodou às 07:35).
+
+  O `vistoria_cron.sh` agora: (1) os filhos não herdam a trava
+  (`9>&-`); (2) trava ocupada sem nenhum `vistoria_cron.sh` vivo é
+  órfão — mata quem a segura, escreve "⚠ TRAVA PRESA POR PROCESSO
+  ÓRFÃO" no log e roda. Ensaiado numa árvore de mentira: órfão antigo,
+  rodada que deixa filho vivo, e rodada de verdade em andamento (pula,
+  sem falso órfão — a primeira versão contava os pedaços `$(...)` do
+  próprio script como órfãos, e acusava a rodada que estava acabando).
+  **É exatamente o caso que o "Robô parado avisa" pega** — mas "pulei"
+  não bate, e sem o `sql/robo_batida.sql` no banco nada avisou.
+  **O que eu NÃO sei:** por que o ATO 24 veio sem opções às 07:35 (uma
+  vez só, até onde o log mostra), nem qual processo era o órfão.
+
 - **SERVIÇO ACATADO QUE SAI DA LISTA DO GEOCALL CONTINUA COM O
   VISTORIADOR.** *(Bryan, 25/12/2026, 09:17: o vistoriador estava na
   rua com a OS 2652557979 e ela "sumiu das vistorias, dos acatados e
