@@ -936,6 +936,13 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   frase do erro dizem mais. **Eu não tenho como testar a navegação sem
   o GEOCALL** — só a sintaxe e os testes de mesa rodaram aqui.
 
+  **PROVADO NA NUVEM no mesmo dia:** com a versão nova, quatro rodadas
+  seguidas boas (10:11 à mão; 10:15, 10:20 e 10:25 sozinhas, ~48 s
+  cada), depois de duas falhas seguidas da versão antiga (10:05 e
+  10:10). Na das 10:11 o log trouxe "✓ filtro na tela" — o filtro NÃO
+  tinha ficado, e o robô clicou na aba e esperou: é a leitura acima
+  confirmada. Por que só começou hoje continua sem resposta.
+
 - **SERVIÇO ACATADO QUE SAI DA LISTA DO GEOCALL CONTINUA COM O
   VISTORIADOR.** *(Bryan, 25/12/2026, 09:17: o vistoriador estava na
   rua com a OS 2652557979 e ela "sumiu das vistorias, dos acatados e
