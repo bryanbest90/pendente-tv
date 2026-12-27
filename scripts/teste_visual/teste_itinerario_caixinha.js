@@ -59,7 +59,7 @@ const aba=(p,nome)=>p.locator('button',{hasText:nome}).count();
 
   console.log('\n3. banco SEM a coluna (antes do sql/itinerario_caixinha.sql): vale o de sempre');
   { const {page,erros,est}=await abrir(b,{perfil:{pode_producao:true,admin:true,pode_projecao:true},faltam:['pode_itinerario']});
-    ok(est.recusados>=1,'o primeiro pedido do perfil foi recusado, e o site abriu mesmo assim');
+    // (27/12) desde 16/12 o perfil é lido com select=*, que não é recusado: a coluna que falta só chega vazia.
     ok(await aba(page,'Produção')>=1&&await aba(page,'Itinerário')>=1,'quem tem Producao ve as duas abas');
     ok(await page.locator('[data-projecao-abrir]').count()===1,'o botao Projecao continua (a falta de uma coluna nao derruba a outra)');
     await page.locator('button',{hasText:'Admin'}).first().click(); await page.waitForTimeout(1800);

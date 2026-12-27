@@ -6,6 +6,8 @@ import { XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Area, AreaCh
 
 import { SUPABASE_URL, SUPABASE_KEY, HEADERS, authHeaders, usarSessao } from "./supabase.js";
 import { RESULTADOS, VEICULOS, chaveVist, estadoDe, aguardando, restaDe, ordenar, contar, paraAnunciar, linhaDaNota, juntarNota, tagsComVeiculo, linhaDaCarteira, temLinhaDeVistoria, lerVistorias, acatar, concluir, lerFotos as lerFotosVist, assinarFotos as assinarFotosVist, subirFoto as subirFotoVist, apagarFoto as apagarFotoVist, situacaoPush, ligarPush, desligarPush, ehIOS } from "./vistoria.js";
+import { validarCadastro, entrarComSenha, criarConta as criarContaNoBanco, reenviarConfirmacao, confirmarCodigo, lerRetornoDoEmail } from "./conta.js";
+import { lerRobos, parados as robosParados, fraseDoRobo, duracaoRobo, horaRobo } from "./robos.js";
 import { distribuir, gruposDaRota } from "./itinerarioDistribuir.js";
 import { criarRede } from "./itinerarioRede.js";
 import { pacoteValido, prepararPacote, montarRanking, ordenarRanking, detalheDaRua, gerarPlanilhaReincidencias,
@@ -1083,42 +1085,11 @@ function saveSess(s){try{
    lendo o código. (04/12/2026) */
 usarSessao(loadSess()?.access_token);
 
-async function authLogin(email,senha){
-  const res=await fetch(SUPABASE_URL+"/auth/v1/token?grant_type=password",
-    {method:"POST",headers:{"apikey":SUPABASE_KEY,"Content-Type":"application/json"},
-     body:JSON.stringify({email:email.trim(),password:senha})});
-  const j=await res.json().catch(()=>({}));
-  if(!res.ok) throw new Error(j.error_description||j.msg||j.message||"Login inválido");
-  return j; // access_token, refresh_token, expires_at, user
-}
-/* PRIMEIRO ACESSO: a pessoa escolhe a própria senha.
-   Criar usuário pelo Supabase exige a chave de SERVIÇO, que não pode
-   estar dentro do site. Então quem cria a conta é a própria pessoa, e
-   o que o admin faz é AUTORIZAR o e-mail antes — o gatilho do banco
-   aplica as permissões do convite na hora em que ela se cadastra.
-   (Bryan, 04/12/2026)
-
-   TODA CONTA NASCE VENDO O PENDENTE E O MAPA, com convite ou sem
-   (Bryan, 10/12/2026: "quero que toda conta criada consiga ver o
-   pendente e o mapa"). Quem faz isso é um gatilho no banco
-   (sql/mapa_padrao.sql), não o site. O cadastro é aberto, então isso
-   vale para qualquer pessoa que criar uma conta — foi decisão dele,
-   avisado. As outras abas continuam dependendo da caixinha de cada
-   uma. */
-async function authCriarConta(email,senha){
-  const res=await fetch(SUPABASE_URL+"/auth/v1/signup",
-    {method:"POST",headers:{"apikey":SUPABASE_KEY,"Content-Type":"application/json"},
-     body:JSON.stringify({email:email.trim().toLowerCase(),password:senha})});
-  const j=await res.json().catch(()=>({}));
-  if(!res.ok) throw new Error(j.error_description||j.msg||j.message||"Não consegui criar a conta");
-  /* SEM `access_token` NA RESPOSTA é a confirmação de e-mail estando
-     ligada no Supabase — e o próprio sql/producao.sql já avisava que
-     esse e-mail "nunca chega" neste projeto. A pessoa ficaria olhando
-     para uma tela de sucesso sem conseguir entrar, e o defeito
-     pareceria dela. Quem lê isto sabe o que dizer e para quem. */
-  return j;
-}
-
+/* ENTRAR E CRIAR CONTA moram no src/conta.js desde 27/12/2026 (o
+   cadastro passou a ter nome, confirmar senha e validação por e-mail).
+   O cadastro continua ABERTO, e toda conta nasce vendo o Pendente e o
+   Mapa (gatilho do sql/mapa_padrao.sql — decisão do Bryan, 10/12/2026);
+   as outras abas dependem da caixinha de cada uma. */
 async function authRefresh(refresh_token){
   const res=await fetch(SUPABASE_URL+"/auth/v1/token?grant_type=refresh_token",
     {method:"POST",headers:{"apikey":SUPABASE_KEY,"Content-Type":"application/json"},
@@ -7264,6 +7235,66 @@ function JanelaVazamento({lista,pisca,onAbrir}){
   );
 }
 
+/* ━━━ O AVISO DE ROBÔ PARADO (27/12/2026) ━━━
+   (Bryan: "vamos fazer o aviso quando o robô para".) O site pergunta ao
+   banco, de dois em dois minutos, como está cada robô (src/robos.js,
+   sql/robo_batida.sql). Havendo um parado, uma faixa âmbar fica em cima
+   da tela, para toda conta que entra — é ela que explica por que o
+   número da tela está velho. Sem o SQL no banco não há faixa nem erro.
+   Falha de leitura NÃO vira aviso de robô parado: "não consegui
+   perguntar" não é "o robô parou". */
+function useRobos(ativo){
+  const [est,setEst]=useState({robos:[],lido:false,ausente:false,erro:""});
+  const ler=useCallback(async()=>{
+    try{
+      const r=await lerRobos();
+      setEst(r.ausente?{robos:[],lido:true,ausente:true,erro:""}:{robos:r.robos,lido:true,ausente:false,erro:""});
+    }catch(e){ setEst(a=>({...a,erro:e.message||String(e)})); }
+  },[]);
+  useEffect(()=>{
+    if(!ativo) return;
+    ler(); const id=setInterval(ler,120000);
+    return ()=>clearInterval(id);
+  },[ativo,ler]);
+  return {...est,recarregar:ler};
+}
+function FaixaRobos({robos}){
+  const lista=robosParados(robos);
+  if(!lista.length) return null;
+  return <div data-robos-parados={lista.length} style={{margin:"0 0 12px",padding:"9px 14px",borderRadius:10,background:C.amberBg,
+      border:"1px solid rgba(245,158,11,0.45)",color:C.amber,fontSize:13,fontWeight:600,lineHeight:1.5}}>
+    <div>⚠ {lista.length===1?"Um robô está parado":lista.length+" robôs estão parados"} — o que depende dele{lista.length===1?"":"s"} pode estar desatualizado na tela.</div>
+    {lista.map(r=><div key={r.robo} data-robo-parado={r.robo} style={{fontWeight:500,color:C.text,fontSize:12.5}}>• {fraseDoRobo(r)}</div>)}
+  </div>;
+}
+/* O quadro do Admin: todos os robôs, parados ou não, com o erro da
+   última tentativa — é onde se olha antes de abrir o log da nuvem. */
+function QuadroRobos({est}){
+  if(est.ausente) return <div style={{background:C.card,border:`1px solid ${C.border}`,borderRadius:12,padding:"12px 16px",marginBottom:16,fontSize:12.5,color:C.textDim}}>
+    <b style={{color:C.text}}>Robôs</b> — o aviso de robô parado ainda não está no banco (falta rodar o <code>sql/robo_batida.sql</code>).</div>;
+  const cel={padding:"6px 10px",fontSize:12.5,borderTop:`1px solid ${C.border}`,textAlign:"left",verticalAlign:"top"};
+  const cab={...cel,borderTop:"none",fontSize:10.5,letterSpacing:.6,textTransform:"uppercase",color:C.textDim,fontWeight:700};
+  return <div data-quadro-robos style={{background:C.card,border:`1px solid ${C.border}`,borderRadius:12,padding:"14px 16px",marginBottom:16,overflowX:"auto"}}>
+    <div style={{display:"flex",alignItems:"center",gap:10,marginBottom:8}}>
+      <b style={{fontSize:14}}>Robôs</b>
+      <span style={{fontSize:12,color:C.textDim}}>a hora da última rodada de cada um</span>
+      <button onClick={est.recarregar} style={{marginLeft:"auto",padding:"4px 10px",borderRadius:7,border:`1px solid ${C.border}`,background:C.cardAlt,color:C.text,fontSize:12,cursor:"pointer",fontFamily:FONTE_UI}}>Atualizar</button>
+    </div>
+    {est.erro&&<div style={{fontSize:12.5,color:C.amber,marginBottom:8}}>Não consegui ler agora ({est.erro}). O que está abaixo é da última leitura boa.</div>}
+    {!est.robos.length?<div style={{fontSize:12.5,color:C.textDim}}>{est.lido?"Nenhum robô registrou rodada ainda. Eles começam a aparecer aqui depois de atualizados na nuvem.":"Lendo…"}</div>
+    :<table style={{borderCollapse:"collapse",width:"100%",minWidth:620}}>
+      <thead><tr><th style={cab}>Robô</th><th style={cab}>Situação</th><th style={cab}>Última rodada boa</th><th style={cab}>Última tentativa</th><th style={cab}>Avisa depois de</th></tr></thead>
+      <tbody>{est.robos.map(r=><tr key={r.robo} data-robo={r.robo}>
+        <td style={{...cel,fontWeight:700}}>{r.nome}</td>
+        <td style={{...cel,fontWeight:700,color:r.atrasado?C.amber:C.green}}>{r.atrasado?"⚠ PARADO":"em dia"}</td>
+        <td style={cel}>{r.ultima_ok?<>{horaRobo(r.ultima_ok)} <span style={{color:C.textDim}}>· há {duracaoRobo(r.minutos_sem_ok)}</span></>:<span style={{color:C.textDim}}>nenhuma</span>}</td>
+        <td style={cel}>{horaRobo(r.ultima_tentativa)||"—"}{r.ultimo_resultado==="erro"&&<div style={{color:C.red,fontSize:12}}>falhou{r.falhas_seguidas>1?` (${r.falhas_seguidas} seguidas)`:""}: {r.ultimo_erro||"sem detalhe"}</div>}</td>
+        <td style={{...cel,color:C.textDim}}>{duracaoRobo(r.tolerancia_min)} sem rodada boa</td>
+      </tr>)}</tbody>
+    </table>}
+  </div>;
+}
+
 const COR_ESTADO={pendente:"amber",acatado:"accent",vistoriado:"green",fechado:"textDim"};
 const NOME_ESTADO={pendente:"Pendente",acatado:"A caminho",vistoriado:"Vistoriado",fechado:"Saiu da lista"};
 const fmtQuando=iso=>{try{const d=new Date(iso),p=n=>String(n).padStart(2,"0");return `${p(d.getDate())}/${p(d.getMonth()+1)} ${p(d.getHours())}:${p(d.getMinutes())}`;}catch{return "";}};
@@ -7504,7 +7535,7 @@ function SinoVistoria(){
   );
 }
 
-function VistoriaTela({vist,sess,rows,particular,aoFechar,aoSair,aoGravarNota}){
+function VistoriaTela({vist,roboParado,sess,rows,particular,aoFechar,aoSair,aoGravarNota}){
   const podeAgir=veVistoria(sess?.perfil);
   const [filtro,setFiltro]=useState("aguardando");
   const [fotos,setFotos]=useState([]);
@@ -7569,6 +7600,7 @@ function VistoriaTela({vist,sess,rows,particular,aoFechar,aoSair,aoGravarNota}){
       <div style={{maxWidth:760,margin:"0 auto",padding:"12px 14px 40px",display:"flex",flexDirection:"column",gap:10}}>
         {podeAgir&&!vist.teste&&!vist.semEstado&&<SinoVistoria/>}
         {vist.teste&&<div style={{padding:"8px 10px",borderRadius:6,fontSize:13,background:C.amberBg,border:"1px solid "+C.amber,color:C.amber}}>Prévia com vazamentos de mentira (?testealerta=1). Os botões de agir ficam desligados.</div>}
+        {roboParado&&<div data-vistoria-robo-parado style={{padding:"8px 10px",borderRadius:6,fontSize:13,background:C.amberBg,border:"1px solid "+C.amber,color:C.amber}}>⚠ O robô que traz as vistorias está parado{roboParado.ultima_ok?` desde ${horaRobo(roboParado.ultima_ok)}`:""}. Vistoria nova pode não estar aparecendo aqui — avise o escritório.</div>}
         {vist.semEstado&&<div style={{padding:"8px 10px",borderRadius:6,fontSize:13,background:C.amberBg,border:"1px solid "+C.amber,color:C.amber}}>A vistoria ainda não foi instalada no banco (sql/vistoria.sql). Por enquanto esta lista só mostra os vazamentos das últimas 12 horas, sem estado e sem botões.</div>}
         {vist.erro&&<div style={{padding:"8px 10px",borderRadius:6,fontSize:13,background:C.redBg,border:"1px solid "+C.redBorder,color:C.red}}>{vist.erro} <button onClick={vist.recarregar} style={{background:"none",border:"none",color:C.red,textDecoration:"underline",cursor:"pointer",fontSize:13}}>tentar de novo</button></div>}
         {aviso&&<div data-aviso-vist onClick={()=>setAviso("")} style={{padding:"10px 12px",borderRadius:6,fontSize:14,fontWeight:700,background:C.amberBg||C.redBg,border:"1px solid "+(C.amber||C.red),color:C.amber||C.red,cursor:"pointer"}}>{aviso} <span style={{fontWeight:400,opacity:.8}}>· a lista foi atualizada · toque para fechar</span></div>}
@@ -8462,7 +8494,7 @@ const PERMISSOES=[
    lateral, e não como aba — ver a nota no rodapé da Sidebar.
    `AdminView` continua separada porque é ela que tem o conteúdo; a
    moldura só cuida de abrir, fechar e rolar. */
-function AdminPainel({sess,onFechar}){
+function AdminPainel({sess,robos,onFechar}){
   React.useEffect(()=>{
     const esc=e=>{if(e.key==="Escape")onFechar();};
     window.addEventListener("keydown",esc);
@@ -8486,12 +8518,12 @@ function AdminPainel({sess,onFechar}){
           fontSize:12,fontWeight:700,cursor:"pointer",background:"transparent",color:C.textMuted,
           border:`1px solid ${C.border}`}}>fechar</button>
       </div>
-      <AdminView sess={sess}/>
+      <AdminView sess={sess} robos={robos}/>
     </div>
   </div>;
 }
 
-function AdminView({sess}){
+function AdminView({sess,robos}){
   const [gente,setGente]=useState(null);
   const [convites,setConvites]=useState([]);
   const [erro,setErro]=useState(""); const [recado,setRecado]=useState("");
@@ -8607,6 +8639,8 @@ function AdminView({sess}){
       borderRadius:9,padding:"9px 12px",marginBottom:12}}>{erro}</div>}
     {recado&&<div style={{fontSize:12.5,color:C.green,marginBottom:12}}>{recado}</div>}
 
+    {robos&&<QuadroRobos est={robos}/>}
+
     {/* ── quem já entra ── */}
     <div style={{background:C.card,border:`1px solid ${C.border}`,borderRadius:12,
       padding:"14px 16px",marginBottom:16,overflowX:"auto"}}>
@@ -8705,31 +8739,44 @@ function AdminView({sess}){
       login, e depois que a pessoa digitar, daí sim libera o
       pendente-tv")
    Sem `onClose`, ela não fecha: não há para onde voltar. */
-function LoginModal({onClose,onOk}){
+function LoginModal({onClose,onOk,avisoInicial}){
   const [email,setEmail]=useState("");
   const [senha,setSenha]=useState("");
+  const [nome,setNome]=useState("");
+  const [senha2,setSenha2]=useState("");
   const [erro,setErro]=useState("");
   const [busy,setBusy]=useState(false);
-  const [criando,setCriando]=useState(false);   // modo primeiro acesso
+  const [criando,setCriando]=useState(false);   // modo criar conta
   const [foco,setFoco]=useState("");            // qual campo está em foco, para o anel
-  const [aviso,setAviso]=useState("");
+  const [aviso,setAviso]=useState(avisoInicial||"");
+  /* ESPERANDO A CONFIRMAÇÃO DO E-MAIL (27/12/2026). Guarda o e-mail
+     que está esperando; a tela troca para "confira o seu e-mail", com
+     o reenviar e o campo do código. Só acontece com a confirmação
+     LIGADA no Supabase — desligada, a conta entra direto como antes. */
+  const [esperando,setEsperando]=useState("");
+  const [codigo,setCodigo]=useState("");
+  const [reenviadoEm,setReenviadoEm]=useState(0);
+  const [agoraSeg,setAgoraSeg]=useState(0);
+  useEffect(()=>{ if(!esperando) return; const id=setInterval(()=>setAgoraSeg(Date.now()),1000); return ()=>clearInterval(id); },[esperando]);
+  const faltaReenviar=Math.max(0,60-Math.floor(((agoraSeg||Date.now())-reenviadoEm)/1000));
+  const aquiMesmo=()=>{try{return window.location.origin+window.location.pathname;}catch{return undefined;}};
+
+  const concluir=async sessao=>{
+    const perfil=await fetchPerfil(sessao.access_token);
+    if(!perfil) throw new Error("A conta existe, mas o perfil dela não apareceu no banco. Avise quem administra o sistema.");
+    onOk({access_token:sessao.access_token,refresh_token:sessao.refresh_token,expires_at:sessao.expires_at,perfil});
+  };
 
   const criarConta=async()=>{
     if(busy)return;
-    setErro("");setAviso("");setBusy(true);
+    setErro("");setAviso("");
+    const falta=validarCadastro({nome,email,senha,senha2});
+    if(falta){setErro(falta);return;}
+    setBusy(true);
     try{
-      if(senha.length<6) throw new Error("A senha precisa de pelo menos 6 letras ou números.");
-      const j=await authCriarConta(email,senha);
-      if(!j.access_token){
-        setAviso("Conta criada, mas o Supabase está pedindo confirmação por e-mail — e esse "+
-          "e-mail não chega neste projeto. Avise quem administra o sistema: é um botão a "+
-          "desligar nas configurações.");
-        setBusy(false);return;
-      }
-      const perfil=await fetchPerfil(j.access_token);
-      if(!perfil) throw new Error("A conta foi criada, mas o perfil dela não apareceu no "+
-        "banco. Avise quem administra o sistema.");
-      onOk({access_token:j.access_token,refresh_token:j.refresh_token,expires_at:j.expires_at,perfil});
+      const r=await criarContaNoBanco({nome,email,senha,voltarPara:aquiMesmo()});
+      if(r.confirmar){ setEsperando(r.email); setReenviadoEm(Date.now()); setCodigo(""); }
+      else await concluir(r.sessao);
     }catch(e){setErro(e.message);}
     setBusy(false);
   };
@@ -8738,19 +8785,41 @@ function LoginModal({onClose,onOk}){
     if(busy)return;
     setErro("");setBusy(true);
     try{
-      const s=await authLogin(email,senha);
-      const perfil=await fetchPerfil(s.access_token);
-      if(!perfil) throw new Error("Usuário sem linha em `perfis`. Rode a etapa 1 de sql/producao.sql.");
-      /* NÃO EXIGE PERMISSÃO NENHUMA PARA ENTRAR. Quem tem conta vê a
-         Pendente; as outras abas é que dependem do que estiver
-         marcado. O `if` antigo recusava o login de quem não tinha
-         nada — e, pior, não conhecia `pode_convias` nem `admin`,
-         então também recusava quem tinha só uma dessas duas.
-           (Bryan, 04/12/2026: "caso ela não tenha, ela pode fazer o
-            cadastro, apenas login e senha, mas enxergará apenas a aba
-            pendente") */
-      onOk({access_token:s.access_token,refresh_token:s.refresh_token,expires_at:s.expires_at,perfil});
-    }catch(e){setErro(e.message);}
+      /* NÃO EXIGE PERMISSÃO NENHUMA PARA ENTRAR: quem tem conta vê a
+         Pendente; as outras abas dependem do que estiver marcado.
+         (Bryan, 04/12/2026) */
+      await concluir(await entrarComSenha(email,senha));
+    }catch(e){
+      // conta criada e ainda não confirmada: leva para a tela de confirmar, em vez de só dizer não
+      if(e.codigo==="email_not_confirmed"){ setEsperando(email.trim().toLowerCase()); setCodigo(""); setAviso(""); }
+      else setErro(e.message);
+    }
+    setBusy(false);
+  };
+
+  const reenviar=async()=>{
+    if(busy||faltaReenviar>0)return;
+    setErro("");setAviso("");setBusy(true);
+    try{ await reenviarConfirmacao(esperando,aquiMesmo()); setReenviadoEm(Date.now()); setAviso("E-mail enviado de novo. Olhe também a caixa de spam."); }
+    catch(e){setErro(e.message);}
+    setBusy(false);
+  };
+  const confirmar=async()=>{
+    if(busy||codigo.replace(/\D/g,"").length<6)return;
+    setErro("");setAviso("");setBusy(true);
+    try{ await concluir(await confirmarCodigo(esperando,codigo)); }
+    catch(e){setErro(e.message);}
+    setBusy(false);
+  };
+  /* "Já confirmei": quem clicou no link em OUTRO aparelho (o e-mail
+     aberto no celular, o site no computador) volta aqui e entra com a
+     senha que acabou de criar — ela ainda está na tela. */
+  const jaConfirmei=async()=>{
+    if(busy)return;
+    if(!senha){ setEsperando(""); setCriando(false); setAviso("Agora é só entrar com o seu e-mail e a sua senha."); return; }
+    setErro("");setAviso("");setBusy(true);
+    try{ await concluir(await entrarComSenha(esperando,senha)); }
+    catch(e){ setErro(e.codigo==="email_not_confirmed"?"Ainda não está confirmado. Abra o e-mail e clique no link (olhe também o spam).":e.message); }
     setBusy(false);
   };
 
@@ -8806,57 +8875,99 @@ function LoginModal({onClose,onOk}){
 
       <div style={{background:C.card,borderRadius:16,border:`1px solid ${C.border}`,
         padding:"24px 24px 20px",boxShadow:"0 24px 60px -24px rgba(0,0,0,.75)"}}>
+        {esperando?<div data-espera-email>
+          {/* A CONTA FOI CRIADA E FALTA CONFIRMAR O E-MAIL. */}
+          <div style={{fontSize:13.5,fontWeight:700,marginBottom:3}}>Confira o seu e-mail</div>
+          <div style={{fontSize:12,color:C.textDim,marginBottom:14,lineHeight:1.55}}>
+            Enviamos um e-mail para <b style={{color:C.text}}>{esperando}</b>. Abra e clique no link para confirmar a conta.
+            Se não achar, olhe a caixa de <b style={{color:C.text}}>spam</b>.
+          </div>
+          <div style={{display:"flex",flexDirection:"column",gap:11}}>
+            {aviso&&<div style={{fontSize:12,color:C.green,lineHeight:1.45}}>{aviso}</div>}
+            {erro&&<div style={{fontSize:12,color:C.red,background:C.redBg,border:`1px solid ${C.redBorder}`,borderRadius:9,padding:"9px 11px",lineHeight:1.45}}>{erro}</div>}
+            <button data-ja-confirmei onClick={jaConfirmei} disabled={busy}
+              style={{padding:"11px 0",borderRadius:10,fontSize:13,fontWeight:700,cursor:busy?"not-allowed":"pointer",border:"none",color:"#fff",background:busy?"#1e3a68":C.accent}}>
+              {busy?"Conferindo…":"Já cliquei no link — entrar"}</button>
+            <button data-reenviar onClick={reenviar} disabled={busy||faltaReenviar>0}
+              style={{padding:"9px 0",borderRadius:10,fontSize:12.5,fontWeight:600,cursor:(busy||faltaReenviar>0)?"not-allowed":"pointer",border:`1px solid ${C.border}`,background:C.cardAlt,color:faltaReenviar>0?C.textDim:C.text}}>
+              {faltaReenviar>0?`Reenviar o e-mail (em ${faltaReenviar} s)`:"Reenviar o e-mail"}</button>
+            <div style={{borderTop:`1px solid ${C.border}`,paddingTop:11}}>
+              <div style={{fontSize:11.5,color:C.textDim,marginBottom:6}}>O e-mail veio com um código de 6 números? Digite aqui:</div>
+              <div style={{display:"flex",gap:8}}>
+                <input data-codigo value={codigo} inputMode="numeric" maxLength={8} placeholder="000000"
+                  onChange={e=>setCodigo(e.target.value.replace(/\D/g,"").slice(0,6))} onKeyDown={e=>e.key==="Enter"&&confirmar()}
+                  style={{...inp,flex:1,letterSpacing:4,textAlign:"center",fontSize:16,fontFamily:FONTE_NUM}}/>
+                <button data-confirmar-codigo onClick={confirmar} disabled={busy||codigo.length<6}
+                  style={{padding:"0 14px",borderRadius:10,fontSize:12.5,fontWeight:700,cursor:(busy||codigo.length<6)?"not-allowed":"pointer",border:`1px solid ${C.border}`,background:C.cardAlt,color:codigo.length<6?C.textDim:C.text}}>Confirmar</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        :<>
         <div style={{fontSize:13.5,fontWeight:700,marginBottom:3}}>
-          {criando?"Criar a sua senha":"Entrar"}</div>
+          {criando?"Criar conta":"Entrar"}</div>
         <div style={{fontSize:11.5,color:C.textDim,marginBottom:17,lineHeight:1.5}}>
           {criando
-            ? "Escolha uma senha sua. Ninguém da empresa a vê — nem quem administra o sistema."
+            ? "Preencha os quatro campos. A senha é sua: ninguém da empresa a vê — nem quem administra o sistema."
             : "Use o e-mail e a senha da sua conta."}
         </div>
 
         <div style={{display:"flex",flexDirection:"column",gap:13}}>
+          {criando&&campo({rotulo:"Nome",foco:foco==="nome",input:{
+            type:"text",placeholder:"nome e sobrenome",value:nome,autoFocus:true,autoComplete:"name","data-campo":"nome",
+            onFocus:()=>setFoco("nome"),onBlur:()=>setFoco(""),
+            onChange:e=>setNome(e.target.value),
+            onKeyDown:e=>e.key==="Enter"&&criarConta()}})}
           {campo({rotulo:"E-mail",foco:foco==="email",input:{
-            type:"email",placeholder:"nome@empresa.com",value:email,autoFocus:true,
+            type:"email",placeholder:"nome@empresa.com",value:email,autoFocus:!criando,autoComplete:"email","data-campo":"email",
             onFocus:()=>setFoco("email"),onBlur:()=>setFoco(""),
             onChange:e=>setEmail(e.target.value),
             onKeyDown:e=>e.key==="Enter"&&(criando?criarConta():entrar())}})}
-          {campo({rotulo:criando?"Senha nova":"Senha",foco:foco==="senha",input:{
+          {campo({rotulo:"Senha",foco:foco==="senha",input:{
             type:"password",placeholder:criando?"pelo menos 6 caracteres":"••••••••",value:senha,
+            autoComplete:criando?"new-password":"current-password","data-campo":"senha",
             onFocus:()=>setFoco("senha"),onBlur:()=>setFoco(""),
             onChange:e=>setSenha(e.target.value),
             onKeyDown:e=>e.key==="Enter"&&(criando?criarConta():entrar())}})}
+          {criando&&campo({rotulo:"Confirmar a senha",foco:foco==="senha2",input:{
+            type:"password",placeholder:"a mesma senha, de novo",value:senha2,autoComplete:"new-password","data-campo":"senha2",
+            onFocus:()=>setFoco("senha2"),onBlur:()=>setFoco(""),
+            onChange:e=>setSenha2(e.target.value),
+            onKeyDown:e=>e.key==="Enter"&&criarConta()}})}
 
           {aviso&&<div style={{fontSize:12,color:C.amber,background:C.amberBg,
             border:`1px solid rgba(245,158,11,.3)`,borderRadius:9,padding:"9px 11px",
             lineHeight:1.45}}>{aviso}</div>}
-          {erro&&<div style={{fontSize:12,color:C.red,background:C.redBg,
+          {erro&&<div data-erro-login style={{fontSize:12,color:C.red,background:C.redBg,
             border:`1px solid ${C.redBorder}`,borderRadius:9,padding:"9px 11px",
             lineHeight:1.45}}>{erro}</div>}
 
-          <button onClick={criando?criarConta:entrar} disabled={busy||!email||!senha}
+          {(()=>{const falta=busy||!email||!senha||(criando&&(!nome||!senha2));
+            return <button data-enviar onClick={criando?criarConta:entrar} disabled={falta}
             style={{padding:"11px 0",borderRadius:10,fontSize:13,fontWeight:700,marginTop:2,
-              cursor:(busy||!email||!senha)?"not-allowed":"pointer",border:"none",color:"#fff",
-              background:(busy||!email||!senha)?"#1e3a68":C.accent,
-              boxShadow:(busy||!email||!senha)?"none":"0 8px 22px -10px rgba(59,130,246,.9)",
+              cursor:falta?"not-allowed":"pointer",border:"none",color:"#fff",
+              background:falta?"#1e3a68":C.accent,
+              boxShadow:falta?"none":"0 8px 22px -10px rgba(59,130,246,.9)",
               transition:"background .15s"}}>
-            {busy?(criando?"Criando…":"Entrando…"):(criando?"Criar senha e entrar":"Entrar")}
-          </button>
+            {busy?(criando?"Criando…":"Entrando…"):(criando?"Criar conta":"Entrar")}
+          </button>;})()}
         </div>
+        </>}
       </div>
 
       {/* O CAMINHO DE QUEM NÃO TEM CONTA FICA FORA DO CARTÃO, com uma
-          linha dizendo o que acontece — senão "primeiro acesso" parece
+          linha dizendo o que acontece — senão "criar conta" parece
           outro jeito de entrar, e a pessoa tenta ali com uma senha que
           ainda não existe. */}
       <div style={{textAlign:"center",marginTop:15,fontSize:12,color:C.textDim}}>
-        {criando?"Já tem senha? ":"Primeira vez aqui? "}
-        <button onClick={()=>{setCriando(c=>!c);setErro("");setAviso("");}}
+        {esperando?"E-mail errado? ":criando?"Já tem conta? ":"Primeira vez aqui? "}
+        <button data-trocar-modo onClick={()=>{ if(esperando){setEsperando("");setCriando(true);} else setCriando(c=>!c); setErro("");setAviso("");}}
           style={{background:"none",border:"none",padding:0,cursor:"pointer",fontSize:12,
             fontWeight:700,color:C.accent}}>
-          {criando?"entrar":"criar a sua senha"}
+          {esperando?"voltar e corrigir":criando?"entrar":"criar conta"}
         </button>
-        {!criando&&<div style={{fontSize:11,marginTop:4,color:C.textDim,opacity:.85}}>
-          Conta nova enxerga só a aba Pendente até ser liberada.
+        {!criando&&!esperando&&<div style={{fontSize:11,marginTop:4,color:C.textDim,opacity:.85}}>
+          Conta nova enxerga só o Pendente e o Mapa até ser liberada.
         </div>}
       </div>
 
@@ -14969,6 +15080,7 @@ export default function App(){
      já está logado veria a tela de login PISCAR a cada carregamento,
      porque o perfil só chega depois de uma ida ao servidor. */
   const [restaurando,setRestaurando]=useState(true);
+  const [avisoLogin,setAvisoLogin]=useState("");   // o que a volta do e-mail tem a dizer na tela de login
   const inputRef=useRef();
   // Ref própria do botão do cabeçalho: quando não há pendente nenhum, a
   // área de arrastar também está na tela, e duas <input> na mesma ref
@@ -14978,6 +15090,24 @@ export default function App(){
   // Retoma a sessão salva. O access_token dura 1h; se venceu, renova pelo
   // refresh_token — senão o usuário teria que logar de novo a cada hora.
   useEffect(()=>{(async()=>{
+    /* A VOLTA DO E-MAIL DE CONFIRMAÇÃO (27/12/2026): o link do e-mail
+       traz a pessoa de volta com a sessão depois do "#" do endereço.
+       Vem ANTES da sessão guardada — a aba é nova, não há o que
+       retomar — e o "#" é limpo na hora, para um F5 não repetir nem
+       deixar o token à vista no endereço. Link vencido ou já usado
+       vira uma frase na tela de login, não uma tela em branco. */
+    const volta=lerRetornoDoEmail(window.location.hash);
+    if(volta){
+      try{ window.history.replaceState(null,"",window.location.pathname+window.location.search); }catch{}
+      if(volta.erro){ setAvisoLogin(volta.erro); }
+      else{
+        usarSessao(volta.sessao.access_token);
+        const perfil=await fetchPerfil(volta.sessao.access_token);
+        if(perfil){ const nova={...volta.sessao,perfil}; saveSess(nova); setSess(nova); setRestaurando(false);
+          flash("E-mail confirmado. Bem-vindo, "+(perfil.nome||perfil.email)); return; }
+        usarSessao(null); setAvisoLogin("O e-mail foi confirmado, mas não consegui abrir a conta agora. Entre com o seu e-mail e a sua senha.");
+      }
+    }
     const s=loadSess();
     if(!s?.refresh_token){setRestaurando(false);return;}
     let tok=s.access_token;
@@ -15509,6 +15639,7 @@ export default function App(){
   const gas = useGasAlerts(rawRows);
   // Janelinha de vazamento de água novo — lê a tabela do robô de vistoria.
   const vist = useVistorias(!!sess);
+  const robos = useRobos(!!sess);
   /* O VISTORIADOR SÓ TEM A TELA DELE. (Bryan, 24/12/2026: "esse login
      do vistoriador terá acesso apenas a tela do celular".) "Só
      vistoriador" = tem a caixinha Vistoria e nenhuma outra de trabalho
@@ -15551,7 +15682,7 @@ export default function App(){
   if(restaurando) return <div style={{minHeight:"100vh",background:C.bg,color:C.textDim,
     fontFamily:FONTE_UI,display:"flex",alignItems:"center",justifyContent:"center",fontSize:13}}>
     Carregando…</div>;
-  if(!sess) return <LoginModal onOk={entrar}/>;
+  if(!sess) return <LoginModal onOk={entrar} avisoInicial={avisoLogin}/>;
 
   /* A ORDEM AQUI E O CONSERTO. Este teste ficava ANTES da porta, e
      `loading` so vira false dentro da busca de dados — que por
@@ -15666,6 +15797,7 @@ export default function App(){
               onMouseLeave={e=>{e.currentTarget.style.opacity=0.45;}}>🔒</button>}
           </div>
         </div>
+        <FaixaRobos robos={robos.robos}/>
         {toast&&<div style={{position:"fixed",top:16,left:"50%",transform:"translateX(-50%)",zIndex:2000,padding:"10px 24px",borderRadius:10,fontSize:13,fontWeight:600,maxWidth:"90vw",wordBreak:"break-word",background:toast.includes("Erro")?"rgba(239,68,68,0.15)":"rgba(16,185,129,0.15)",color:toast.includes("Erro")?C.red:C.green,border:`1px solid ${toast.includes("Erro")?C.redBorder:C.greenBorder}`,backdropFilter:"blur(8px)",animation:"fadeIn 0.2s ease"}}>{toast}</div>}
         {activeTab==="carteira"&&<CarteiraView rawRows={rawRows} sess={sess}/>}
         {activeTab==="etiquetas"&&<EtiquetasView notas={notas} rawRows={rawRows} sess={sess}/>}
@@ -15678,7 +15810,7 @@ export default function App(){
         {activeTab==="reincidencias"&&sess?.perfil?.pode_reincidencias&&<ReincidenciasView sess={sess}/>}
         {activeTab==="cadastro"&&sess?.perfil?.pode_cadastro&&<CadastroView sess={sess} rawRows={rawRows}/>}
         {showLogin&&<LoginModal onClose={()=>setShowLogin(false)} onOk={entrar}/>}
-        {showAdmin&&sess?.perfil?.admin&&<AdminPainel sess={sess} onFechar={()=>setShowAdmin(false)}/>}
+        {showAdmin&&sess?.perfil?.admin&&<AdminPainel sess={sess} robos={robos} onFechar={()=>setShowAdmin(false)}/>}
         {/* A REGIONAL SEM CARTEIRA diz por quê — "não instalado",
             "ainda não gravada" e "erro" pedem coisas diferentes. Quem
             tem Importar é mandado ao botão, que fica na vista do polo
@@ -15815,7 +15947,7 @@ export default function App(){
       {activeTab!=="vistoria"&&<JanelaVazamento lista={vist.lista} pisca={vist.pisca} onAbrir={()=>setActiveTab("vistoria")}/>}
       {/* A tela das vistorias abre para toda conta logada (quem não tem a
           caixinha só lê). Fechar volta para o Pendente, como o Mapa. */}
-      {activeTab==="vistoria"&&<VistoriaTela vist={vist} sess={sess} rows={rawRows} particular={soVistoria} aoFechar={soVistoria?null:()=>setActiveTab("pendente")} aoSair={sair}
+      {activeTab==="vistoria"&&<VistoriaTela vist={vist} roboParado={robosParados(robos.robos).find(r=>r.robo==="vistoria")||null} sess={sess} rows={rawRows} particular={soVistoria} aoFechar={soVistoria?null:()=>setActiveTab("pendente")} aoSair={sair}
         aoGravarNota={async()=>{try{setNotas(await fetchTodasNotas());}catch(e){console.warn("Notas:",e.message);}}}/>}
     </div>
     <style>{`@keyframes fadeIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}@keyframes modalIn{from{opacity:0;transform:scale(0.95)}to{opacity:1;transform:scale(1)}}@keyframes gasPulse{0%,100%{box-shadow:0 0 0 0 rgba(245,158,11,0.3)}50%{box-shadow:0 0 12px 4px rgba(245,158,11,0.15)}}@keyframes analiseFila{0%{margin-left:-30%}100%{margin-left:100%}}@keyframes vazEntra{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:translateY(0)}}@keyframes vazPisca{0%,100%{box-shadow:0 8px 24px rgba(0,0,0,0.45)}50%{box-shadow:0 0 16px 4px var(--c-accent)}}::-webkit-scrollbar{width:6px;height:6px}::-webkit-scrollbar-track{background:transparent}::-webkit-scrollbar-thumb{background:${C.border};border-radius:3px}`}</style>
