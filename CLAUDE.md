@@ -182,7 +182,7 @@ registro, volta a ser "corrigida" errado meses depois.
   convite não é trocado). É o que resolve de origem o "Vistoriador: —".
   Sem o SQL o cadastro funciona igual, só fica sem nome no perfil.
 
-  **O que eu vi e o que não vi.** Vi: as regras sem navegador (29
+  **O que eu vi e o que não vi.** Vi: as regras sem navegador (27
   verificações), a tela inteira num navegador com Supabase de mentira
   (`teste_cadastro.js`: senhas diferentes não mandam nada, tela de
   espera, reenviar com um minuto de intervalo, código, volta do e-mail,
