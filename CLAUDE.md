@@ -232,8 +232,12 @@ registro, volta a ser "corrigida" errado meses depois.
   para o e-mail feio. O modelo (`docs/email_confirmacao.html`) é um
   cartão: logo, botão "Confirmar minha conta" e o código numa caixa;
   o link escrito saiu (o código é a saída de quem o botão não serve).
-  **O logo é o relógio azul da tela de login**, num arquivo do site
-  (`public/logo-email.png`) — **não apagar nem renomear: o e-mail
+  **O logo é a GOTA, a mesma do ícone do site** *(Bryan, 14:02: "não
+  acha mais pertinente a gota?" — eu tinha posto o relógio azul da
+  tela de login; a gota é a cara do aplicativo no celular e fala de
+  água, que é o negócio)*, num arquivo do site
+  (`public/logo-email.png`, feito do `icone-512.png` com os cantos
+  arredondados já no arquivo, porque o Outlook não arredonda) — **não apagar nem renomear: o e-mail
   aponta para ele pelo endereço do site.** Programa de e-mail que
   bloqueia imagem mostra "Pendente TV" escrito. Feito em tabelas, com
   estilo na linha, por causa do Outlook. **Eu vi o desenho num
