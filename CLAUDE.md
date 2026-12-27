@@ -170,6 +170,24 @@ registro, volta a ser "corrigida" errado meses depois.
   só vale uma vez — é o defeito que eu espero ver primeiro, e o código
   é a saída.
 
+  **O PRIMEIRO E-MAIL DE VERDADE CHEGOU EM 27/12/2026, 09:42, e
+  mostrou duas coisas** *(Bryan: "no email vieram 8 números, no site só
+  da para digitar 6 e a segunda é que o email vai para o spam")*:
+  - **O código tem o tamanho que o SUPABASE escolhe (6 a 10 números);
+    no projeto dele são 8.** Eu tinha travado o campo em 6 e escrito
+    "6 números" na tela, de cabeça. Agora o campo aceita até 10, o
+    botão libera a partir de 6 e quem confere é o banco. **Não escrever
+    o tamanho do código na tela.**
+  - **O e-mail caiu no SPAM do Gmail** ("semelhante a outras que já
+    foram identificadas como spam"). O remetente é um Gmail novo,
+    mandando por SMTP um botão grande que aponta para outro endereço —
+    cara de golpe. O modelo (`docs/email_confirmacao.html`) ficou sem
+    botão e sem cor: o código em cima e o link escrito. **Isso pode
+    ajudar e não é garantia; eu não vi o resultado.** O conserto de
+    verdade é mandar de um domínio próprio, com um serviço de e-mail
+    (SPF/DKIM) — custa um domínio, e é decisão dele. A tela já manda
+    olhar o spam.
+
   **E-MAIL QUE JÁ TEM CONTA NÃO DÁ ERRO NO SUPABASE** (com a confirmação
   ligada ele devolve um usuário de mentira, sem `identities`, para não
   revelar quem tem conta). O `criarConta` confere isso e diz "já tem

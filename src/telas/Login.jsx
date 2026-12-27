@@ -79,6 +79,11 @@ export function LoginModal({onClose,onOk,avisoInicial}){
     catch(e){setErro(e.message);}
     setBusy(false);
   };
+  /* O TAMANHO DO CÓDIGO É O SUPABASE QUE ESCOLHE (de 6 a 10 números,
+     conforme o projeto). Eu tinha travado em 6; no projeto dele vêm 8,
+     e o campo cortava os dois últimos (Bryan, 27/12/2026: "no email
+     vieram 8 números, no site só da para digitar 6"). O campo aceita
+     até 10 e o botão libera a partir de 6 — quem confere é o banco. */
   const confirmar=async()=>{
     if(busy||codigo.replace(/\D/g,"").length<6)return;
     setErro("");setAviso("");setBusy(true);
@@ -167,10 +172,10 @@ export function LoginModal({onClose,onOk,avisoInicial}){
               style={{padding:"9px 0",borderRadius:10,fontSize:12.5,fontWeight:600,cursor:(busy||faltaReenviar>0)?"not-allowed":"pointer",border:`1px solid ${C.border}`,background:C.cardAlt,color:faltaReenviar>0?C.textDim:C.text}}>
               {faltaReenviar>0?`Reenviar o e-mail (em ${faltaReenviar} s)`:"Reenviar o e-mail"}</button>
             <div style={{borderTop:`1px solid ${C.border}`,paddingTop:11}}>
-              <div style={{fontSize:11.5,color:C.textDim,marginBottom:6}}>O e-mail veio com um código de 6 números? Digite aqui:</div>
+              <div style={{fontSize:11.5,color:C.textDim,marginBottom:6}}>Ou digite aqui o código de números que veio no e-mail:</div>
               <div style={{display:"flex",gap:8}}>
-                <input data-codigo value={codigo} inputMode="numeric" maxLength={8} placeholder="000000"
-                  onChange={e=>setCodigo(e.target.value.replace(/\D/g,"").slice(0,6))} onKeyDown={e=>e.key==="Enter"&&confirmar()}
+                <input data-codigo value={codigo} inputMode="numeric" maxLength={14} placeholder="código"
+                  onChange={e=>setCodigo(e.target.value.replace(/\D/g,"").slice(0,10))} onKeyDown={e=>e.key==="Enter"&&confirmar()}
                   style={{...inp,flex:1,letterSpacing:4,textAlign:"center",fontSize:16,fontFamily:FONTE_NUM}}/>
                 <button data-confirmar-codigo onClick={confirmar} disabled={busy||codigo.length<6}
                   style={{padding:"0 14px",borderRadius:10,fontSize:12.5,fontWeight:700,cursor:(busy||codigo.length<6)?"not-allowed":"pointer",border:`1px solid ${C.border}`,background:C.cardAlt,color:codigo.length<6?C.textDim:C.text}}>Confirmar</button>

@@ -22,7 +22,7 @@ async function abrir(b,{confirma='ligada',confirmado=false,url='http://localhost
         if(confirma==='ja-existe') return j({id:'falso',email:corpo.email,identities:[]});
         return j({id:'u-novo',email:corpo.email,identities:[{id:'i'}]}); }
       if(n==='resend'){ est.resend++; return j({}); }
-      if(n==='verify'){ est.verify.push(corpo); return corpo.token==='123456'?j(SESSAO):j({error_code:'otp_expired',msg:'Token has expired or is invalid'},403); }
+      if(n==='verify'){ est.verify.push(corpo); return corpo.token==='59411804'?j(SESSAO):j({error_code:'otp_expired',msg:'Token has expired or is invalid'},403); }
       if(n==='token'){ est.login++; return est.confirmado?j(SESSAO):j({error_code:'email_not_confirmed',msg:'Email not confirmed'},400); }
       return j({},404);
     }
@@ -72,8 +72,11 @@ async function preencher(page,{nome='Ana Souza',email='ana@empresa.com',senha='a
     ok(await page.locator('[data-confirmar-codigo]').isDisabled(),'sem os 6 números o botão não age');
     await page.locator('[data-codigo]').fill('000000'); await page.locator('[data-confirmar-codigo]').click(); await page.waitForTimeout(800);
     ok(/vencido/.test(await page.locator('[data-espera-email]').innerText())&&!(await dentro(page)),'código errado: frase clara, não entra');
-    await page.locator('[data-codigo]').fill('12a3 456'); await page.locator('[data-confirmar-codigo]').click(); await page.waitForTimeout(1500);
-    ok(est.verify.at(-1).token==='123456'&&await dentro(page),'código certo: entra');
+    // o código do Supabase tem de 6 a 10 números conforme o projeto (no do Bryan, 8)
+    await page.locator('[data-codigo]').fill('5941 18a04'); await page.waitForTimeout(200);
+    ok(await page.locator('[data-codigo]').inputValue()==='59411804','o campo aceita os 8 números do código (não corta em 6)',await page.locator('[data-codigo]').inputValue());
+    await page.locator('[data-confirmar-codigo]').click(); await page.waitForTimeout(1500);
+    ok(est.verify.at(-1).token==='59411804'&&await dentro(page),'código certo: entra');
     ok(erros.length===0,'sem erro de página',erros); await fechar(); }
 
   console.log('\nC. confirmação DESLIGADA no Supabase: entra direto, como sempre foi');
