@@ -919,8 +919,22 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   próprio script como órfãos, e acusava a rodada que estava acabando).
   **É exatamente o caso que o "Robô parado avisa" pega** — mas "pulei"
   não bate, e sem o `sql/robo_batida.sql` no banco nada avisou.
-  **O que eu NÃO sei:** por que o ATO 24 veio sem opções às 07:35 (uma
-  vez só, até onde o log mostra), nem qual processo era o órfão.
+  **O órfão era o `Xvfb`** (a tela de mentira do `xvfb-run`), visto no
+  log às 10:01 na máquina dele; destravou e a rodada seguinte passou.
+
+  **O "ATO 24: Opções: null" REPETIU às 10:05, e tem padrão:** falha
+  quando o ATO 32 não abre nenhum detalhe (a volta ao filtro vem no
+  mesmo segundo da lista) e passa quando abre (10:02, 2 detalhes). O
+  `voltarAoFiltro` perguntava UMA vez se o campo do ATO estava visível;
+  logo depois da lista ele ainda responde que sim, e some em seguida.
+  Agora o filtro só vale visível em duas olhadas com 1,2 s entre elas,
+  e a escolha do ATO espera o campo até 12 s, clica na aba Filtro e
+  espera mais 12 antes de desistir — e o erro diz o que havia no campo.
+  **É leitura do log, não prova:** eu não vi a tela, e não sei por que
+  só começou hoje (rodou dois dias de 5 em 5 minutos, quase sempre sem
+  detalhe para abrir). Se repetir, a foto `debug_sem_ato_24.png` e a
+  frase do erro dizem mais. **Eu não tenho como testar a navegação sem
+  o GEOCALL** — só a sintaxe e os testes de mesa rodaram aqui.
 
 - **SERVIÇO ACATADO QUE SAI DA LISTA DO GEOCALL CONTINUA COM O
   VISTORIADOR.** *(Bryan, 25/12/2026, 09:17: o vistoriador estava na
