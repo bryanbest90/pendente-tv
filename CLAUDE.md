@@ -188,6 +188,11 @@ registro, volta a ser "corrigida" errado meses depois.
     (SPF/DKIM) — custa um domínio, e é decisão dele. A tela já manda
     olhar o spam.
 
+  **CONFERIDO POR ELE em 27/12/2026, 12:28:** *("pode contar como certo
+  também, já está funcionando, fiz o teste".)* Um cadastro de verdade
+  foi até o fim. O que eu não sei: se ele trocou o modelo do e-mail, se
+  ainda cai no spam e se o `sql/cadastro_nome.sql` foi rodado.
+
   **E-MAIL QUE JÁ TEM CONTA NÃO DÁ ERRO NO SUPABASE** (com a confirmação
   ligada ele devolve um usuário de mentira, sem `identities`, para não
   revelar quem tem conta). O `criarConta` confere isso e diz "já tem
