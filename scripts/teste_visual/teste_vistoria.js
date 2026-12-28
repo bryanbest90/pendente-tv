@@ -112,6 +112,17 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
     await page.locator('button:has-text("Acatados")').click(); await page.waitForTimeout(200);
     ok(await page.locator('[data-vist="222"]').count()===1 && /OUTRO/.test(await page.locator('[data-vist="222"]').innerText()), 'Acatados: o escritório vê o de qualquer vistoriador, com o nome (OUTRO)');
     await page.locator('button:has-text("Aguardando")').click(); await page.waitForTimeout(200);
+    // A BUSCA PELO ENDEREÇO (28/12/2026): filtra as três abas de uma vez.
+    const busca = page.locator('[data-vist-busca]');
+    ok(await busca.count()===1, 'há o campo de busca pelo endereço');
+    await busca.fill('vistoriado'); await page.waitForTimeout(200);
+    ok(await page.locator('[data-vist]').count()===0 && /nenhum.*vistoriado/i.test(await page.locator('[data-vist-busca-vazia]').innerText()), 'buscando uma rua de outra aba, esta fica vazia e DIZ que é pela busca');
+    ok(/Aguardando\s*0/.test(await page.locator('button:has-text("Aguardando")').innerText()) && /Vistoriados\s*1/.test(await page.locator('button:has-text("Vistoriados")').innerText()), 'os números das abas mostram onde a rua está');
+    await page.locator('button:has-text("Vistoriados")').click(); await page.waitForTimeout(200);
+    ok(await page.locator('[data-vist="333"]').count()===1 && await page.locator('[data-vist]').count()===1, 'na aba certa aparece só o que casa');
+    await page.locator('[data-vist-busca-limpar]').click(); await page.waitForTimeout(200);
+    ok(await busca.inputValue()==='' && /Aguardando\s*1/.test(await page.locator('button:has-text("Aguardando")').innerText()), 'o ✕ limpa a busca e os números voltam');
+    await page.locator('button:has-text("Aguardando")').click(); await page.waitForTimeout(200);
     await page.locator('[data-vist="111"] > button').click(); await page.waitForTimeout(200);
     ok(await page.locator('text=Estou indo').count()===0, 'sem a caixinha NÃO há "Estou indo"');
     ok(await page.locator('text=Concluir vistoria').count()===0 && await page.locator('text=Para concluir').count()===0, 'nem o botão de concluir');

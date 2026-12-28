@@ -912,6 +912,18 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   4. **O NOME DO VISTORIADOR POR EXTENSO** no cartão vistoriado
      ("Vistoriador: NOME · data").
 
+- **A TELA DAS VISTORIAS TEM BUSCA PELO ENDEREÇO** (28/12/2026).
+  *(Bryan: "um filtro para pesquisar pelo endereço".)* Um campo embaixo
+  das três abas (`data-vist-busca`); a regra é o `casaBusca` do
+  `src/vistoria.js`: cada palavra tem de aparecer em rua, bairro,
+  município ou OS, sem acento, em qualquer ordem, e pedaço serve.
+  **Número é mais estrito** (começo do número da porta, palavra inteira
+  do endereço, ou 4+ dígitos da OS) — solto, "benedito 9" casava com
+  toda OS que tivesse um 9. **A busca vale para as três abas e os
+  números das abas a acompanham**: é o que diz em qual aba o endereço
+  está. Não guarda nada: fechou a tela, a busca some. Cenário A do
+  `teste_vistoria.js` (sabotado com os números fixos: acusou).
+
 - **O SERVIÇO TEM DONO: DOIS VISTORIADORES NÃO PEGAM O MESMO**
   (`sql/vistoria_trava.sql`, roda depois do `vistoria.sql`). *(Bryan,
   24/12/2026, 19:15: "o que podemos fazer para dois vistoriadores não

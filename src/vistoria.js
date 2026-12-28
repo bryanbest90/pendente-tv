@@ -67,6 +67,25 @@ export function ordenar(lista, agora = Date.now()) {
     return p(a) - p(b) || String(a.detectado_em).localeCompare(String(b.detectado_em)) || chaveVist(a).localeCompare(chaveVist(b));
   });
 }
+/* A BUSCA DA TELA (28/12/2026 — "um filtro para pesquisar pelo
+   endereço"). Cada palavra digitada tem de aparecer em algum lugar de
+   rua + número + bairro + município + OS; sem acento, em qualquer
+   ordem, e pedaço de palavra serve ("bened" acha SÃO BENEDITO).
+   NÚMERO é mais estrito, senão "benedito 9" casaria com qualquer OS
+   que tenha um 9: vale como começo do número da porta, como palavra
+   inteira do endereço ("RUA 3") ou, com 4 dígitos ou mais, como
+   pedaço do número da OS. */
+export function casaBusca(a, texto) {
+  const palavras = semAcento(texto).split(" ").filter(Boolean);
+  if (!palavras.length) return true;
+  const letras = semAcento([a.endereco, a.complemento, a.bairro, a.municipio].filter(Boolean).join(" "));
+  const pedacos = letras.split(/[^A-Z0-9]+/);
+  const porta = semAcento(a.numero), os = String(a.numero_os ?? "");
+  return palavras.every(p => /^\d+$/.test(p)
+    ? porta.startsWith(p) || pedacos.includes(p) || (p.length >= 4 && os.includes(p))
+    : letras.includes(p) || os.includes(p));
+}
+
 export function contar(lista) {
   const c = { pendente: 0, acatado: 0, vistoriado: 0, fechado: 0 };
   for (const a of lista) c[estadoDe(a)]++;

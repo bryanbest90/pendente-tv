@@ -59,4 +59,13 @@ t("corte: saiu 24/12 às 11:00 entra", V.depoisDoCorte({ competencia_em: "2026-1
 t("corte: a hora vale em qualquer fuso (14:00Z = 11:00 de SP)", V.depoisDoCorte({ competencia_em: "2026-12-24T14:00:00+00:00" }) === true && V.depoisDoCorte({ competencia_em: "2026-12-24T13:59:00+00:00" }) === false);
 t("corte: sem competência vale a hora em que o robô viu", V.depoisDoCorte({ detectado_em: "2026-12-25T08:00:00-03:00" }) === true && V.depoisDoCorte({ detectado_em: "2026-12-23T08:00:00-03:00" }) === false);
 t("corte: sem data nenhuma fica de fora", V.depoisDoCorte({}) === false);
+const e1 = { numero_os: "2652557979", endereco: "RUA SÃO BENEDITO", numero: "2", bairro: "CANTINHO DO CÉU", municipio: "SÃO PAULO" };
+t("busca: vazia casa com tudo", V.casaBusca(e1, "") && V.casaBusca(e1, "   "));
+t("busca: sem acento e em minúsculas", V.casaBusca(e1, "sao benedito"));
+t("busca: pedaço da palavra", V.casaBusca(e1, "bened"));
+t("busca: palavras fora de ordem, rua e bairro juntos", V.casaBusca(e1, "cantinho benedito"));
+t("busca: uma palavra que não existe derruba", V.casaBusca(e1, "benedito interlagos") === false);
+t("busca: pelo número da OS", V.casaBusca(e1, "2557979"));
+t("busca: rua + número da porta", V.casaBusca(e1, "benedito 2") && V.casaBusca(e1, "benedito 9") === false);
+t("busca: número solto na rua (RUA 3) casa como palavra", V.casaBusca({ numero_os: "1", endereco: "RUA 3", numero: "50" }, "rua 3") && V.casaBusca({ numero_os: "1", endereco: "RUA 3", numero: "50" }, "rua 5"));
 console.log(falhou ? `\n❌ ${falhou} falha(s)` : "\n✅ PASSOU"); process.exit(falhou ? 1 : 0);

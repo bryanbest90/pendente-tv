@@ -3,7 +3,7 @@
    O que é usado por mais de uma tela mora no src/nucleo.jsx.
    ════════════════════════════════════════════════════════════ */
 import { useState, useCallback, useRef, useMemo, useEffect } from "react";
-import { RESULTADOS, VEICULOS, chaveVist, estadoDe, aguardando, restaDe, ordenar, contar, paraAnunciar, linhaDaNota, juntarNota, tagsComVeiculo, linhaDaCarteira, temLinhaDeVistoria, lerVistorias, acatar, concluir, lerFotos as lerFotosVist, assinarFotos as assinarFotosVist, subirFoto as subirFotoVist, apagarFoto as apagarFotoVist, situacaoPush, ligarPush, desligarPush, ehIOS } from "../vistoria.js";
+import { RESULTADOS, VEICULOS, chaveVist, estadoDe, aguardando, restaDe, ordenar, contar, paraAnunciar, linhaDaNota, juntarNota, tagsComVeiculo, linhaDaCarteira, temLinhaDeVistoria, lerVistorias, acatar, concluir, lerFotos as lerFotosVist, assinarFotos as assinarFotosVist, subirFoto as subirFotoVist, apagarFoto as apagarFotoVist, situacaoPush, ligarPush, desligarPush, ehIOS, casaBusca } from "../vistoria.js";
 import { horaRobo } from "../robos.js";
 import {
   FONTE_UI, numStyle, C, A, idDaSessao, corDaTag, NOTA_REG, notaCache, carregarNotas, acharNota,
@@ -424,7 +424,12 @@ export function VistoriaTela({vist,roboParado,sess,rows,particular,aoFechar,aoSa
      com o nome de quem acatou. É trava de TELA: pelo banco a lista é a
      mesma para toda conta liberada. */
   const meuId=idDaSessao(sess);
-  const lista=useMemo(()=>ordenar(vist.lista).filter(a=>!(particular&&estadoDe(a)==="acatado"&&String(a.acatado_por||"")!==String(meuId||"-"))),[vist.lista,particular,meuId]);
+  const todos=useMemo(()=>ordenar(vist.lista).filter(a=>!(particular&&estadoDe(a)==="acatado"&&String(a.acatado_por||"")!==String(meuId||"-"))),[vist.lista,particular,meuId]);
+  /* A busca vale para as TRÊS abas de uma vez, e os números das abas a
+     acompanham: é o que diz em qual aba o endereço procurado está. */
+  const [busca,setBusca]=useState("");
+  const buscando=!!busca.trim();
+  const lista=useMemo(()=>buscando?todos.filter(a=>casaBusca(a,busca)):todos,[todos,busca,buscando]);
   const c=useMemo(()=>contar(lista),[lista]);
   const chaveOs=useMemo(()=>lista.map(a=>a.numero_os).sort().join(","),[lista]);
 
@@ -462,6 +467,12 @@ export function VistoriaTela({vist,roboParado,sess,rows,particular,aoFechar,aoSa
           {FILTROS.map(([id,nome,n])=><button key={id} onClick={()=>setFiltro(id)} style={{flex:1,minHeight:42,borderRadius:8,cursor:"pointer",fontFamily:FONTE_UI,fontSize:14,fontWeight:700,
             border:"1px solid "+(filtro===id?C.accent:C.border),background:filtro===id?C.accentBg:"transparent",color:filtro===id?C.accent:C.textMuted}}>{nome} <span style={numStyle}>{n}</span></button>)}
         </div>
+        <div style={{maxWidth:760,margin:"0 auto",padding:"0 14px 10px",display:"flex",gap:8,alignItems:"center"}}>
+          <input data-vist-busca value={busca} onChange={e=>setBusca(e.target.value)} placeholder="🔎 Buscar pela rua, bairro ou OS" autoComplete="off" enterKeyHint="search"
+            style={{flex:1,minWidth:0,minHeight:42,boxSizing:"border-box",borderRadius:8,padding:"0 12px",fontSize:16,fontFamily:FONTE_UI,
+              background:C.card,color:C.text,border:"1px solid "+(buscando?C.accent:C.border),outline:"none"}}/>
+          {buscando&&<button data-vist-busca-limpar onClick={()=>setBusca("")} title="Limpar a busca" style={{minHeight:42,minWidth:42,borderRadius:8,cursor:"pointer",background:"transparent",border:"1px solid "+C.border,color:C.textMuted,fontSize:15,fontFamily:FONTE_UI}}>✕</button>}
+        </div>
       </div>
       <div style={{maxWidth:760,margin:"0 auto",padding:"12px 14px 40px",display:"flex",flexDirection:"column",gap:10}}>
         {podeAgir&&!vist.teste&&!vist.semEstado&&<SinoVistoria/>}
@@ -472,9 +483,10 @@ export function VistoriaTela({vist,roboParado,sess,rows,particular,aoFechar,aoSa
         {aviso&&<div data-aviso-vist onClick={()=>setAviso("")} style={{padding:"10px 12px",borderRadius:6,fontSize:14,fontWeight:700,background:C.amberBg||C.redBg,border:"1px solid "+(C.amber||C.red),color:C.amber||C.red,cursor:"pointer"}}>{aviso} <span style={{fontWeight:400,opacity:.8}}>· a lista foi atualizada · toque para fechar</span></div>}
         {erroFotos&&<div style={{padding:"8px 10px",borderRadius:6,fontSize:13,background:C.redBg,border:"1px solid "+C.redBorder,color:C.red}}>{erroFotos}</div>}
         {!vist.lido&&!vist.erro&&<div style={{padding:24,textAlign:"center",color:C.textMuted}}>Lendo os vazamentos…</div>}
-        {vist.lido&&!visiveis.length&&<div style={{padding:32,textAlign:"center",color:C.textMuted,fontSize:15}}>{filtro==="aguardando"?"Nenhum vazamento aguardando vistoria.":"Nenhuma vistoria feita nos últimos 3 dias."}</div>}
+        {vist.lido&&!visiveis.length&&buscando&&<div data-vist-busca-vazia style={{padding:32,textAlign:"center",color:C.textMuted,fontSize:15}}>Nenhum serviço com “{busca.trim()}” nesta aba.{lista.length?" Veja os números das outras abas, em cima.":""}</div>}
+        {vist.lido&&!visiveis.length&&!buscando&&<div style={{padding:32,textAlign:"center",color:C.textMuted,fontSize:15}}>{filtro==="aguardando"?"Nenhum vazamento aguardando vistoria.":"Nenhuma vistoria feita nos últimos 3 dias."}</div>}
         {visiveis.map(a=><VistoriaCartao key={chaveVist(a)} a={a} fotos={fotosDe(a)} urls={urls} podeAgir={podeAgir} semEstado={vist.semEstado} teste={vist.teste} sess={sess} rows={rows} aoMudar={aoMudar} aoAcatar={()=>{setAviso("");setFiltro("acatado");}} aoAviso={setAviso}/>)}
-        {c.fechado>0&&filtro==="aguardando"&&<div style={{fontSize:12,color:C.textDim,textAlign:"center",marginTop:6}}>{c.fechado} saíram da lista do GEOCALL sem vistoria e não aparecem aqui.</div>}
+        {c.fechado>0&&filtro==="aguardando"&&!buscando&&<div style={{fontSize:12,color:C.textDim,textAlign:"center",marginTop:6}}>{c.fechado} saíram da lista do GEOCALL sem vistoria e não aparecem aqui.</div>}
       </div>
     </div>
   );
