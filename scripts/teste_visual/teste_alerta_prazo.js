@@ -65,7 +65,7 @@ async function abrir(b,{rows=ROWS,emRua=EM_RUA,falha=false}={}){
     const t=await faixa(page).innerText();
     ok(/1 serviço vence hoje e não saiu com equipe/.test(t)&&/outros 1 que vencem hoje estão com equipe/.test(t),'o texto diz 1 sem equipe e 1 com: '+t.replace(/\s+/g,' ').slice(0,120));
     await faixa(page).click(); await page.locator('[data-alerta-lista]').waitFor();
-    const linhas=await page.locator('[data-linha-alerta]').evaluateAll(els=>els.map(e=>e.getAttribute('data-linha-alerta')+':'+e.children[2].innerText+':'+e.children[1].innerText));
+    const linhas=await page.locator('[data-linha-alerta]').evaluateAll(els=>els.map(e=>e.getAttribute('data-linha-alerta')+':'+e.children[3].innerText+':'+e.children[1].innerText));
     ok(linhas.join('|')==='sem:S1:sem equipe|com:C1:EQUIPE DO JOAO','a lista traz o sem equipe primeiro e o nome da equipe de quem tem: '+linhas.join('|'));
     const [dl]=await Promise.all([page.waitForEvent('download'),page.locator('[data-alerta-planilha]').click()]);
     ok(/^vencem_hoje_\d{4}-\d{2}-\d{2}\.xlsx$/.test(dl.suggestedFilename()),'a planilha baixa: '+dl.suggestedFilename());
@@ -99,6 +99,26 @@ async function abrir(b,{rows=ROWS,emRua=EM_RUA,falha=false}={}){
   { const {page}=await abrir(b,{emRua:[...EM_RUA,{numero_os:"S1",tss:"",equipe:"EQUIPE B"}]});
     const t=await faixa(page).innerText();
     ok(await faixa(page).getAttribute('data-alerta-sem')==='0'&&/Os 2 serviços que vencem hoje estão com equipe/.test(t),'faixa sem alarme (o S1 casou pela OS, o resumo veio sem o serviço): '+t.replace(/\s+/g,' ').slice(0,90));
+    await page.context().close(); }
+
+  console.log('\nF) a carteira diz que uma equipe já admitiu o serviço (28/12, OS 26119862301)');
+  { // De manhã a OS saiu como vazamento; a equipe abriu a etapa CAVALETE VAZANDO, admitiu e executou.
+    const cav={...mk("K1",6,5),"TSS":"CAVALETE VAZANDO","Status da OS":"OS Admitida","Causa Resultado":"REPARO DE CAVALETE","Data Fim Execução":br(new Date())};
+    const rep={...mk("K2",8,6),"TSS":"CAVALETE VAZANDO","Status da OS":"Planejável"};
+    const regua=[...REGUA,{cod_tss:2,tss:"CAVALETE VAZANDO",tss_busca:"CAVALETE VAZANDO",indicador:"ISAPa",prazo:1,tipo_prazo:"DC"}];
+    REGUA.push(regua[1]);
+    const {page,erros}=await abrir(b,{rows:[cav,rep],emRua:[{numero_os:"K1",tss:VAZ,equipe:"EQUIPE DO ANTONIO"},{numero_os:"K2",tss:VAZ,equipe:"EQUIPE DA MARIA"}]});
+    REGUA.pop();
+    ok(await faixa(page).getAttribute('data-alerta-sem')==='1','só 1 sem equipe: a admitida não é acusada');
+    await faixa(page).click(); await page.locator('[data-alerta-lista]').waitFor();
+    const k1=page.locator('[data-linha-alerta]').filter({hasText:'K1'}), k2=page.locator('[data-linha-alerta]').filter({hasText:'K2'});
+    ok(await k1.getAttribute('data-linha-alerta')==='com','a admitida aparece como COM equipe');
+    const t1=(await k1.innerText()).replace(/\s+/g,' ');
+    ok(/EQUIPE DO ANTONIO/.test(t1)&&/admitid/i.test(t1)&&/REPARO DE CAVALETE/.test(t1),'com a equipe que saiu com a OS, "admitida" e a baixa: '+t1.slice(0,150));
+    const t2=(await k2.innerText()).replace(/\s+/g,' ');
+    ok(await k2.getAttribute('data-linha-alerta')==='sem'&&/sem equipe/.test(t2)&&/EQUIPE DA MARIA/.test(t2)&&/outro serviço/.test(t2),'a que está parada continua sem equipe, e diz com quem a OS saiu por outro serviço: '+t2.slice(0,150));
+    ok(await page.locator('[data-alerta-situacao]').count()===2&&/OS Admitida/.test(await k1.locator('[data-alerta-situacao]').innerText()),'cada linha mostra a situação no GEOCALL');
+    ok(erros.length===0,'sem erro na página'+(erros.length?': '+erros[0]:''));
     await page.context().close(); }
 
   await b.close();

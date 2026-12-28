@@ -60,5 +60,38 @@ console.log("\n3. bordas");
   const semTags = alertaDeHoje({ rows, emRua, agoraMs: AGORA, ctx });
   ok(semTags.travados === 0, "sem leitor de etiquetas não inventa impedimento"); }
 
+console.log("\n4. o que a própria carteira diz (28/12: OS 26119862301, acusada como sem equipe)");
+{ // De manhã a OS saiu como VAZAMENTO com a EQ E. Às 10:55 a equipe viu que era outro serviço, abriu
+  // a etapa CAVALETE VAZANDO na mesma OS, admitiu e executou. O plano das 08:30 não tem esse serviço.
+  const reg2 = new Map([...regua, ["CAVALETE VAZANDO", { prazo: 0, tipo_prazo: "DC" }]]);
+  const c2 = { ...ctx, regua: reg2 };
+  const l2 = (os, tss, comp, extra) => { const total = (reg2.get(norm(tss)).prazo + 1) * 1440;
+    return { "Número OS": os, TSS: tss, "Família": "F", "Data de Competência": comp, __regua: "IDG",
+      "Tempo Residual": textoResidual(total - Math.floor((AGORA - dataBR(comp)) / 60000)), ...extra }; };
+  const rows2 = [
+    l2("8", "CAVALETE VAZANDO", "27/12/2026 16:03", { "Status da OS": "OS Admitida", "Causa Resultado": "REPARO DE CAVALETE", "Data Fim Execução": "28/12/2026 11:01" }),
+    l2("9", "VAZAMENTO DE ÁGUA", "27/12/2026 17:00", { "Status da OS": "OS Admitida" }),                 // admitida, e a OS nem está no plano
+    l2("10", "VAZAMENTO DE ÁGUA", "27/12/2026 18:00", { "Status da OS": "Despachada" }),                 // só despachada, fora do plano
+    l2("11", "REPOR ASFALTO", "22/12/2026 19:00", { "Status da OS": "Planejável" }),                     // a OS saiu com OUTRO serviço e este está parado
+    l2("12", "VAZAMENTO DE ÁGUA", "27/12/2026 20:00", { "Status da OS": "Reprogramável", "Causa Resultado": "FIM DO DIA", "Data Fim Execução": "28/12/2026 09:40" }),
+  ];
+  const er2 = [ { numero_os: "8", tss: "VAZAMENTO DE AGUA NO PASSEIO", equipe: "EQ E" },
+                { numero_os: "11", tss: "VAZAMENTO DE AGUA", equipe: "EQ F" } ];
+  const a = alertaDeHoje({ rows: rows2, emRua: er2, agoraMs: AGORA, ctx: c2 });
+  const de = os => a.vencem.find(x => x.r["Número OS"] === os);
+  ok(a.comEquipe.map(x => x.r["Número OS"]).join() === "8,9", "admitida por uma equipe conta como COM equipe: 8 e 9", a.comEquipe?.map(x => x.r["Número OS"]));
+  ok(a.semEquipe.map(x => x.r["Número OS"]).join() === "10,11,12", "sem equipe: 10 (só despachada), 11 e 12", a.semEquipe?.map(x => x.r["Número OS"]));
+  ok(de("8").admitida === true && de("8").quem === "EQ E", "a 8 mostra a equipe que saiu com a OS de manhã (EQ E)", [de("8").admitida, de("8").quem]);
+  ok(de("8").baixa && de("8").baixa.resultado === "REPARO DE CAVALETE" && de("8").baixa.quando === "28/12 11:01", "e a baixa que já tem: REPARO DE CAVALETE, 28/12 11:01", de("8").baixa);
+  ok(de("9").admitida === true && de("9").quem === null, "a 9 está admitida e eu não sei por qual equipe (não invento nome)", de("9").quem);
+  ok(de("10").situacao === "Despachada" && de("10").com === false, "a 10 leva a situação do GEOCALL (Despachada) e continua sem equipe", [de("10").situacao, de("10").com]);
+  ok(de("11").com === false && de("11").daOS && de("11").daOS.equipe === "EQ F" && de("11").daOS.tss === "VAZAMENTO DE AGUA", "a 11 continua sem equipe, mas diz com quem a OS saiu e por qual serviço", de("11").daOS);
+  ok(de("12").com === false && de("12").baixa.resultado === "FIM DO DIA", "a 12 voltou hoje (FIM DO DIA): sem equipe, com a baixa à vista", de("12").baixa);
+  ok(de("9").baixa === null && de("9").daOS === null, "sem resultado não há baixa; fora do plano não há 'saiu com'");
+  const semDataFim = alertaDeHoje({ rows: [l2("13", "VAZAMENTO DE ÁGUA", "27/12/2026 20:00", { "Status da OS": "Despachada", "Data Fim Execução": "28/12/2026 23:59" })], emRua: er2, agoraMs: AGORA, ctx: c2 });
+  ok(semDataFim.vencem[0].baixa === null, "Data Fim sem resultado não é baixa (no relatório ela vem cheia de 23:59 de planejamento)", semDataFim.vencem[0].baixa);
+  const s = alertaDeHoje({ rows: rows2, emRua: [], agoraMs: AGORA, ctx: c2 });
+  ok(s.estado === "semResumo" && s.semEquipe === null && s.vencem.find(x => x.r["Número OS"] === "8").admitida === true, "sem o resumo continua sem acusar ninguém, e a admitida continua marcada"); }
+
 console.log(falhas ? `\n❌ ${falhas} FALHA(S)` : "\n✅ PASSOU");
 process.exit(falhas ? 1 : 0);

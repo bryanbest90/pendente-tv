@@ -2155,9 +2155,50 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   nova). O que já venceu não entra: o alerta é do que ainda dá para
   salvar. **Nada vencendo hoje, a faixa não existe.**
 
-  **"COM EQUIPE" casa pelo par (OS + serviço).** Quando o resumo veio
-  SEM o serviço, casa só pela OS — na dúvida, não acusar. Equipe que
-  saiu com OUTRO serviço da mesma OS não conta.
+  **"COM EQUIPE" SÃO DUAS FONTES, E BASTA UMA** (a segunda entrou no
+  mesmo dia, por correção dele — ver abaixo):
+  1. o serviço está no Resumo do Dia. Casa pelo par (OS + serviço);
+     quando o resumo veio SEM o serviço, casa só pela OS — na dúvida,
+     não acusar;
+  2. **a carteira diz que uma equipe o admitiu** (`Status da OS` = "OS
+     Admitida"). A carteira é relida de hora em hora; o resumo é das
+     08:30 e não sabe do que houve depois.
+
+  Equipe que saiu com OUTRO serviço da mesma OS continua não contando
+  (a reposição não é o vazamento), mas a linha DIZ com quem a OS saiu
+  e por qual serviço.
+
+  **A PRIMEIRA LISTA DE VERDADE ACUSOU UM SERVIÇO JÁ FEITO.** *(Bryan,
+  28/12/2026, 15:30, com três prints: "mostra que não está com ninguém,
+  porém ela já foi até admitida por uma equipe".)* OS 26119862301: de
+  manhã saiu como VAZAMENTO DE ÁGUA NO PASSEIO com a equipe do Antonio
+  Erenildo; às 10:55 a equipe baixou "TRATA-SE DE OUTRO SERVIÇO", abriu
+  pelo PDA a etapa CAVALETE VAZANDO na mesma OS e a executou às 11:01
+  (REPARO DE CAVALETE). O plano das 08:30 só conhecia o vazamento, o
+  par não casou, e eu só olhava o plano. **Serviço que nasce durante o
+  dia numa OS que já está na rua é rotina, não exceção** — e é o caso
+  em que o resumo das 08:30 nunca vai servir.
+
+  A lista ganhou a coluna **Situação** (o `Status da OS` de cada linha)
+  e uma linha miúda embaixo da equipe: "admitida por equipe no GEOCALL
+  · já tem baixa: REPARO DE CAVALETE · 28/12 11:01", ou "a OS saiu com
+  FULANO por outro serviço (…)". Admitida sem equipe conhecida aparece
+  como "equipe não identificada" — a carteira não traz o nome, e eu não
+  invento.
+
+  **"DESPACHADA" E "PLANEJADA" NÃO CONTAM SOZINHAS, e é pergunta feita
+  a ele.** Não sei se querem dizer "com equipe HOJE" ou "programada
+  para algum dia". A situação está escrita na linha para ele ver.
+  **Não passar a contá-las sem ele responder.**
+
+  **A `Data Fim Execução` DA CARTEIRA NÃO É PROVA DE EXECUÇÃO.** Medido
+  no relatório de verdade de 18/11 (4.919 linhas): 113 serviços
+  "Despachada" e 79 "Planejada" têm a data preenchida SEM resultado
+  nenhum, e 200 das 626 datas são 23:59 — é data de planejamento. A
+  baixa que a lista mostra é o `Causa Resultado`; a data só vai junto
+  dele. No mesmo relatório, "OS Admitida" eram 80 linhas, algumas
+  admitidas havia meses e nunca fechadas: **admitida quer dizer "uma
+  equipe pegou", não "pegou hoje".**
 
   **SEM O RESUMO DO DIA, A FAIXA NÃO ACUSA NINGUÉM.** Com o `em_rua`
   vazio todo serviço pareceria "sem equipe" — o engano do "fora da
@@ -2172,8 +2213,9 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   pedaço da carteira. **Só no polo** — o `em_rua` não tem a regional.
 
   **O que ele NÃO sabe, e a lista escreve:** serviço entregue a uma
-  equipe DEPOIS das 08:30 aparece como sem equipe até ser baixado. O
-  alerta diz "não saiu de manhã", não "ninguém vai fazer". As
+  equipe DEPOIS das 08:30 aparece como sem equipe até a equipe o
+  ADMITIR (a carteira da hora seguinte mostra). O alerta diz "não saiu
+  de manhã e ninguém admitiu", não "ninguém vai fazer". As
   etiquetas CONVIAS, GEOINFRA, LAJE e AGENDADO aparecem como
   impedimento, mas o serviço continua contado.
 
@@ -2187,9 +2229,14 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   faixa está certa com a carteira de verdade; alarme errado no celular
   é pior que alarme nenhum.**
 
-  **O que eu vi e o que não vi.** Vi: a conta com casos montados (13
-  verificações) e a tela num navegador, cinco cenários
-  (`teste_alerta_prazo.js`; sabotado com "sem resumo = ok", acusou 6).
+  **O que eu vi e o que não vi.** Vi: a conta com casos montados (24
+  verificações) e a tela num navegador, seis cenários
+  (`teste_alerta_prazo.js`; sabotado com "sem resumo = ok", acusou 6;
+  sabotado tirando a admitida, acusou 4). O caso dele eu vi pelas
+  prints do GEOCALL, não pelo `em_rua` do banco. **Eu tinha publicado
+  só com dado de mentira, e o relatório de verdade de 18/11 estava nos
+  arquivos que ele já tinha mandado** — abrir um relatório real antes
+  de escolher a regra teria mostrado a coluna `Status da OS`.
   **Não vi: a carteira e o `em_rua` de verdade** — quantos aparecem
   por dia, e se o serviço do resumo casa com o da carteira (um vem do
   Resumo do Dia, o outro do pendente; a comparação é sem acento e sem

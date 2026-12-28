@@ -1856,10 +1856,15 @@ export function AlertaPrazo({rows,updatedAt,unidadeLabel}){
   const lista=sabe?[...al.semEquipe,...al.comEquipe]:al.vencem;
   const unidadeDe=r=>UNITS.find(u=>u.atc===Number(r["ATC"]))?.label||String(r["ATC"]||"");
   const enderecoDe=r=>`${String(r["Endereço"]||"").trim()}, ${r["Número"]??""}${r["Complemento"]?" - "+String(r["Complemento"]).trim():""}`;
-  const equipeTxt=x=>!sabe?"não sei":x.equipe||"sem equipe";
+  // O nome que vai na coluna Equipe. A admitida sem nome conhecido não ganha nome inventado.
+  const equipeTxt=x=>x.quem||(x.admitida?"equipe não identificada":!sabe?"não sei":"sem equipe");
+  // A linha miúda embaixo: por que está com equipe, ou com quem a OS saiu.
+  const notaDe=x=>[x.admitida?"admitida por equipe no GEOCALL":"",
+    x.baixa?`${x.admitida?"já tem baixa":"última baixa"}: ${x.baixa.resultado}${x.baixa.quando?" · "+x.baixa.quando:""}`:"",
+    !x.com&&x.daOS?`a OS saiu com ${x.daOS.equipe} por outro serviço${x.daOS.tss?" ("+x.daOS.tss+")":""}`:""].filter(Boolean).join(" · ");
   const baixar=async()=>{
     const XLSX=await lerXLSX();
-    const linhas=lista.map(x=>({"Vence às":dataHoraBR(x.viraMs),"Equipe":equipeTxt(x),"Impedimento":x.travas.join(", "),
+    const linhas=lista.map(x=>({"Vence às":dataHoraBR(x.viraMs),"Equipe":equipeTxt(x),"Situação no GEOCALL":x.situacao,"Observação":notaDe(x),"Impedimento":x.travas.join(", "),
       "OS":x.r["Número OS"],"Serviço":x.r["TSS"],"Família":x.r["Família"],"Endereço":enderecoDe(x.r),"Bairro":x.r["Bairro"],
       "Município":x.r["Município"],"Unidade":unidadeDe(x.r),"Prazo de":x.regua==="IDG"?"contrato":"GEOCALL (hora aproximada)","Falta agora":x.r["Tempo Residual"]}));
     const wb=XLSX.utils.book_new();
@@ -1881,7 +1886,7 @@ export function AlertaPrazo({rows,updatedAt,unidadeLabel}){
         <div style={{padding:"14px 20px",borderBottom:`1px solid ${C.border}`,display:"flex",alignItems:"center",justifyContent:"space-between",gap:12,flexShrink:0}}>
           <div>
             <div style={{fontSize:16,fontWeight:700}}>Vencem hoje <span style={{fontSize:12,fontWeight:600,color:C.accent,marginLeft:6}}>{unidadeLabel}</span></div>
-            <div style={{fontSize:12,color:C.textDim,marginTop:2}}>Estão no prazo agora e viram fora do prazo até as 23:59 de hoje, se ninguém executar. "Com equipe" é quem saiu no Resumo do Dia das 08:30 — serviço entregue a uma equipe depois disso aparece como sem equipe.</div>
+            <div style={{fontSize:12,color:C.textDim,marginTop:2}}>Estão no prazo agora e viram fora do prazo até as 23:59 de hoje, se ninguém executar. "Com equipe" é quem saiu no Resumo do Dia das 08:30 ou já foi admitido por uma equipe no GEOCALL (pela carteira, relida de hora em hora). Serviço entregue a uma equipe depois das 08:30 e ainda não admitido aparece como sem equipe.</div>
           </div>
           <div style={{display:"flex",gap:8,flexShrink:0}}>
             <button data-alerta-planilha onClick={baixar} style={{padding:"6px 14px",borderRadius:8,fontSize:12,fontWeight:700,cursor:"pointer",border:`1px solid ${A(C.green,"66")}`,background:"transparent",color:C.green,whiteSpace:"nowrap"}}>⤓ Planilha ({lista.length})</button>
@@ -1892,12 +1897,14 @@ export function AlertaPrazo({rows,updatedAt,unidadeLabel}){
           {!sabe&&<div data-alerta-nao-sei style={{fontSize:13,color:C.amber,marginBottom:12}}>{falha?"Não consegui ler o Resumo do Dia.":al.estado==="cedo"?"O Resumo do Dia sai às 08:30.":al.estado==="lendo"?"Lendo o Resumo do Dia…":"O Resumo do Dia de hoje não chegou."} A lista abaixo é a de todos os que vencem hoje, sem dizer quem está com equipe.</div>}
           {sabe&&al.aproximados>0&&<div style={{fontSize:11.5,color:C.textDim,marginBottom:10}}>{al.aproximados} dos sem equipe estão fora da régua do contrato (o <b style={{color:C.textMuted}}>G</b>): a hora deles sai do prazo do GEOCALL e é aproximada.</div>}
           <table style={{width:"100%",borderCollapse:"collapse"}}>
-            <thead><tr><th style={th}>Vence às</th><th style={th}>Equipe</th><th style={th}>OS</th><th style={th}>Serviço</th><th style={th}>Endereço</th><th style={th}>Bairro</th><th style={th}>Unidade</th><th style={th}>Etiquetas</th></tr></thead>
-            <tbody>{lista.map((x,i)=>{const solto=sabe&&!x.equipe;
-              return <tr key={i} data-linha-alerta={!sabe?"nao-sei":solto?"sem":"com"}>
+            <thead><tr><th style={th}>Vence às</th><th style={th}>Equipe</th><th style={th}>Situação</th><th style={th}>OS</th><th style={th}>Serviço</th><th style={th}>Endereço</th><th style={th}>Bairro</th><th style={th}>Unidade</th><th style={th}>Etiquetas</th></tr></thead>
+            <tbody>{lista.map((x,i)=>{const solto=sabe&&!x.com, nota=notaDe(x), certo=x.com&&(sabe||x.admitida);
+              return <tr key={i} data-linha-alerta={certo?"com":!sabe?"nao-sei":"sem"}>
                 <td style={{...td,...numStyle,fontWeight:700,whiteSpace:"nowrap",color:solto?C.red:C.amber}}>{hora(x.viraMs)}
                   {x.regua!=="IDG"&&<span title="Fora da régua do contrato: hora calculada pelo prazo do GEOCALL, aproximada" style={{marginLeft:5,fontSize:9,color:C.textDim,verticalAlign:"super"}}>G</span>}</td>
-                <td style={{...td,fontWeight:700,whiteSpace:"nowrap",color:!sabe?C.textDim:solto?C.red:C.green}}>{equipeTxt(x)}</td>
+                <td style={{...td,fontWeight:700,color:certo?C.green:!sabe?C.textDim:C.red}}><span style={{whiteSpace:"nowrap"}}>{equipeTxt(x)}</span>
+                  {nota&&<div data-alerta-nota style={{fontSize:10.5,fontWeight:500,color:C.textDim,marginTop:2,lineHeight:1.35}}>{nota}</div>}</td>
+                <td data-alerta-situacao style={{...td,color:x.admitida?C.green:C.textMuted,whiteSpace:"nowrap"}}>{x.situacao}</td>
                 <td style={{...td,...numStyle,fontWeight:600,color:C.accent,whiteSpace:"nowrap"}}>{x.r["Número OS"]}</td>
                 <td style={{...td,maxWidth:230,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}} title={x.r["TSS"]}>{x.r["TSS"]}</td>
                 <td style={td}>{enderecoDe(x.r)}</td>
