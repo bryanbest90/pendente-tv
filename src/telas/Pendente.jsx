@@ -5,13 +5,15 @@
 import React, { useState, useCallback, useRef, useMemo, useEffect } from "react";
 import { tempo } from "../prazo.js";
 import { projetar, dataHoraBR, paraCampo } from "../projecao.js";
+import { alertaDeHoje } from "../alertaPrazo.js";
 import { XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Area, ComposedChart, Bar as RBar, Line as RLine } from "recharts";
 import { SUPABASE_URL, HEADERS, authHeaders } from "../supabase.js";
 import {
   lerXLSX, fetch, SessaoCtx, TSS_PARA_GRUPO, SUB_POR_FAMILIA, FONTE_UI, FONTE_NUM, numStyle, RAIO,
   familiaTssVisivel, VALID_ATCS, UNITS, norm, osKey, isGloballyExcludedTss, C, A, fetchDiarioOS,
   REGUA_ISAP, dataBR, fetchEntradasDoPeriodo, fmtDiaShort, fmtDiaFull, COR_NOTA, diaISO,
-  minutosResiduais, SummaryCard, Check, dateInputStyle, btnTiny, ICONE_ABA, Icone, matchGasStreet
+  minutosResiduais, SummaryCard, Check, dateInputStyle, btnTiny, ICONE_ABA, Icone, matchGasStreet,
+  acharNota, fmtISO
 } from "../nucleo.jsx";
 import { OSModal } from "./OSModal.jsx";
 
@@ -1784,6 +1786,130 @@ export function ProjecaoModal({rows,updatedAt,unidadeLabel,filtrado,onClose}){
       </div>
     </div>
   </div>;
+}
+
+/* ══════════════════════════════════════════════════════════
+   O ALERTA "VENCE HOJE E NINGUÉM SAIU COM ELE"      (28/12/2026)
+   (Bryan: "gostei das ideias 2, 3 e 4, pode aplicar elas".)
+
+   Uma faixa em cima do painel da Pendente, e a lista ao clicar. A
+   conta é do src/alertaPrazo.js; aqui é só ler o Resumo do Dia
+   (`em_rua` de hoje) e desenhar.
+
+   · O resumo é relido quando a carteira muda (`updatedAt`) e de 10 em
+     10 minutos; a conta é refeita a cada minuto, porque o prazo anda.
+   · Falha ao ler o resumo NÃO vira "ninguém saiu": a faixa diz que não
+     conseguiu ler. Resumo vazio também não acusa ninguém (ver o
+     arquivo da conta).
+   · Só no polo: o `em_rua` não tem a regional. */
+async function lerEmRuaDeHoje(){
+  const dia=fmtISO(new Date()), out=[];
+  for(let de=0;;de+=1000){
+    const r=await fetch(SUPABASE_URL+`/rest/v1/em_rua?dia=eq.${dia}&select=numero_os,tss,equipe&order=equipe.asc,numero_os.asc,tss.asc`,
+      {headers:{...HEADERS,"Range":de+"-"+(de+999)}});
+    if(!r.ok&&r.status!==206) throw new Error("HTTP "+r.status);
+    const d=await r.json();
+    if(!Array.isArray(d)||!d.length) break;
+    out.push(...d);
+    if(d.length<1000) break;
+  }
+  return out;
+}
+export function AlertaPrazo({rows,updatedAt,unidadeLabel}){
+  const [emRua,setEmRua]=useState(null);
+  const [falha,setFalha]=useState(false);
+  const [agora,setAgora]=useState(()=>Date.now());
+  const [aberto,setAberto]=useState(false);
+  useEffect(()=>{let vivo=true;
+    const ler=async()=>{ try{ const d=await lerEmRuaDeHoje(); if(vivo){setEmRua(d);setFalha(false);} }catch{ if(vivo) setFalha(true); } };
+    ler(); const id=setInterval(ler,10*60000);
+    return()=>{vivo=false;clearInterval(id);};
+  },[updatedAt]);
+  useEffect(()=>{const id=setInterval(()=>setAgora(Date.now()),60000);return()=>clearInterval(id);},[]);
+  useEffect(()=>{if(!aberto)return;const esc=e=>{if(e.key==="Escape")setAberto(false);};
+    window.addEventListener("keydown",esc);return()=>window.removeEventListener("keydown",esc);},[aberto]);
+
+  const al=useMemo(()=>{
+    const gravada=Date.parse(updatedAt||"");
+    return alertaDeHoje({rows,emRua,agoraMs:agora,
+      ctx:{regua:REGUA_ISAP,norm,dataBR,gravadaMs:Number.isFinite(gravada)?gravada:agora},
+      tagsDe:r=>{const n=acharNota(r["Número OS"],r["TSS"]);return n?[...(n.tags||[]),...(n.herdadas||[])]:[];}});
+  },[rows,emRua,agora,updatedAt]);
+
+  const n=al.vencem.length;
+  if(!n) return null;                       // nada vence hoje: a faixa não existe
+  const hora=ms=>dataHoraBR(ms).slice(11);
+  const sabe=al.estado==="ok"&&!falha;
+  const sem=sabe?al.semEquipe.length:null;
+  const grave=sabe&&sem>0;
+  const cor=grave?C.red:sabe?C.green:C.amber;
+  const texto=falha?<>⏰ <b>{n}</b> {n===1?"serviço vence":"serviços vencem"} hoje. Não consegui ler o Resumo do Dia, então não sei quais estão com equipe.</>
+    :al.estado==="lendo"?<>⏰ <b>{n}</b> {n===1?"serviço vence":"serviços vencem"} hoje. Lendo quem saiu com equipe…</>
+    :al.estado==="cedo"?<>⏰ <b>{n}</b> {n===1?"serviço vence":"serviços vencem"} hoje. O resumo de quem saiu com equipe chega às 08:30.</>
+    :al.estado==="semResumo"?<>⏰ <b>{n}</b> {n===1?"serviço vence":"serviços vencem"} hoje, e o Resumo do Dia de hoje não chegou: não sei quais estão com equipe.</>
+    :sem>0?<>⏰ <b>{sem}</b> {sem===1?"serviço vence hoje e não saiu":"serviços vencem hoje e não saíram"} com equipe
+        {al.travados>0&&<span style={{fontWeight:400}}> ({al.travados} com impedimento)</span>}
+        <span style={{fontWeight:400}}> · o primeiro às {hora(al.semEquipe[0].viraMs)}</span>
+        {al.comEquipe.length>0&&<span style={{fontWeight:400,color:C.textMuted}}> · outros {al.comEquipe.length} que vencem hoje estão com equipe</span>}</>
+    :<>✓ {n===1?"O serviço que vence hoje está":`Os ${n} serviços que vencem hoje estão`} com equipe.</>;
+
+  const lista=sabe?[...al.semEquipe,...al.comEquipe]:al.vencem;
+  const unidadeDe=r=>UNITS.find(u=>u.atc===Number(r["ATC"]))?.label||String(r["ATC"]||"");
+  const enderecoDe=r=>`${String(r["Endereço"]||"").trim()}, ${r["Número"]??""}${r["Complemento"]?" - "+String(r["Complemento"]).trim():""}`;
+  const equipeTxt=x=>!sabe?"não sei":x.equipe||"sem equipe";
+  const baixar=async()=>{
+    const XLSX=await lerXLSX();
+    const linhas=lista.map(x=>({"Vence às":dataHoraBR(x.viraMs),"Equipe":equipeTxt(x),"Impedimento":x.travas.join(", "),
+      "OS":x.r["Número OS"],"Serviço":x.r["TSS"],"Família":x.r["Família"],"Endereço":enderecoDe(x.r),"Bairro":x.r["Bairro"],
+      "Município":x.r["Município"],"Unidade":unidadeDe(x.r),"Prazo de":x.regua==="IDG"?"contrato":"GEOCALL (hora aproximada)","Falta agora":x.r["Tempo Residual"]}));
+    const wb=XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(linhas),"Vencem hoje");
+    XLSX.writeFile(wb,`vencem_hoje_${fmtISO(new Date())}.xlsx`);
+  };
+  const td={padding:"7px 10px",borderBottom:`1px solid ${C.border}`,fontSize:12};
+  const th={padding:"6px 10px",fontSize:11,fontWeight:600,color:C.textDim,textAlign:"left",borderBottom:`1px solid ${C.border}`,position:"sticky",top:0,background:C.card};
+
+  return <>
+    <button data-alerta-prazo={al.estado} data-alerta-sem={sem??""} onClick={()=>setAberto(true)}
+      title="Serviços que estão no prazo agora e vencem até as 23:59 de hoje. Clique para ver a lista."
+      style={{display:"block",width:"100%",textAlign:"left",cursor:"pointer",margin:"0 0 12px",padding:"9px 14px",borderRadius:10,fontFamily:FONTE_UI,
+        fontSize:13,fontWeight:700,lineHeight:1.45,color:cor,background:grave?C.redBg:sabe?"transparent":C.amberBg,border:`1px solid ${A(cor,"66")}`}}>
+      {texto} <span style={{fontWeight:600,textDecoration:"underline",marginLeft:4}}>ver</span>
+    </button>
+    {aberto&&<div onClick={()=>setAberto(false)} style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.7)",zIndex:1000,display:"flex",alignItems:"center",justifyContent:"center",padding:16,backdropFilter:"blur(4px)"}}>
+      <div data-alerta-lista onClick={e=>e.stopPropagation()} style={{background:C.card,borderRadius:16,border:`1px solid ${A(cor,"44")}`,width:"100%",maxWidth:1180,maxHeight:"90vh",display:"flex",flexDirection:"column",overflow:"hidden",animation:"modalIn 0.2s ease",fontFamily:FONTE_UI,color:C.text}}>
+        <div style={{padding:"14px 20px",borderBottom:`1px solid ${C.border}`,display:"flex",alignItems:"center",justifyContent:"space-between",gap:12,flexShrink:0}}>
+          <div>
+            <div style={{fontSize:16,fontWeight:700}}>Vencem hoje <span style={{fontSize:12,fontWeight:600,color:C.accent,marginLeft:6}}>{unidadeLabel}</span></div>
+            <div style={{fontSize:12,color:C.textDim,marginTop:2}}>Estão no prazo agora e viram fora do prazo até as 23:59 de hoje, se ninguém executar. "Com equipe" é quem saiu no Resumo do Dia das 08:30 — serviço entregue a uma equipe depois disso aparece como sem equipe.</div>
+          </div>
+          <div style={{display:"flex",gap:8,flexShrink:0}}>
+            <button data-alerta-planilha onClick={baixar} style={{padding:"6px 14px",borderRadius:8,fontSize:12,fontWeight:700,cursor:"pointer",border:`1px solid ${A(C.green,"66")}`,background:"transparent",color:C.green,whiteSpace:"nowrap"}}>⤓ Planilha ({lista.length})</button>
+            <button onClick={()=>setAberto(false)} style={{padding:"6px 14px",borderRadius:8,fontSize:12,fontWeight:700,cursor:"pointer",background:"transparent",color:C.textMuted,border:`1px solid ${C.border}`,whiteSpace:"nowrap"}}>✕ Fechar</button>
+          </div>
+        </div>
+        <div style={{overflowY:"auto",padding:"14px 20px"}}>
+          {!sabe&&<div data-alerta-nao-sei style={{fontSize:13,color:C.amber,marginBottom:12}}>{falha?"Não consegui ler o Resumo do Dia.":al.estado==="cedo"?"O Resumo do Dia sai às 08:30.":al.estado==="lendo"?"Lendo o Resumo do Dia…":"O Resumo do Dia de hoje não chegou."} A lista abaixo é a de todos os que vencem hoje, sem dizer quem está com equipe.</div>}
+          {sabe&&al.aproximados>0&&<div style={{fontSize:11.5,color:C.textDim,marginBottom:10}}>{al.aproximados} dos sem equipe estão fora da régua do contrato (o <b style={{color:C.textMuted}}>G</b>): a hora deles sai do prazo do GEOCALL e é aproximada.</div>}
+          <table style={{width:"100%",borderCollapse:"collapse"}}>
+            <thead><tr><th style={th}>Vence às</th><th style={th}>Equipe</th><th style={th}>OS</th><th style={th}>Serviço</th><th style={th}>Endereço</th><th style={th}>Bairro</th><th style={th}>Unidade</th><th style={th}>Etiquetas</th></tr></thead>
+            <tbody>{lista.map((x,i)=>{const solto=sabe&&!x.equipe;
+              return <tr key={i} data-linha-alerta={!sabe?"nao-sei":solto?"sem":"com"}>
+                <td style={{...td,...numStyle,fontWeight:700,whiteSpace:"nowrap",color:solto?C.red:C.amber}}>{hora(x.viraMs)}
+                  {x.regua!=="IDG"&&<span title="Fora da régua do contrato: hora calculada pelo prazo do GEOCALL, aproximada" style={{marginLeft:5,fontSize:9,color:C.textDim,verticalAlign:"super"}}>G</span>}</td>
+                <td style={{...td,fontWeight:700,whiteSpace:"nowrap",color:!sabe?C.textDim:solto?C.red:C.green}}>{equipeTxt(x)}</td>
+                <td style={{...td,...numStyle,fontWeight:600,color:C.accent,whiteSpace:"nowrap"}}>{x.r["Número OS"]}</td>
+                <td style={{...td,maxWidth:230,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}} title={x.r["TSS"]}>{x.r["TSS"]}</td>
+                <td style={td}>{enderecoDe(x.r)}</td>
+                <td style={{...td,color:C.textMuted}}>{x.r["Bairro"]}</td>
+                <td style={{...td,color:C.textMuted,whiteSpace:"nowrap"}}>{unidadeDe(x.r)}</td>
+                <td style={{...td,color:C.amber,fontWeight:600,whiteSpace:"nowrap"}}>{x.travas.join(", ")}</td>
+              </tr>;})}</tbody>
+          </table>
+        </div>
+      </div>
+    </div>}
+  </>;
 }
 
 export function GasAlertModal({alerts,onIgnore,onClose}){

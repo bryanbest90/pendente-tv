@@ -5,6 +5,8 @@
 import { useState, useMemo, useEffect } from "react";
 import { SUPABASE_URL, authHeaders } from "../supabase.js";
 import { fetch, UNITS, C, A, dateInputStyle, fmtISO, diasAtras } from "../nucleo.jsx";
+import { prever, faltamParaMeta, abertosDaRegua, custoDeUmFora, fimDoMes } from "../idgPrevisao.js";
+import { dataHoraBR } from "../projecao.js";
 
 
 // O IDG. A view v_idg já devolve o veredito calculado no banco — a conta
@@ -231,6 +233,22 @@ export function IdgView({sess,rawRows}){
     return {conta,vencidos,total:tot,semRegua};
   },[regua,rawRows,atcAlvo]);
 
+  /* ── a previsão do fechamento (28/12/2026) ──────────────────
+     Só para "Este mês" com o dia inteiro: a conta junta o que já foi
+     executado no período com a carteira de AGORA, e isso só faz
+     sentido quando o período é o mês corrente até hoje. A conta mora
+     no src/idgPrevisao.js. */
+  const [meta,setMeta]=useState(()=>{try{const v=Number(localStorage.getItem("idg-meta"));return v>0&&v<=100?v:85;}catch{return 85;}});
+  const trocaMeta=v=>{setMeta(v);try{localStorage.setItem("idg-meta",String(v));}catch{}};
+  const [verSalvaveis,setVerSalvaveis]=useState(false);
+  const ehEsteMes=ini===primeiroDoMes()&&fim===fmtISO(new Date())&&horaIni==="00:00"&&horaFim==="23:59";
+  const previsao=useMemo(()=>{
+    if(!idg||!regua||!rawRows||!ehEsteMes) return null;
+    const agoraMs=Date.now();
+    const ab=abertosDaRegua(rawRows,regua,{agoraMs,atc:atcAlvo});
+    return {...prever({frentes:idg.frentes.map(f=>({id:f.id,dentro:f.dentro,fora:f.fora})),abertos:ab.itens,agoraMs,fimMesMs:fimDoMes(agoraMs)}),semRegua:ab.semRegua};
+  },[idg,regua,rawRows,atcAlvo,ehEsteMes]);
+
   /* ── onde o índice está sendo perdido ──────────────────── */
   const ofensores=useMemo(()=>{
     if(!idg)return null;
@@ -389,6 +407,90 @@ export function IdgView({sess,rawRows}){
           </div>
         </div>
       </div>
+
+      {/* ── a previsão do fechamento ── */}
+      {!ehEsteMes&&<div data-prev-fora-do-mes style={{fontSize:12,color:C.textDim,margin:"-4px 2px 14px"}}>A previsão do fechamento só aparece em <b style={{color:C.textMuted}}>Este mês</b>, com o dia inteiro: ela junta o que já foi executado com a carteira de agora.</div>}
+      {previsao&&(()=>{
+        const n2=v=>v===null||v===undefined?"":v.toFixed(2);
+        const br2=v=>v===null||v===undefined?"—":v.toFixed(2).replace(".",",")+"%";
+        const quad=(rot,v,sub,dest)=><div style={{flex:"1 1 150px",padding:"10px 14px",borderRadius:10,border:`1px solid ${dest?A(C.accent,"66"):C.border}`,background:C.cardAlt}}>
+          <div style={{fontSize:11,color:C.textDim,fontWeight:700}}>{rot}</div>
+          <div style={{fontSize:25,fontWeight:800,lineHeight:1.2,color:corDoIndice(v)}}>{br2(v)}</div>
+          <div style={{fontSize:10.5,color:C.textDim,lineHeight:1.35}}>{sub}</div></div>;
+        const th={padding:"6px 10px",fontSize:10.5,fontWeight:700,color:C.textDim,textAlign:"right",textTransform:"uppercase",letterSpacing:.4,borderBottom:`1px solid ${C.border}`,whiteSpace:"nowrap"};
+        const td={padding:"7px 10px",fontSize:12.5,textAlign:"right",borderBottom:`1px solid ${C.border}`,whiteSpace:"nowrap"};
+        const custo=custoDeUmFora(meta);
+        const nomeMes=new Date().toLocaleDateString("pt-BR",{month:"long"});
+        return <div data-prev data-prev-hoje={n2(previsao.hoje)} data-prev-ritmo={n2(previsao.ritmo)} data-prev-melhor={n2(previsao.melhor)} data-prev-pior={n2(previsao.pior)}
+          style={{background:C.card,borderRadius:12,border:`1px solid ${C.border}`,padding:"14px 16px",marginBottom:14}}>
+          <div style={{display:"flex",alignItems:"center",gap:10,flexWrap:"wrap",marginBottom:10}}>
+            <span style={{fontSize:13,fontWeight:800,color:C.text}}>Previsão do fechamento de {nomeMes}</span>
+            <span style={{fontSize:11.5,color:C.textDim}}>o que já foi executado + o que está aberto na carteira agora</span>
+            <span style={{flex:1}}/>
+            <label style={{display:"flex",alignItems:"center",gap:6,fontSize:12,fontWeight:700,color:C.textMuted}}>Meta
+              <input data-prev-meta type="number" min="1" max="100" step="0.5" value={meta} onChange={e=>{const v=Number(e.target.value);if(v>0&&v<=100)trocaMeta(v);}}
+                style={{...dateInputStyle,width:70,textAlign:"right",fontWeight:800}}/> %</label>
+          </div>
+          <div style={{display:"flex",gap:10,flexWrap:"wrap",marginBottom:12}}>
+            {quad("Hoje",previsao.hoje,"o índice do que já foi executado")}
+            {quad("No ritmo do mês",previsao.ritmo,"os que vencem até o fim do mês saem no prazo na mesma proporção de até aqui",true)}
+            {quad("Se salvar todos",previsao.melhor,"todos os que ainda vencem neste mês executados a tempo")}
+            {quad("Se perder todos",previsao.pior,"todos os que ainda vencem neste mês estouram")}
+          </div>
+          <table style={{width:"100%",borderCollapse:"collapse"}}>
+            <thead><tr>
+              <th style={{...th,textAlign:"left"}}>Frente</th><th style={th}>Hoje</th>
+              <th style={th} title="Abertos na carteira que JÁ estouraram o prazo: entram como fora no dia em que forem baixados">Dívida</th>
+              <th style={th} title="Abertos que ainda estão no prazo e vencem até o fim do mês">Dá para salvar</th>
+              <th style={th}>No ritmo</th><th style={th}>Melhor</th><th style={th}>Pior</th>
+              <th style={th} title="Quantos serviços NO PRAZO faltam para a frente chegar à meta, sem nenhum fora novo e com a dívida inteira baixada">Faltam para {String(meta).replace(".",",")}%</th>
+            </tr></thead>
+            <tbody>{previsao.frentes.map(f=>{
+              const vazia=f.dentro+f.fora+f.divida+f.salvaveis===0;
+              const falta=vazia?0:faltamParaMeta(f,meta);
+              const tem=f.salvaveis+f.depois;
+              return <tr key={f.id} data-prev-frente={f.id} data-divida={f.divida} data-salvaveis={f.salvaveis} data-faltam={falta===null?"impossivel":falta}>
+                <td style={{...td,textAlign:"left",fontWeight:700}}>{ROTULO[f.id]}</td>
+                {vazia?<td colSpan={7} style={{...td,textAlign:"left",color:C.textDim}}>sem serviço executado nem aberto nesta frente</td>:<>
+                  <td style={{...td,fontWeight:700,color:corDoIndice(f.hoje)}}>{br2(f.hoje)}</td>
+                  <td style={{...td,color:f.divida?C.red:C.textDim,fontWeight:f.divida?700:400}}>{f.divida}</td>
+                  <td style={{...td,color:f.salvaveis?C.amber:C.textDim,fontWeight:f.salvaveis?700:400}}>{f.salvaveis}</td>
+                  <td style={{...td,fontWeight:700,color:corDoIndice(f.ritmo)}}>{br2(f.ritmo)}</td>
+                  <td style={{...td,color:corDoIndice(f.melhor)}}>{br2(f.melhor)}</td>
+                  <td style={{...td,color:corDoIndice(f.pior)}}>{br2(f.pior)}</td>
+                  <td style={{...td,fontWeight:700,color:falta===0?C.green:C.text}}>
+                    {falta===0?"já está":falta===null?"não dá mais":<>{falta} no prazo{falta>tem&&<span style={{fontWeight:400,color:C.textDim}}> · a carteira tem {tem}</span>}</>}</td>
+                </>}
+              </tr>;})}</tbody>
+          </table>
+          <div style={{fontSize:11.5,color:C.textDim,lineHeight:1.55,marginTop:10}}>
+            {custo!==null&&<>Cada serviço fora do prazo custa <b style={{color:C.textMuted}}>{custo.toFixed(1).replace(".",",")}</b> no prazo para a frente manter {String(meta).replace(".",",")}%. </>}
+            As três previsões contam a dívida inteira como baixada neste mês. Não sabem o que ainda vai entrar até o fim do mês (supõem o mesmo ritmo) nem os expurgos, que só aparecem depois da baixa.
+            {previsao.semRegua>0&&<> {previsao.semRegua} serviço(s) abertos estão fora da régua do contrato e não entram.</>}
+            {!previsao.completo&&<> A média de hoje não tem as três frentes.</>}
+          </div>
+          {previsao.lista.length>0&&<div style={{marginTop:10,borderTop:`1px solid ${C.border}`,paddingTop:9}}>
+            <button data-prev-ver-lista onClick={()=>setVerSalvaveis(v=>!v)} style={{background:"none",border:"none",padding:0,cursor:"pointer",fontSize:12.5,fontWeight:700,color:C.amber}}>
+              {verSalvaveis?"▾":"▸"} Os {previsao.lista.length} que ainda dá para salvar neste mês, do que vence primeiro</button>
+            {verSalvaveis&&<div style={{maxHeight:380,overflowY:"auto",marginTop:8}}>
+              <table style={{width:"100%",borderCollapse:"collapse"}}>
+                <thead><tr style={{position:"sticky",top:0,background:C.card}}>
+                  {["Vence em","OS","Serviço","Frente","Endereço","Bairro"].map(h=><th key={h} style={{...th,textAlign:"left"}}>{h}</th>)}
+                  <th style={th} title="Quanto o IDG do mês muda entre salvar e perder este serviço, em pontos percentuais">Vale no IDG</th></tr></thead>
+                <tbody>{previsao.lista.map((x,i)=><tr key={i} data-prev-linha={x.r["Número OS"]}>
+                  <td style={{...td,textAlign:"left",fontWeight:700,color:C.amber}}>{dataHoraBR(x.viraMs)}</td>
+                  <td style={{...td,textAlign:"left",fontWeight:600,color:C.accent}}>{x.r["Número OS"]}</td>
+                  <td style={{...td,textAlign:"left",maxWidth:240,overflow:"hidden",textOverflow:"ellipsis"}} title={x.r["TSS"]}>{x.r["TSS"]}</td>
+                  <td style={{...td,textAlign:"left",color:C.textMuted}}>{x.indicador}</td>
+                  <td style={{...td,textAlign:"left",whiteSpace:"normal"}}>{String(x.r["Endereço"]||"").trim()}, {x.r["Número"]??""}</td>
+                  <td style={{...td,textAlign:"left",color:C.textMuted}}>{x.r["Bairro"]}</td>
+                  <td style={{...td,fontWeight:700}}>{x.peso===null?"—":x.peso.toFixed(2).replace(".",",")+" pt"}</td>
+                </tr>)}</tbody>
+              </table>
+            </div>}
+          </div>}
+        </div>;
+      })()}
 
       {/* ── a lista da frente escolhida ── */}
       {frenteSel&&listaFrente&&(()=>{

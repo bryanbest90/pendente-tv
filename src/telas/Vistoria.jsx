@@ -2,8 +2,8 @@
    Vistoria.jsx — a vistoria de vazamento: a janelinha do aviso, a tela do vistoriador e os cartões.
    O que é usado por mais de uma tela mora no src/nucleo.jsx.
    ════════════════════════════════════════════════════════════ */
-import { useState, useCallback, useRef, useMemo, useEffect } from "react";
-import { RESULTADOS, VEICULOS, chaveVist, estadoDe, aguardando, restaDe, ordenar, contar, paraAnunciar, linhaDaNota, juntarNota, tagsComVeiculo, linhaDaCarteira, temLinhaDeVistoria, lerVistorias, acatar, concluir, lerFotos as lerFotosVist, assinarFotos as assinarFotosVist, subirFoto as subirFotoVist, apagarFoto as apagarFotoVist, situacaoPush, ligarPush, desligarPush, ehIOS, casaBusca } from "../vistoria.js";
+import React, { useState, useCallback, useRef, useMemo, useEffect } from "react";
+import { RESULTADOS, VEICULOS, chaveVist, estadoDe, aguardando, restaDe, ordenar, contar, paraAnunciar, linhaDaNota, juntarNota, tagsComVeiculo, linhaDaCarteira, temLinhaDeVistoria, lerVistorias, acatar, concluir, lerFotos as lerFotosVist, assinarFotos as assinarFotosVist, subirFoto as subirFotoVist, apagarFoto as apagarFotoVist, situacaoPush, ligarPush, desligarPush, ehIOS, casaBusca, placar, duracao, lerParaPlacar, lerHistoricoDoImovel, resumoDoImovel, VISTORIA_DESDE } from "../vistoria.js";
 import { horaRobo } from "../robos.js";
 import {
   FONTE_UI, numStyle, C, A, idDaSessao, corDaTag, NOTA_REG, notaCache, carregarNotas, acharNota,
@@ -164,6 +164,7 @@ export function JanelaVazamento({lista,pisca,onAbrir}){
 const COR_ESTADO={pendente:"amber",acatado:"accent",vistoriado:"green",fechado:"textDim"};
 const NOME_ESTADO={pendente:"Pendente",acatado:"A caminho",vistoriado:"Vistoriado",fechado:"Saiu da lista"};
 const fmtQuando=iso=>{try{const d=new Date(iso),p=n=>String(n).padStart(2,"0");return `${p(d.getDate())}/${p(d.getMonth()+1)} ${p(d.getHours())}:${p(d.getMinutes())}`;}catch{return "";}};
+const fmtDia=iso=>{const m=String(iso||"").match(/^(\d{4})-(\d{2})-(\d{2})/);return m?`${m[3]}/${m[2]}/${m[1]}`:String(iso||"");};
 const botaoVist=(ativo,cor)=>({flex:"1 1 0",minWidth:96,minHeight:46,padding:"10px 12px",borderRadius:8,fontSize:14,fontWeight:700,cursor:"pointer",fontFamily:FONTE_UI,
   border:"1px solid "+(ativo?cor:C.border),background:ativo?A(cor,"22"):C.cardAlt,color:ativo?cor:C.text});
 
@@ -235,6 +236,17 @@ function VistoriaCartao({a,fotos,urls,podeAgir,semEstado,teste,sess,rows,aoMudar
      é recusado. A tela só acompanha: no serviço que OUTRO pegou não há
      formulário; o administrador vê um "soltar", para o vistoriador que
      pegou e sumiu. */
+  /* O HISTÓRICO DO IMÓVEL (28/12/2026): o que já foi feito naquele
+     endereço, pelo PDE, para o vistoriador chegar sabendo se é
+     reincidente. Só é lido quando o cartão abre. `undefined` = ainda
+     não li; `null` = não consegui (não mostra nada — "sem histórico"
+     seria uma afirmação); lista = o que o banco respondeu. */
+  const [hist,setHist]=useState(undefined);
+  useEffect(()=>{ if(!aberto||!a.pde||teste||hist!==undefined) return; let vivo=true;
+    lerHistoricoDoImovel(a.pde).then(h=>{ if(vivo) setHist(h); });
+    return()=>{vivo=false;}; },[aberto,a.pde,teste,hist]);
+  const imovel=useMemo(()=>Array.isArray(hist)?resumoDoImovel(hist,a.numero_os):null,[hist,a.numero_os]);
+  const [verImovel,setVerImovel]=useState(false);
   const meuId=idDaSessao(sess);
   const deOutro=(est==="acatado"&&!!a.acatado_por&&String(a.acatado_por)!==String(meuId||"-"))
               ||(est==="vistoriado"&&!!a.vistoriado_por&&String(a.vistoriado_por)!==String(meuId||"-"));
@@ -300,6 +312,18 @@ function VistoriaCartao({a,fotos,urls,podeAgir,semEstado,teste,sess,rows,aoMudar
           {a.telefone&&<a href={"tel:"+String(a.telefone).replace(/\D/g,"")} style={{...botaoVist(false,C.accent),flex:"0 1 auto",textDecoration:"none",display:"inline-flex",alignItems:"center"}}>☎ {a.telefone}{a.solicitante?" · "+String(a.solicitante).split(" ")[0]:""}</a>}
           {a.endereco&&<a href={linkWhatsVaz(a)} target="_blank" rel="noreferrer" style={{...botaoVist(false,C.accent),flex:"0 1 auto",textDecoration:"none",display:"inline-flex",alignItems:"center",color:C.textMuted}}>📲 WhatsApp</a>}
         </div>
+
+        {imovel&&<div data-vist-imovel={imovel.n} style={{marginTop:12,padding:"9px 11px",borderRadius:6,border:"1px solid "+(imovel.vazamentos?C.amber:C.border),background:imovel.vazamentos?C.amberBg:"transparent",fontSize:13}}>
+          <div style={{fontWeight:700,color:imovel.vazamentos?C.amber:C.text}}>🏠 Este imóvel já teve {imovel.n} {imovel.n===1?"outro serviço":"outros serviços"}
+            {imovel.vazamentos>0&&<> — {imovel.vazamentos} de vazamento de água</>}</div>
+          <div style={{color:C.textMuted,marginTop:2}}>{imovel.recentes>0?imovel.recentes+" nos últimos 90 dias":"nenhum nos últimos 90 dias"} · o último em {fmtDia(imovel.lista[0].dia)}</div>
+          <div style={{marginTop:6,display:"flex",flexDirection:"column",gap:4}}>
+            {imovel.lista.slice(0,verImovel?50:3).map((l,i)=><div key={i} data-imovel-linha style={{color:C.text,lineHeight:1.35}}>
+              <b style={numStyle}>{fmtDia(l.dia)}</b> · {l.tss}{l.res?<span style={{color:C.textMuted}}> — {l.res}</span>:null}</div>)}
+          </div>
+          {imovel.lista.length>3&&<button onClick={()=>setVerImovel(v=>!v)} style={{marginTop:6,background:"none",border:"none",padding:0,color:C.accent,fontSize:13,cursor:"pointer",textDecoration:"underline",fontFamily:FONTE_UI}}>{verImovel?"ver menos":"ver os "+imovel.lista.length}</button>}
+        </div>}
+        {Array.isArray(hist)&&!imovel&&<div data-vist-imovel="0" style={{marginTop:10,fontSize:12,color:C.textDim}}>🏠 Nenhum outro serviço neste imóvel no histórico.</div>}
 
         {est==="acatado"&&a.fechado_em&&<div data-saiu-geocall style={{marginTop:12,padding:"8px 10px",borderRadius:6,border:"1px solid "+C.amber,color:C.amber,fontSize:13,fontWeight:700}}>⚠ Este serviço saiu da lista do GEOCALL em {fmtQuando(a.fechado_em)} (executado, cancelado ou mudou de situação). A vistoria ainda pode ser concluída aqui.</div>}
         {est==="fechado"&&<div style={{marginTop:12,fontSize:13,color:C.textMuted}}>Saiu da lista do GEOCALL em {fmtQuando(a.fechado_em)} sem vistoria (executado, cancelado ou mudou de situação).</div>}
@@ -401,9 +425,92 @@ function SinoVistoria(){
   );
 }
 
+/* ══════════════════════════════════════════════════════════
+   O PLACAR DA VISTORIA (28/12/2026) — o que a vistoria rendeu.
+   A conta é do `placar`, no src/vistoria.js. Só o escritório vê (o
+   login que só tem a Vistoria não tem o botão). Lê uma vez tudo o que
+   o robô viu desde o corte e troca de período sem voltar ao banco. */
+function PlacarVistoria(){
+  const [dados,setDados]=useState(null);
+  const [erro,setErro]=useState("");
+  const [periodo,setPeriodo]=useState("mes");
+  const ler=useCallback(()=>{ setErro(""); lerParaPlacar(VISTORIA_DESDE).then(setDados).catch(e=>setErro(e.message||String(e))); },[]);
+  useEffect(()=>{ler();},[ler]);
+  const faixa=useMemo(()=>{
+    const d=new Date(), ini=(a,m)=>new Date(a,m,1).getTime();
+    if(periodo==="mes") return {iniMs:ini(d.getFullYear(),d.getMonth()),fimMs:ini(d.getFullYear(),d.getMonth()+1)};
+    if(periodo==="anterior") return {iniMs:ini(d.getFullYear(),d.getMonth()-1),fimMs:ini(d.getFullYear(),d.getMonth())};
+    return {};
+  },[periodo]);
+  const p=useMemo(()=>placar(dados||[],faixa),[dados,faixa]);
+  const pc=(n,t)=>t?Math.round(100*n/t)+"%":"—";
+  const caixa=(rotulo,valor,cor,sub,attr)=><div {...{[attr]:valor}} style={{flex:"1 1 130px",padding:"10px 12px",borderRadius:8,border:"1px solid "+C.border,background:C.card}}>
+    <div style={{fontSize:12,color:C.textMuted,fontWeight:600}}>{rotulo}</div>
+    <div style={{...numStyle,fontSize:26,fontWeight:800,color:cor,lineHeight:1.2}}>{valor}</div>
+    <div style={{fontSize:12,color:C.textDim}}>{sub}</div></div>;
+  const barra=(rotulo,n,total,cor,attr)=><div {...{[attr]:n}} style={{display:"flex",alignItems:"center",gap:10,fontSize:14}}>
+    <span style={{flex:"0 0 150px"}}>{rotulo}</span>
+    <span style={{flex:1,height:10,borderRadius:99,background:C.cardAlt,overflow:"hidden"}}><span style={{display:"block",height:"100%",width:(total?100*n/total:0)+"%",background:cor}}/></span>
+    <b style={{...numStyle,flex:"0 0 74px",textAlign:"right"}}>{n} <span style={{fontWeight:400,color:C.textMuted,fontSize:12}}>{pc(n,total)}</span></b></div>;
+  const bloco={padding:"12px 14px",borderRadius:8,border:"1px solid "+C.border,background:C.card,display:"flex",flexDirection:"column",gap:9};
+  const titulo={fontSize:13,fontWeight:800,color:C.textMuted};
+  const PERIODOS=[["mes","Este mês"],["anterior","Mês passado"],["tudo","Desde o começo"]];
+  return <div data-placar style={{display:"flex",flexDirection:"column",gap:10}}>
+    <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
+      {PERIODOS.map(([id,nome])=><button key={id} data-placar-periodo={id} onClick={()=>setPeriodo(id)} style={{minHeight:38,padding:"0 14px",borderRadius:8,cursor:"pointer",fontFamily:FONTE_UI,fontSize:13,fontWeight:700,
+        border:"1px solid "+(periodo===id?C.accent:C.border),background:periodo===id?C.accentBg:"transparent",color:periodo===id?C.accent:C.textMuted}}>{nome}</button>)}
+    </div>
+    {erro&&<div style={{padding:"8px 10px",borderRadius:6,fontSize:13,background:C.redBg,border:"1px solid "+C.redBorder,color:C.red}}>{erro} <button onClick={ler} style={{background:"none",border:"none",color:C.red,textDecoration:"underline",cursor:"pointer",fontSize:13}}>tentar de novo</button></div>}
+    {!dados&&!erro&&<div style={{padding:24,textAlign:"center",color:C.textMuted}}>Contando as vistorias…</div>}
+    {dados&&<>
+      <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
+        {caixa("Vazamentos que saíram",p.total,C.text,"no período","data-placar-total")}
+        {caixa("Vistoriados",p.vistoriados,C.accent,pc(p.vistoriados,p.total)+" dos que saíram","data-placar-vistoriados")}
+        {caixa("Saíram sem vistoria",p.semVistoria,p.semVistoria?C.amber:C.text,"executado ou cancelado antes","data-placar-sem")}
+        {caixa("Aguardando",p.aguardando,C.text,"ainda abertos","data-placar-aguardando")}
+      </div>
+      {p.vistoriados===0
+        ? <div style={{padding:24,textAlign:"center",color:C.textMuted,fontSize:15}}>Nenhuma vistoria feita nos vazamentos deste período.</div>
+        : <>
+          <div data-placar-caminhao={p.semCaminhao} style={{...bloco,borderColor:C.green}}>
+            <div style={titulo}>CAMINHÃO DISPENSADO</div>
+            <div style={{fontSize:15,lineHeight:1.4}}><b style={{...numStyle,fontSize:26,color:C.green}}>{p.semCaminhao}</b> de {p.vistoriados} vistorias <span style={{color:C.textMuted}}>({pc(p.semCaminhao,p.vistoriados)})</span></div>
+            <div style={{fontSize:13,color:C.textMuted,lineHeight:1.5}}>Não era água: <b style={{color:C.text}}>{p.resultado.NAO_AGUA}</b> · Nada no local: <b style={{color:C.text}}>{p.resultado.NADA}</b> · Água que se resolve de moto ou carro pequeno: <b style={{color:C.text}}>{p.veiculo["MOTO"]+p.veiculo["CARRO PEQUENO"]}</b></div>
+          </div>
+          <div style={bloco}>
+            <div style={titulo}>O QUE O VISTORIADOR ACHOU</div>
+            {barra("É vazamento de água",p.resultado.AGUA,p.vistoriados,C.accent,"data-placar-agua")}
+            {barra("Não é água",p.resultado.NAO_AGUA,p.vistoriados,C.amber,"data-placar-nao-agua")}
+            {barra("Nada no local",p.resultado.NADA,p.vistoriados,C.textMuted,"data-placar-nada")}
+          </div>
+          {p.resultado.AGUA>0&&<div style={bloco}>
+            <div style={titulo}>QUANDO É ÁGUA, RESOLVE COM</div>
+            {VEICULOS.map(v=><div key={v}>{barra(v[0]+v.slice(1).toLowerCase(),p.veiculo[v],p.resultado.AGUA,C.accent,"data-placar-veiculo")}</div>)}
+          </div>}
+          <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
+            {caixa("Tempo até a vistoria",duracao(p.tempoMin),C.text,"metade dos casos em até isso","data-placar-tempo")}
+            {caixa("Antes de o prazo vencer",p.comPrazo?p.noPrazo+" de "+p.comPrazo:"—",C.text,p.comPrazo?pc(p.noPrazo,p.comPrazo)+" das vistorias":"sem prazo gravado","data-placar-noprazo")}
+          </div>
+          <div style={bloco}>
+            <div style={titulo}>POR VISTORIADOR</div>
+            <div style={{display:"grid",gridTemplateColumns:"1fr auto auto auto",gap:"6px 16px",fontSize:14,alignItems:"baseline"}}>
+              <span style={{fontSize:12,color:C.textDim}}>Nome</span><span style={{fontSize:12,color:C.textDim,textAlign:"right"}}>Vistorias</span><span style={{fontSize:12,color:C.textDim,textAlign:"right"}}>Tempo</span><span style={{fontSize:12,color:C.textDim,textAlign:"right"}}>Sem caminhão</span>
+              {p.porVistoriador.map(q=><React.Fragment key={q.nome}>
+                <span data-placar-quem={q.nome} style={{fontWeight:700,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{q.nome}</span>
+                <b style={{...numStyle,textAlign:"right"}}>{q.n}</b><span style={{...numStyle,textAlign:"right"}}>{duracao(q.tempoMin)}</span><span style={{...numStyle,textAlign:"right"}}>{q.semCaminhao}</span>
+              </React.Fragment>)}
+            </div>
+          </div>
+        </>}
+      <div style={{fontSize:12,color:C.textDim,lineHeight:1.5}}>Conta os vazamentos que <b>saíram</b> no período (pela data do pedido), a partir de 24/12/2026 às 11h. O tempo é do pedido até a vistoria concluída. "Caminhão dispensado" é o que o vistoriador marcou — não confere se o caminhão acabou indo.</div>
+    </>}
+  </div>;
+}
+
 export function VistoriaTela({vist,roboParado,sess,rows,particular,aoFechar,aoSair,aoGravarNota}){
   const podeAgir=veVistoria(sess?.perfil);
   const [filtro,setFiltro]=useState("aguardando");
+  const [verPlacar,setVerPlacar]=useState(false);
   const [fotos,setFotos]=useState([]);
   const [urls,setUrls]=useState({});
   const [erroFotos,setErroFotos]=useState("");
@@ -460,20 +567,24 @@ export function VistoriaTela({vist,roboParado,sess,rows,particular,aoFechar,aoSa
             <div style={{fontSize:16,fontWeight:800}}>Vistoria de vazamento</div>
             <div style={{fontSize:12,color:C.textMuted,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{sess?.perfil?.nome||sess?.perfil?.email||""}{podeAgir?"":" · só leitura"}</div>
           </div>
+          {!particular&&!vist.teste&&!vist.semEstado&&<button data-placar-abrir onClick={()=>setVerPlacar(v=>!v)} title="O que a vistoria rendeu: quantos vistoriados, o que era e quanto demorou"
+            style={{background:verPlacar?C.accentBg:C.card,border:"1px solid "+(verPlacar?C.accent:C.border),borderRadius:8,padding:"8px 12px",color:verPlacar?C.accent:C.text,fontSize:13,fontWeight:700,cursor:"pointer",fontFamily:FONTE_UI,whiteSpace:"nowrap"}}>{verPlacar?"← Vistorias":"📊 Placar"}</button>}
           {aoFechar&&<button onClick={aoFechar} style={{background:C.card,border:"1px solid "+C.border,borderRadius:8,padding:"8px 12px",color:C.text,fontSize:13,cursor:"pointer",fontFamily:FONTE_UI}}>✕ Fechar</button>}
           {aoSair&&<button onClick={aoSair} style={{background:"transparent",border:"1px solid "+C.border,borderRadius:8,padding:"8px 12px",color:C.textMuted,fontSize:13,cursor:"pointer",fontFamily:FONTE_UI}}>Sair</button>}
         </div>
-        <div style={{maxWidth:760,margin:"0 auto",padding:"0 14px 10px",display:"flex",gap:8}}>
+        {!verPlacar&&<div style={{maxWidth:760,margin:"0 auto",padding:"0 14px 10px",display:"flex",gap:8}}>
           {FILTROS.map(([id,nome,n])=><button key={id} onClick={()=>setFiltro(id)} style={{flex:1,minHeight:42,borderRadius:8,cursor:"pointer",fontFamily:FONTE_UI,fontSize:14,fontWeight:700,
             border:"1px solid "+(filtro===id?C.accent:C.border),background:filtro===id?C.accentBg:"transparent",color:filtro===id?C.accent:C.textMuted}}>{nome} <span style={numStyle}>{n}</span></button>)}
-        </div>
-        <div style={{maxWidth:760,margin:"0 auto",padding:"0 14px 10px",display:"flex",gap:8,alignItems:"center"}}>
+        </div>}
+        {!verPlacar&&<div style={{maxWidth:760,margin:"0 auto",padding:"0 14px 10px",display:"flex",gap:8,alignItems:"center"}}>
           <input data-vist-busca value={busca} onChange={e=>setBusca(e.target.value)} placeholder="🔎 Buscar pela rua, bairro ou OS" autoComplete="off" enterKeyHint="search"
             style={{flex:1,minWidth:0,minHeight:42,boxSizing:"border-box",borderRadius:8,padding:"0 12px",fontSize:16,fontFamily:FONTE_UI,
               background:C.card,color:C.text,border:"1px solid "+(buscando?C.accent:C.border),outline:"none"}}/>
           {buscando&&<button data-vist-busca-limpar onClick={()=>setBusca("")} title="Limpar a busca" style={{minHeight:42,minWidth:42,borderRadius:8,cursor:"pointer",background:"transparent",border:"1px solid "+C.border,color:C.textMuted,fontSize:15,fontFamily:FONTE_UI}}>✕</button>}
-        </div>
+        </div>}
       </div>
+      {verPlacar&&<div style={{maxWidth:760,margin:"0 auto",padding:"12px 14px 40px"}}><PlacarVistoria/></div>}
+      {!verPlacar&&
       <div style={{maxWidth:760,margin:"0 auto",padding:"12px 14px 40px",display:"flex",flexDirection:"column",gap:10}}>
         {podeAgir&&!vist.teste&&!vist.semEstado&&<SinoVistoria/>}
         {vist.teste&&<div style={{padding:"8px 10px",borderRadius:6,fontSize:13,background:C.amberBg,border:"1px solid "+C.amber,color:C.amber}}>Prévia com vazamentos de mentira (?testealerta=1). Os botões de agir ficam desligados.</div>}
@@ -487,7 +598,7 @@ export function VistoriaTela({vist,roboParado,sess,rows,particular,aoFechar,aoSa
         {vist.lido&&!visiveis.length&&!buscando&&<div style={{padding:32,textAlign:"center",color:C.textMuted,fontSize:15}}>{filtro==="aguardando"?"Nenhum vazamento aguardando vistoria.":"Nenhuma vistoria feita nos últimos 3 dias."}</div>}
         {visiveis.map(a=><VistoriaCartao key={chaveVist(a)} a={a} fotos={fotosDe(a)} urls={urls} podeAgir={podeAgir} semEstado={vist.semEstado} teste={vist.teste} sess={sess} rows={rows} aoMudar={aoMudar} aoAcatar={()=>{setAviso("");setFiltro("acatado");}} aoAviso={setAviso}/>)}
         {c.fechado>0&&filtro==="aguardando"&&!buscando&&<div style={{fontSize:12,color:C.textDim,textAlign:"center",marginTop:6}}>{c.fechado} saíram da lista do GEOCALL sem vistoria e não aparecem aqui.</div>}
-      </div>
+      </div>}
     </div>
   );
 }

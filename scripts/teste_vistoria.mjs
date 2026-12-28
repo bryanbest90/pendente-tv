@@ -68,4 +68,49 @@ t("busca: uma palavra que não existe derruba", V.casaBusca(e1, "benedito interl
 t("busca: pelo número da OS", V.casaBusca(e1, "2557979"));
 t("busca: rua + número da porta", V.casaBusca(e1, "benedito 2") && V.casaBusca(e1, "benedito 9") === false);
 t("busca: número solto na rua (RUA 3) casa como palavra", V.casaBusca({ numero_os: "1", endereco: "RUA 3", numero: "50" }, "rua 3") && V.casaBusca({ numero_os: "1", endereco: "RUA 3", numero: "50" }, "rua 5"));
+
+/* ── o placar (28/12/2026) ── */
+const D = (dia, h, m = 0) => `2026-12-${String(dia).padStart(2, "0")}T${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:00-03:00`;
+const v = (os, x = {}) => ({ numero_os: os, tss: "VAZAMENTO DE AGUA NO PASSEIO", competencia_em: D(26, 8), detectado_em: D(26, 8, 5), prazo_em: D(27, 8), ...x });
+const LP = [
+  v("1", { vistoriado_em: D(26, 9), vistoriado_nome: "JOAO", resultado: "AGUA", veiculo: "CAMINHÃO" }),            // 60 min
+  v("2", { vistoriado_em: D(26, 10), vistoriado_nome: "JOAO", resultado: "AGUA", veiculo: "MOTO" }),               // 120 min
+  v("3", { vistoriado_em: D(26, 11), vistoriado_nome: "MARIA", resultado: "NAO_AGUA" }),                           // 180 min
+  v("4", { vistoriado_em: D(27, 9), vistoriado_nome: "MARIA", resultado: "NADA" }),                                // 1500 min, DEPOIS do prazo
+  v("5", { fechado_em: D(26, 12) }),                                                                               // saiu sem vistoria
+  v("6", { acatado_em: D(26, 9), acatado_nome: "JOAO" }),                                                          // a caminho
+  v("7"),                                                                                                          // aguardando
+  v("8", { competencia_em: D(24, 10), detectado_em: D(24, 10), vistoriado_em: D(26, 9), resultado: "AGUA", veiculo: "CAMINHÃO" }), // antes do corte das 11h
+  v("9", { competencia_em: "2027-01-02T08:00:00-03:00", detectado_em: "2027-01-02T08:00:00-03:00" }),              // outro mês
+];
+const mes = { iniMs: Date.parse("2026-12-01T00:00:00-03:00"), fimMs: Date.parse("2027-01-01T00:00:00-03:00") };
+const P = V.placar(LP, mes);
+t("placar: só o que SAIU no período e depois do corte (7 de 9)", P.total === 7, P.total);
+t("placar: 4 vistoriados, 1 saiu sem vistoria, 2 aguardando", P.vistoriados === 4 && P.semVistoria === 1 && P.aguardando === 2, P);
+t("placar: resultado — 2 água, 1 não é água, 1 nada", P.resultado.AGUA === 2 && P.resultado.NAO_AGUA === 1 && P.resultado.NADA === 1, P.resultado);
+t("placar: veículo — 1 caminhão, 1 moto", P.veiculo["CAMINHÃO"] === 1 && P.veiculo["MOTO"] === 1 && P.veiculo["CARRO PEQUENO"] === 0, P.veiculo);
+t("placar: caminhão dispensado em 3 (não é água + nada + água de moto)", P.semCaminhao === 3, P.semCaminhao);
+t("placar: mediana do tempo até a vistoria = 150 min (60,120,180,1500)", P.tempoMin === 150, P.tempoMin);
+t("placar: 3 de 4 vistoriados antes de o prazo vencer", P.noPrazo === 3 && P.comPrazo === 4, [P.noPrazo, P.comPrazo]);
+t("placar: por vistoriador, do que fez mais; empate pelo nome", P.porVistoriador.map(x => x.nome + ":" + x.n + ":" + x.tempoMin).join() === "JOAO:2:90,MARIA:2:840", P.porVistoriador);
+t("placar: sem período conta tudo depois do corte (8)", V.placar(LP).total === 8, V.placar(LP).total);
+t("placar: lista vazia não quebra e o tempo é null", V.placar([]).total === 0 && V.placar([]).tempoMin === null);
+t("placar: vistoria sem nome cai em '—'", V.placar([v("1", { vistoriado_em: D(26, 9), resultado: "NADA" })]).porVistoriador[0].nome === "—");
+t("duração: minutos, horas e dias", V.duracao(45) === "45m" && V.duracao(150) === "2h 30m" && V.duracao(1500) === "1d 1h" && V.duracao(null) === "—", [V.duracao(45), V.duracao(150), V.duracao(1500)]);
+
+/* ── o histórico do imóvel no cartão ── */
+const H = [
+  { os: "900", dia: "2026-12-20", tss: "VAZAMENTO DE ÁGUA NO PASSEIO", fam: "VAZAMENTO DE ÁGUA", ex: true, res: "REPARADO RAMAL" },
+  { os: "900", dia: "2026-12-19", tss: "VAZAMENTO DE ÁGUA NO PASSEIO", fam: "VAZAMENTO DE ÁGUA", ex: false, res: "FIM DO DIA" },
+  { os: "800", dia: "2026-08-02", tss: "TROCAR HIDRÔMETRO PREVENTIVA", fam: "HIDRÔMETRO", ex: true, res: "TROCADO" },
+  { os: "700", dia: "2026-11-30", tss: "VAZAMENTO DE AGUA LEITO PAVIMENTADO", fam: "VAZAMENTO DE AGUA", ex: true, res: "REPARADA REDE" },
+  { os: "111", dia: "2026-12-26", tss: "VAZAMENTO DE AGUA NO PASSEIO", fam: "VAZAMENTO DE ÁGUA", ex: false, res: "FIM DO DIA" },
+];
+const R = V.resumoDoImovel(H, "111", Date.parse("2026-12-28T12:00:00-03:00"));
+t("imóvel: a própria OS não conta (3 outras)", R.n === 3, R.n);
+t("imóvel: 2 são de vazamento de água, com e sem acento", R.vazamentos === 2, R.vazamentos);
+t("imóvel: 2 nos últimos 90 dias", R.recentes === 2, R.recentes);
+t("imóvel: da mais recente para a mais antiga, uma linha por OS (a última passagem)", R.lista.map(x => x.os + "@" + x.dia).join() === "900@2026-12-20,700@2026-11-30,800@2026-08-02", R.lista);
+t("imóvel: sem histórico devolve null", V.resumoDoImovel([], "1") === null && V.resumoDoImovel([H[4]], "111") === null && V.resumoDoImovel(null, "1") === null);
+t("PDE: pergunta com e sem o zero da frente", V.variantesDoPde("0445497688").join() === "0445497688,445497688" && V.variantesDoPde("445497688").join() === "445497688,0445497688" && V.variantesDoPde(" ").length === 0, V.variantesDoPde("445497688"));
 console.log(falhou ? `\n❌ ${falhou} falha(s)` : "\n✅ PASSOU"); process.exit(falhou ? 1 : 0);

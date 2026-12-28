@@ -924,6 +924,43 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   está. Não guarda nada: fechou a tela, a busca some. Cenário A do
   `teste_vistoria.js` (sabotado com os números fixos: acusou).
 
+- **O PLACAR DA VISTORIA E O HISTÓRICO DO IMÓVEL NO CARTÃO** (28/12/2026).
+  *(Bryan, sobre três ideias que eu propus — alerta de vencimento,
+  previsão do IDG e placar da vistoria: "gostei das ideias 2, 3 e 4,
+  pode aplicar elas".)* O botão **📊 Placar** fica no topo da tela das
+  vistorias, **só para o escritório** (o login que só tem a Vistoria não
+  o vê). A conta é o `placar` do `src/vistoria.js`.
+
+  **CONTA O VAZAMENTO QUE SAIU NO PERÍODO, não a vistoria feita no
+  período** (pela Data de Competência; vale o mesmo corte de 24/12
+  11h). Assim "saíram 40, vistoriamos 31, 5 saíram sem vistoria"
+  fecha — os números falam dos mesmos 40. Períodos: este mês, mês
+  passado, desde o começo; lê uma vez tudo desde o corte
+  (`lerParaPlacar`) e troca de período sem voltar ao banco.
+
+  **"CAMINHÃO DISPENSADO" = não era água + nada no local + água que
+  resolve de moto ou carro pequeno.** É o que o vistoriador MARCOU; o
+  placar não confere se o caminhão acabou indo, e a tela diz isso. O
+  tempo é a MEDIANA do pedido até a vistoria concluída (a média seria
+  puxada por um serviço esquecido dois dias).
+
+  **O HISTÓRICO DO IMÓVEL** aparece no cartão aberto (`data-vist-imovel`):
+  quantos outros serviços aquele PDE já teve, quantos de vazamento de
+  água, e os três mais recentes com o que foi feito. Lê a mesma
+  `historico_do_ponto` dos modais da Pendente, com o PDE **com e sem o
+  zero da frente** (`variantesDoPde`); a própria OS não conta. **Falha
+  de leitura não vira "sem histórico"** (não mostra nada). A busca do
+  histórico foi escrita de novo no `vistoria.js` em vez de importar do
+  `OSModal.jsx`: a Vistoria não pode importar de tela que não está
+  "para baixo" dela.
+
+  **Escolhas minhas, ele ainda não viu:** os três períodos, o que entra
+  em "caminhão dispensado", e mostrar TODO serviço do imóvel (não só
+  vazamento) — o destaque âmbar é só quando há vazamento anterior.
+  **O que eu não vi: os dados dele.** Conferido com casos montados
+  (`teste_vistoria.mjs`) e no navegador (cenário A do
+  `teste_vistoria.js`; sabotado, acusou 3).
+
 - **O SERVIÇO TEM DONO: DOIS VISTORIADORES NÃO PEGAM O MESMO**
   (`sql/vistoria_trava.sql`, roda depois do `vistoria.sql`). *(Bryan,
   24/12/2026, 19:15: "o que podemos fazer para dois vistoriadores não
@@ -1824,6 +1861,59 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   ainda custa UMA passada pela `execucao`; se frio ele passar dos
   8 s, o conserto seguinte é na view, e começa por ler essa medida.
 
+## IDG — a previsão do fechamento
+
+- **A ABA IDG TEM UM CARTÃO "PREVISÃO DO FECHAMENTO" DO MÊS**
+  (28/12/2026; ideia minha que ele mandou aplicar). Junta o que já foi
+  executado no mês com o que está aberto na carteira AGORA. A conta
+  mora no `src/idgPrevisao.js` (roda sozinha:
+  `node scripts/teste_idg_previsao.mjs`).
+
+  **É FEITA POR FRENTE E SÓ DEPOIS TIRADA A MÉDIA**, como o IDG. De
+  cada frente entram: a **dívida** (abertos que já estouraram — fora
+  no dia em que forem baixados), os que **dá para salvar** (no prazo,
+  vencem até o fim do mês) e os de **depois** (vencem no mês seguinte:
+  não entram em cenário nenhum). Quatro números:
+  - **Hoje** — o índice do que já foi executado;
+  - **Se perder todos** — D / (D+F+dívida+salváveis);
+  - **Se salvar todos** — (D+salváveis) / (o mesmo);
+  - **No ritmo do mês** — os salváveis saem no prazo na proporção do
+    mês até aqui. Frente que ainda não fechou nada usa o acerto somado
+    das outras.
+
+  **OS TRÊS CENÁRIOS CONTAM A DÍVIDA INTEIRA COMO BAIXADA NESTE MÊS.**
+  É o lado conservador e é escolha minha: dívida que ficar para o mês
+  seguinte melhora este e piora o próximo.
+
+  **"FALTAM PARA A META"** é por frente: quantos serviços no prazo
+  faltam, sem nenhum fora novo e com a dívida baixada —
+  `(D+n)/(D+F+dívida+n) >= meta`. Quando passa do que a carteira tem
+  no prazo, a tela diz ("a carteira tem N"): depende de serviço novo.
+  **A META É UM CAMPO DA TELA, guardado no navegador (`idg-meta`), e
+  nasce em 85 — número meu; eu não sei a meta do contrato.**
+
+  **A lista "os que ainda dá para salvar"** vem do que vence primeiro,
+  com quanto cada um vale no IDG (1 / denominador da frente, dividido
+  pelas frentes que têm serviço). Serviço de frente pequena pesa mais.
+
+  **Só aparece em "Este mês" com o dia inteiro.** Em outro período a
+  conta misturaria execução de um mês com a carteira de hoje; a tela
+  diz isso numa linha.
+
+  **O que ela NÃO sabe, e a tela escreve:** o que ainda vai entrar até
+  o fim do mês (supõe o mesmo ritmo, o que não mexe no percentual) e
+  os expurgos, que só aparecem depois da baixa. Serviço fora da régua
+  do contrato não entra. **A "dívida" deste cartão e a do cartão
+  antigo ("na dívida da carteira") podem diferir por um serviço no
+  minuto exato em que ele vira**: a antiga corta por unidade inteira,
+  esta pela fronteira da tela.
+
+  **O que eu vi e o que não vi.** Vi: a conta (29 verificações) e o
+  cartão num navegador (`teste_idg_previsao.js`; sabotado tirando a
+  dívida do denominador, acusou 9 na conta e 3 na tela). **Não vi: o mês de verdade.** Se
+  "no ritmo" acerta o fechamento, só comparando com o número da Sabesp
+  quando o mês fechar — vale anotar o que a tela dizia no dia 28.
+
 ## Visual novo (o de todo mundo desde 10/12/2026)
 
 - **É O PADRÃO PARA TODOS.** *(Bryan, 10/12/2026: "pode aplicar para
@@ -2048,6 +2138,62 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   com sete serviços de mentira (`scripts/teste_visual/teste_projecao.js`,
   quatro cenários). Quantos "G" aparecem na prática e se a hora deles
   é boa o bastante, só ele usando.
+
+## Alerta do dia — vence hoje e ninguém saiu com ele
+
+- **UMA FAIXA EM CIMA DO PAINEL DA PENDENTE DIZ QUANTOS SERVIÇOS
+  VENCEM HOJE E NÃO SAÍRAM COM EQUIPE** (28/12/2026; ideia minha que
+  ele mandou aplicar). Junta o prazo da carteira com o Resumo do Dia
+  (`em_rua` de hoje, robô das 08:30). A conta mora no
+  `src/alertaPrazo.js` (roda sozinha:
+  `node scripts/teste_alerta_prazo.mjs`); a tela é o `AlertaPrazo`,
+  no `Pendente.jsx`. Clicar abre a lista (sem equipe primeiro), com
+  planilha.
+
+  **"VENCE HOJE" = está no prazo agora e vira até as 23:59**, pela
+  mesma régua da tela (é o `projetar` da Projeção — não há régua
+  nova). O que já venceu não entra: o alerta é do que ainda dá para
+  salvar. **Nada vencendo hoje, a faixa não existe.**
+
+  **"COM EQUIPE" casa pelo par (OS + serviço).** Quando o resumo veio
+  SEM o serviço, casa só pela OS — na dúvida, não acusar. Equipe que
+  saiu com OUTRO serviço da mesma OS não conta.
+
+  **SEM O RESUMO DO DIA, A FAIXA NÃO ACUSA NINGUÉM.** Com o `em_rua`
+  vazio todo serviço pareceria "sem equipe" — o engano do "fora da
+  carteira" em dia sem foto (07/12). Antes das 9h diz que o resumo
+  chega às 08:30; depois das 9h, que o resumo não chegou; se a leitura
+  falhou, que não conseguiu ler. Nos três casos mostra só quantos
+  vencem hoje. **Não trocar isso por "sem resumo = ninguém saiu".**
+
+  **Usa a unidade da lateral e os serviços marcados, mas NÃO o filtro
+  "entrou a partir de"** (`rowsDoAlerta`, no `App.jsx`): com ele, a
+  faixa diria "os que vencem hoje estão com equipe" falando de um
+  pedaço da carteira. **Só no polo** — o `em_rua` não tem a regional.
+
+  **O que ele NÃO sabe, e a lista escreve:** serviço entregue a uma
+  equipe DEPOIS das 08:30 aparece como sem equipe até ser baixado. O
+  alerta diz "não saiu de manhã", não "ninguém vai fazer". As
+  etiquetas CONVIAS, GEOINFRA, LAJE e AGENDADO aparecem como
+  impedimento, mas o serviço continua contado.
+
+  **O AVISO NO CELULAR NÃO FOI FEITO.** Eu tinha proposto a ideia como
+  "o sistema avisa o programador" pela notificação das vistorias. O
+  que existe hoje é a faixa na tela, para toda conta que vê a
+  Pendente. A notificação precisa de três coisas que não se testam
+  daqui: o robô do pendente mandando (ele já calcula o prazo a cada
+  hora), uma lista de quem recebe (a das vistorias é só de quem tem a
+  caixinha Vistoria) e um SQL. **Primeiro ele confere se a lista da
+  faixa está certa com a carteira de verdade; alarme errado no celular
+  é pior que alarme nenhum.**
+
+  **O que eu vi e o que não vi.** Vi: a conta com casos montados (13
+  verificações) e a tela num navegador, cinco cenários
+  (`teste_alerta_prazo.js`; sabotado com "sem resumo = ok", acusou 6).
+  **Não vi: a carteira e o `em_rua` de verdade** — quantos aparecem
+  por dia, e se o serviço do resumo casa com o da carteira (um vem do
+  Resumo do Dia, o outro do pendente; a comparação é sem acento e sem
+  caixa, e só isso).
 
 ## Robôs
 

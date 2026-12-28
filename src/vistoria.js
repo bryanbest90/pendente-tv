@@ -146,6 +146,91 @@ export function depoisDoCorte(a, desde = VISTORIA_DESDE) {
   return Number.isFinite(t) && t >= Date.parse(desde);
 }
 
+/* ════════════ O PLACAR (28/12/2026) ════════════
+   (Bryan: "gostei das ideias 2, 3 e 4, pode aplicar elas".) O que a
+   vistoria rendeu num período: quantos vazamentos saíram, quantos
+   foram vistoriados, o que o vistoriador achou e quanto demorou.
+
+   A CONTA É POR VAZAMENTO QUE SAIU NO PERÍODO (Data de Competência; sem
+   ela, a hora em que o robô viu) — não por vistoria feita no período.
+   Assim "saíram 40, vistoriamos 31" fecha: os dois números falam dos
+   mesmos 40. Vale o mesmo corte da tela (`VISTORIA_DESDE`).
+
+   "CAMINHÃO DISPENSADO" são as três situações em que a vistoria evitou
+   mandar o caminhão: não era água, não havia nada no local, ou era
+   água que se resolve de moto ou carro pequeno. */
+export const saiuEm = a => a.competencia_em || a.detectado_em || null;
+export function mediana(nums) {
+  const v = (nums || []).filter(n => Number.isFinite(n)).sort((a, b) => a - b);
+  if (!v.length) return null;
+  const m = v.length >> 1;
+  return v.length % 2 ? v[m] : Math.round((v[m - 1] + v[m]) / 2);
+}
+export function duracao(min) {
+  if (!Number.isFinite(min)) return "—";
+  const a = Math.max(0, Math.round(min)), d = Math.floor(a / 1440), h = Math.floor((a % 1440) / 60), m = a % 60;
+  if (d) return d + "d " + h + "h";
+  return h ? h + "h " + m + "m" : m + "m";
+}
+export function placar(lista, { iniMs = null, fimMs = null } = {}) {
+  const t = iso => { const x = Date.parse(iso || ""); return Number.isFinite(x) ? x : null; };
+  const doPeriodo = (lista || []).filter(a => {
+    const s = t(saiuEm(a));
+    return s !== null && (iniMs === null || s >= iniMs) && (fimMs === null || s < fimMs) && depoisDoCorte(a);
+  });
+  const p = { total: doPeriodo.length, vistoriados: 0, semVistoria: 0, aguardando: 0,
+    resultado: { AGUA: 0, NAO_AGUA: 0, NADA: 0 }, veiculo: Object.fromEntries(VEICULOS.map(v => [v, 0])),
+    semCaminhao: 0, tempoMin: null, noPrazo: 0, comPrazo: 0, porVistoriador: [] };
+  const tempos = [], quem = new Map();
+  for (const a of doPeriodo) {
+    const e = estadoDe(a);
+    if (e === "fechado") { p.semVistoria++; continue; }
+    if (e !== "vistoriado") { p.aguardando++; continue; }
+    p.vistoriados++;
+    if (a.resultado in p.resultado) p.resultado[a.resultado]++;
+    if (a.resultado === "AGUA" && a.veiculo in p.veiculo) p.veiculo[a.veiculo]++;
+    const dispensou = a.resultado === "NAO_AGUA" || a.resultado === "NADA" || (a.resultado === "AGUA" && !!a.veiculo && a.veiculo !== "CAMINHÃO");
+    if (dispensou) p.semCaminhao++;
+    const feita = t(a.vistoriado_em), min = Math.max(0, Math.round((feita - t(saiuEm(a))) / 60000));
+    tempos.push(min);
+    const prazo = t(a.prazo_em);
+    if (prazo !== null) { p.comPrazo++; if (feita <= prazo) p.noPrazo++; }
+    const nome = String(a.vistoriado_nome || "").trim() || "—";
+    const q = quem.get(nome) || (quem.set(nome, { nome, n: 0, semCaminhao: 0, tempos: [] }), quem.get(nome));
+    q.n++; if (dispensou) q.semCaminhao++; q.tempos.push(min);
+  }
+  p.tempoMin = mediana(tempos);
+  p.porVistoriador = [...quem.values()].map(q => ({ nome: q.nome, n: q.n, semCaminhao: q.semCaminhao, tempoMin: mediana(q.tempos) }))
+    .sort((a, b) => b.n - a.n || a.nome.localeCompare(b.nome));
+  return p;
+}
+
+/* ════════════ O HISTÓRICO DO IMÓVEL, NO CARTÃO ════════════
+   O que já foi feito naquele imóvel (pelo PDE), para o vistoriador
+   chegar sabendo se é reincidente. As linhas vêm da
+   `historico_do_ponto`, a mesma dos modais da Pendente:
+   {os, dia, tss, tse, fam, eq, ex, res}, da mais recente para a mais
+   antiga. A própria OS sai da conta, como lá. */
+export function variantesDoPde(pde) {
+  const p = String(pde ?? "").trim();
+  if (!p) return [];
+  const sem = p.replace(/^0+/, ""), com = sem.padStart(10, "0");
+  return [...new Set([p, p === sem ? com : sem].filter(Boolean))];
+}
+export function resumoDoImovel(linhas, propriaOS, agoraMs = Date.now()) {
+  const porOS = new Map();
+  for (const l of linhas || []) {
+    if (String(l.os) === String(propriaOS)) continue;
+    const tem = porOS.get(l.os);
+    if (!tem || String(l.dia) > String(tem.dia)) porOS.set(l.os, l);
+  }
+  if (!porOS.size) return null;
+  const lista = [...porOS.values()].sort((a, b) => String(b.dia).localeCompare(String(a.dia)));
+  const corte = new Date(agoraMs - 90 * 86400000).toISOString().slice(0, 10);
+  const ehVaz = l => semAcento(l.fam).startsWith("VAZAMENTO DE AGUA") || semAcento(l.tss).startsWith("VAZAMENTO DE AGUA");
+  return { n: lista.length, vazamentos: lista.filter(ehVaz).length, recentes: lista.filter(l => String(l.dia) >= corte).length, lista };
+}
+
 /* ════════════ o banco ════════════ */
 const REST = SUPABASE_URL + "/rest/v1/";
 async function erroDe(res, frase) {
@@ -177,6 +262,35 @@ export async function lerVistorias() {
     throw new Error(await erroDe(a, "Não consegui ler os vazamentos"));
   }
   throw new Error(await erroDe(r, "Não consegui ler os vazamentos"));
+}
+/* Tudo o que o robô viu de `desdeISO` em diante, para o placar. Pagina:
+   são poucas centenas por mês, mas o PostgREST corta em mil calado. */
+export async function lerParaPlacar(desdeISO) {
+  const sel = "numero_os,tss,ato,bairro,municipio,competencia_em,detectado_em,prazo_em,acatado_em,acatado_nome,vistoriado_em,vistoriado_nome,resultado,veiculo,fechado_em";
+  const out = [];
+  for (let de = 0; ; de += 1000) {
+    const r = await fetch(REST + "vazamento_alerta?select=" + sel + "&detectado_em=gte." + encodeURIComponent(desdeISO)
+      + "&order=detectado_em.desc,numero_os.asc,tss.asc", { headers: { ...HEADERS, Range: de + "-" + (de + 999) } });
+    if (!r.ok && r.status !== 206) throw new Error(await erroDe(r, "Não consegui ler as vistorias do período"));
+    const d = await r.json();
+    if (!Array.isArray(d) || !d.length) break;
+    out.push(...d);
+    if (d.length < 1000) break;
+  }
+  return out;
+}
+/* O histórico do imóvel. Falha devolve `null` (não sei), e não lista
+   vazia (não tem): "este imóvel nunca teve serviço" é uma afirmação. */
+export async function lerHistoricoDoImovel(pde) {
+  const pdes = variantesDoPde(pde);
+  if (!pdes.length) return [];
+  try {
+    const r = await fetch(REST + "rpc/historico_do_ponto", { method: "POST", headers: { ...HEADERS, "Content-Type": "application/json" }, body: JSON.stringify({ p_pdes: pdes }) });
+    if (!r.ok) return null;
+    const j = await r.json();
+    if (!j || typeof j !== "object" || Array.isArray(j)) return [];
+    return pdes.flatMap(p => (Array.isArray(j[p]) ? j[p] : []));
+  } catch { return null; }
 }
 async function rpc(nome, corpo, frase) {
   const r = await fetch(REST + "rpc/" + nome, { method: "POST", headers: HEADERS, body: JSON.stringify(corpo) });

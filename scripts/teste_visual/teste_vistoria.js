@@ -18,13 +18,19 @@ let falhas = 0; const ok = (c,m) => { console.log((c?'  ok  ':'  FALHOU  ')+m); 
 const h = n => new Date(Date.now()+n*3600000).toISOString();
 const TSS_LISTA='VAZAMENTO DE AGUA NO PASSEIO', TSS_CART='VAZAMENTO DE ÁGUA NO PASSEIO';
 const base = () => [
-  { numero_os:'111', tss:TSS_LISTA, ato:'32', endereco:'RUA DA PENDENTE', numero:'10', bairro:'JD UM', municipio:'SÃO PAULO', telefone:'11999990000', latitude:-23.7, longitude:-46.7, detectado_em:h(-1), prazo_em:h(5), fechado_em:null },
+  { numero_os:'111', tss:TSS_LISTA, pde:'0445497688', ato:'32', endereco:'RUA DA PENDENTE', numero:'10', bairro:'JD UM', municipio:'SÃO PAULO', telefone:'11999990000', latitude:-23.7, longitude:-46.7, detectado_em:h(-1), prazo_em:h(5), fechado_em:null },
   { numero_os:'222', tss:TSS_LISTA, ato:'24', endereco:'RUA DO ACATADO', numero:'20', bairro:'JD DOIS', municipio:'EMBU-GUAÇU', detectado_em:h(-2), prazo_em:h(-1), acatado_em:h(-0.5), acatado_por:'u-9', acatado_nome:'OUTRO', fechado_em:null },
   { numero_os:'333', tss:TSS_LISTA, ato:'32', endereco:'RUA DO VISTORIADO', numero:'30', bairro:'JD TRES', municipio:'SÃO PAULO', detectado_em:h(-5), prazo_em:h(2), vistoriado_em:h(-1), vistoriado_nome:'OUTRO', resultado:'NAO_AGUA', observacao:'É ESGOTO.', fechado_em:null },
 ];
 const CARTEIRA = [{ 'Número OS':'111', 'TSS':TSS_CART, 'Família':'VAZAMENTO DE ÁGUA', 'Endereço':'RUA DA PENDENTE', 'Número':'10', 'Bairro':'JD UM', 'Município':'SÃO PAULO', 'ATC':'923', 'Tempo Residual':'5h,0m', 'Status da OS':'Planejada' }];
 
-async function abrir({ perfil, semEstado=false, viewport={width:1400,height:900}, guardado=null, pre=null, corrida=false, push='sem-sql', perm='default', url='http://localhost:4173/' } = {}){
+// O histórico do imóvel da OS 111: a própria OS (não conta), dois vazamentos e uma troca de hidrômetro antiga.
+const HIST=[ {os:'111',dia:'2026-12-27',tss:'VAZAMENTO DE ÁGUA NO PASSEIO',fam:'VAZAMENTO DE ÁGUA',ex:false,res:'FIM DO DIA'},
+  {os:'900',dia:'2026-12-20',tss:'VAZAMENTO DE ÁGUA NO PASSEIO',fam:'VAZAMENTO DE ÁGUA',ex:true,res:'REPARADO RAMAL'},
+  {os:'700',dia:'2026-11-30',tss:'VAZAMENTO DE ÁGUA LEITO PAVIMENTADO',fam:'VAZAMENTO DE ÁGUA',ex:true,res:'REPARADA REDE'},
+  {os:'600',dia:'2026-10-02',tss:'RELIGAR',fam:'RELIGAÇÃO',ex:true,res:'RELIGADO'},
+  {os:'500',dia:'2026-03-02',tss:'TROCAR HIDRÔMETRO',fam:'HIDRÔMETRO',ex:true,res:'TROCADO'} ];
+async function abrir({ perfil, semEstado=false, semHistorico=false, viewport={width:1400,height:900}, guardado=null, pre=null, corrida=false, push='sem-sql', perm='default', url='http://localhost:4173/' } = {}){
   const b = await chromium.launch();
   const ctx = await b.newContext({ viewport });
   const page = await ctx.newPage(); const erros=[]; page.on('pageerror',e=>erros.push(e.message));
@@ -75,6 +81,9 @@ async function abrir({ perfil, semEstado=false, viewport={width:1400,height:900}
     if(met==='POST' && /\/storage\/v1\/object\/sign\/vistoria-fotos/.test(u.pathname)) return j((corpo.paths||[]).map(p=>({path:p,signedURL:'/object/sign/vistoria-fotos/'+p+'?token=t'})));
     if(/\/storage\/v1\/object\/vistoria-fotos\//.test(u.pathname)) return j({Key:'ok'});
     if(/\/storage\/v1\/object\/sign\//.test(u.pathname) && met==='GET') return route.fulfill({status:200,contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==','base64')});
+    // o histórico do imóvel: o banco devolve um objeto pde -> linhas, e só para os PDEs pedidos
+    if(n==='historico_do_ponto'){ banco.pdesPedidos=corpo.p_pdes; if(semHistorico) return j({code:'57014',message:'timeout'},500);
+      return j(Object.fromEntries((corpo.p_pdes||[]).filter(p=>p==='445497688').map(p=>[p,HIST]))); }
     if(n==='os_nota'){ if(met==='POST'){ banco.notas.push(...corpo); return j([],201); } return j(banco.notas); }
     return j([]);
   });
@@ -87,7 +96,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
 
 (async()=>{
   console.log('\nA. escritório, sem a caixinha: uma janelinha só, tela só de leitura');
-  { const { b, page, erros } = await abrir({ perfil:{ pode_carteira:true } });
+  { const { b, page, erros, banco } = await abrir({ perfil:{ pode_carteira:true } });
     const jan = page.locator('[data-vaz-janela]');
     ok(await jan.count()===1, 'UMA janelinha, não uma por vazamento — vieram '+await jan.count());
     const txt = (await jan.innerText().catch(()=>''));
@@ -123,7 +132,26 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
     await page.locator('[data-vist-busca-limpar]').click(); await page.waitForTimeout(200);
     ok(await busca.inputValue()==='' && /Aguardando\s*1/.test(await page.locator('button:has-text("Aguardando")').innerText()), 'o ✕ limpa a busca e os números voltam');
     await page.locator('button:has-text("Aguardando")').click(); await page.waitForTimeout(200);
-    await page.locator('[data-vist="111"] > button').click(); await page.waitForTimeout(200);
+    // O PLACAR (28/12/2026): o escritório vê; a conta é dos vazamentos que saíram no período.
+    ok(await page.locator('[data-placar-abrir]').count()===1, 'o escritório tem o botão Placar');
+    await page.locator('[data-placar-abrir]').click(); await page.locator('[data-placar]').waitFor();
+    await page.locator('[data-placar-periodo="tudo"]').click(); await page.waitForTimeout(300);
+    const pl=async a=>await page.locator('['+a+']').first().getAttribute(a);
+    ok(await pl('data-placar-total')==='3'&&await pl('data-placar-vistoriados')==='1'&&await pl('data-placar-aguardando')==='2'&&await pl('data-placar-sem')==='0', 'placar: 3 saíram, 1 vistoriado, 2 aguardando, 0 sem vistoria');
+    ok(await pl('data-placar-nao-agua')==='1'&&await pl('data-placar-agua')==='0'&&await pl('data-placar-caminhao')==='1', 'placar: 1 "não é água", e é 1 caminhão dispensado');
+    ok(await pl('data-placar-tempo')==='4h 0m', 'placar: tempo do pedido até a vistoria = 4h 0m ('+await pl('data-placar-tempo')+')');
+    ok(await page.locator('[data-placar-quem="OUTRO"]').count()===1, 'placar: o vistoriador aparece pelo nome');
+    ok(await page.locator('[data-vist]').count()===0&&await page.locator('[data-vist-busca]').count()===0, 'com o placar aberto, a lista e a busca saem da frente');
+    await page.locator('[data-placar-abrir]').click(); await page.waitForTimeout(200);
+    ok(await page.locator('[data-placar]').count()===0&&await page.locator('[data-vist]').count()===1, 'o mesmo botão volta para as vistorias');
+    await page.locator('[data-vist="111"] > button').click(); await page.waitForTimeout(500);
+    // O HISTÓRICO DO IMÓVEL: pelo PDE, com e sem o zero da frente; a própria OS não conta.
+    ok(JSON.stringify(banco.pdesPedidos)==='["0445497688","445497688"]', 'pergunta o PDE com e sem o zero da frente: '+JSON.stringify(banco.pdesPedidos));
+    const im=page.locator('[data-vist-imovel]');
+    ok(await im.getAttribute('data-vist-imovel')==='4'&&/4 outros serviços — 2 de vazamento de água/.test(await im.innerText()), 'imóvel: 4 outros serviços, 2 de vazamento (a própria OS 111 não conta)');
+    ok(await page.locator('[data-imovel-linha]').count()===3&&/20\/12\/2026.*REPARADO RAMAL/.test(await page.locator('[data-imovel-linha]').first().innerText()), 'mostra os 3 mais recentes, com a data e o que foi feito');
+    await im.locator('button').click(); await page.waitForTimeout(150);
+    ok(await page.locator('[data-imovel-linha]').count()===4, '"ver os 4" abre o resto');
     ok(await page.locator('text=Estou indo').count()===0, 'sem a caixinha NÃO há "Estou indo"');
     ok(await page.locator('text=Concluir vistoria').count()===0 && await page.locator('text=Para concluir').count()===0, 'nem o botão de concluir');
     ok(await page.locator('a:has-text("Abrir no mapa")').count()===1, 'mas tem o mapa');
@@ -139,6 +167,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
 
   console.log('\nB. vistoriador puro, no celular: o caminho inteiro');
   { const { b, page, erros, banco } = await abrir({ perfil:{ pode_vistoria:true }, viewport:{width:390,height:844} });
+    ok(await page.locator('[data-placar-abrir]').count()===0, 'o login que só tem a Vistoria NÃO tem o botão Placar');
     ok(await page.locator('text=Vistoria de vazamento').count()>=1 && await page.locator('[data-vist]').count()===1, 'cai direto na tela das vistorias');
     ok(await page.locator('text=só leitura').count()===0, 'não é só leitura');
     ok(await page.locator('button:has-text("Fechar")').count()===0, 'o vistoriador NÃO tem botão Fechar: não sai da tela dele');

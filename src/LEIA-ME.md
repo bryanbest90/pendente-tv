@@ -61,6 +61,8 @@ grep -rn "function NomeDaPeca\|const NomeDaPeca" src/
 | `convias.js` | 700 | As leituras e gravações da aba CONVIAS. |
 | `prazo.js` | 40 | Ler o "Tempo Residual" (dias, horas, minutos). |
 | `projecao.js` | 115 | A conta da projeção de vencidos. |
+| `alertaPrazo.js` | 70 | O alerta do dia: o que vence hoje e não saiu com equipe. |
+| `idgPrevisao.js` | 110 | A previsão do fechamento do IDG (cenários por frente, falta para a meta). |
 | `reincidencias.js` | 369 | A conta das ruas que mais pedem vazamento. |
 | `itinerarioDistribuir.js` | 316 | A divisão dos serviços entre os logins (Sugerir). |
 | `itinerarioRede.js` | 100 | A distância pela rua (malha do OpenStreetMap). |

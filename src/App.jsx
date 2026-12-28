@@ -33,7 +33,7 @@ import { LoginModal } from "./telas/Login.jsx";
 import { MapaView } from "./telas/Mapa.jsx";
 import { NotasModal, NotaModal } from "./telas/Notas.jsx";
 import { OSModal } from "./telas/OSModal.jsx";
-import { PlanilhaEntradasModal, Sidebar, Dashboard, useGasAlerts, ProjecaoModal, GasAlertModal } from "./telas/Pendente.jsx";
+import { PlanilhaEntradasModal, Sidebar, Dashboard, useGasAlerts, ProjecaoModal, GasAlertModal, AlertaPrazo } from "./telas/Pendente.jsx";
 import { ProducaoView } from "./telas/Producao.jsx";
 import { ReincidenciasView } from "./telas/Reincidencias.jsx";
 import { useRobos, FaixaRobos } from "./telas/Robos.jsx";
@@ -1253,6 +1253,12 @@ export default function App(){
       &&familiaTssVisivel(r["Família"],r["TSS"])
       &&(!entrada||entrada.osSet.has(dig(r["Número OS"]))));
   },[rawRows,currentUnit,entrada,emRegional,linhasVista]);
+  /* As linhas do ALERTA DO DIA: a unidade da lateral e os serviços
+     marcados, mas SEM o filtro "entrou a partir de". Com ele, quem
+     filtrasse "entrou hoje" leria "os que vencem hoje estão com
+     equipe" falando só de um pedaço da carteira. */
+  const rowsDoAlerta=useMemo(()=>(rawRows||[]).filter(r=>(currentUnit.atc===null?VALID_ATCS.includes(Number(r["ATC"])):Number(r["ATC"])===currentUnit.atc)
+      &&familiaTssVisivel(r["Família"],r["TSS"])&&!excludedTSS.has(String(r["TSS"]||"").trim())),[rawRows,currentUnit,excludedTSS]);
   const unitCounts=useMemo(()=>{
     if(!rawRows)return{};const out={};
     // O filtro de data vale aqui tambem: lateral dizendo 174 e lista
@@ -1701,6 +1707,9 @@ export default function App(){
               somado como "geral"), e a coluna Entradas também
               (`regional_entrada`). A planilha de entradas não aparece:
               ela lê a `os_entrada`, que é do polo. */}
+          {/* O ALERTA DO DIA (28/12/2026): o que vence hoje e não saiu com
+              equipe. Só no polo — o Resumo do Dia não tem a regional. */}
+          {!emRegional&&<AlertaPrazo rows={rowsDoAlerta} updatedAt={updatedAt} unidadeLabel={currentUnit.label}/>}
           {emRegional
             ?<Dashboard rows={filteredRows} excludedTSS={excludedTSS} sortBy={sortBy} onToggleTSS={toggleTSS} onToggleAll={toggleAllTSS} onSort={doSort} unitLabel={labelVista}
                historico={dadosReg.historico||null} entradaSerie={null} activeUnit="geral"

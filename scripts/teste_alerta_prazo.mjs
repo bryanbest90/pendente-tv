@@ -1,0 +1,64 @@
+// O alerta "vence hoje e ninguém saiu com ele", sozinho.   node scripts/teste_alerta_prazo.mjs
+import { alertaDeHoje, fimDoDia } from "../src/alertaPrazo.js";
+let falhas = 0;
+const ok = (c, m, v) => { console.log((c ? "  ok  " : "  FALHOU  ") + m + (c || v === undefined ? "" : "  -> " + JSON.stringify(v))); if (!c) falhas++; };
+const norm = s => String(s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toUpperCase();
+const dataBR = v => { const m = String(v || "").match(/(\d{2})\/(\d{2})\/(\d{4})(?:\s+(\d{2}):(\d{2}))?/);
+  return m ? new Date(+m[3], +m[2] - 1, +m[1], +(m[4] || 0), +(m[5] || 0)) : null; };
+const textoResidual = min => { const neg = min < 0, a = Math.abs(min); const d = Math.floor(a / 1440), h = Math.floor((a % 1440) / 60), m = a % 60;
+  const p = []; if (d) p.push(d + "d"); if (d || h) p.push(h + "h"); p.push(m + "m"); return (neg ? "-" : "") + p.join(","); };
+const regua = new Map([["VAZAMENTO DE AGUA", { prazo: 0, tipo_prazo: "DC" }], ["REPOR ASFALTO", { prazo: 5, tipo_prazo: "DC" }]]);
+const L = (d, h = 0, mi = 0) => new Date(2026, 11, d, h, mi).getTime();
+const AGORA = L(28, 10, 0);
+const ctx = { regua, norm, dataBR, gravadaMs: AGORA };
+// linha como o aplicarPrazoIsap deixa: prazo 0 dias = vira 24 h depois da competência
+const linha = (os, tss, comp, visto = AGORA) => { const ref = regua.get(norm(tss)), total = (ref.prazo + 1) * 1440;
+  return { "Número OS": os, TSS: tss, "Família": "F", "Data de Competência": comp, __regua: "IDG",
+    "Tempo Residual": textoResidual(total - Math.floor((visto - dataBR(comp)) / 60000)) }; };
+const carteira = visto => [
+  linha("1", "VAZAMENTO DE ÁGUA", "27/12/2026 15:00"),   // vence hoje 15:00, SEM equipe
+  linha("2", "VAZAMENTO DE ÁGUA", "27/12/2026 20:00"),   // vence hoje 20:00, COM equipe (par)
+  linha("3", "VAZAMENTO DE ÁGUA", "27/12/2026 23:00"),   // vence hoje 23:00, equipe saiu com a OS mas o resumo veio SEM o serviço
+  linha("4", "VAZAMENTO DE ÁGUA", "28/12/2026 08:00"),   // vence AMANHÃ 08:00 — fora
+  linha("5", "VAZAMENTO DE ÁGUA", "27/12/2026 09:00"),   // JÁ venceu às 09:00 — fora (não dá mais para salvar)
+  linha("6", "REPOR ASFALTO", "22/12/2026 18:00"),       // vence hoje 18:00, a equipe saiu com OUTRO serviço da mesma OS
+  linha("7", "VAZAMENTO DE ÁGUA", "27/12/2026 16:00"),   // vence hoje, sem equipe, com CONVIAS
+].map(r => linha(r["Número OS"], r.TSS, r["Data de Competência"], visto));
+const rows = carteira(AGORA);
+const emRua = [
+  { numero_os: "2", tss: "VAZAMENTO DE AGUA", equipe: "EQ A" },
+  { numero_os: "3", tss: "", equipe: "EQ B" },
+  { numero_os: "6", tss: "VAZAMENTO DE AGUA", equipe: "EQ C" },
+  { numero_os: "99", tss: "VAZAMENTO DE AGUA", equipe: "EQ D" },
+];
+const tagsDe = r => (r["Número OS"] === "7" ? ["CONVIAS", "OUVIDORIA"] : []);
+
+console.log("\n1. com o resumo do dia");
+{ const a = alertaDeHoje({ rows, emRua, agoraMs: AGORA, ctx, tagsDe });
+  ok(a.estado === "ok", "estado ok");
+  ok(a.vencem.map(x => x.r["Número OS"]).join() === "1,7,6,2,3", "vencem hoje, do que vira primeiro: 1,7,6,2,3 (4 é amanhã, 5 já venceu)", a.vencem.map(x => x.r["Número OS"]));
+  ok(a.semEquipe.map(x => x.r["Número OS"]).join() === "1,7,6", "sem equipe: 1, 7 e 6 (a equipe saiu com OUTRO serviço da OS 6)", a.semEquipe.map(x => x.r["Número OS"]));
+  ok(a.comEquipe.map(x => x.r["Número OS"] + ":" + x.equipe).join() === "2:EQ A,3:EQ B", "com equipe: 2 pelo par e 3 pela OS (o resumo veio sem o serviço)", a.comEquipe.map(x => x.r["Número OS"] + ":" + x.equipe));
+  ok(a.travados === 1 && a.semEquipe.find(x => x.r["Número OS"] === "7").travas.join() === "CONVIAS", "1 dos sem equipe tem impedimento (CONVIAS; OUVIDORIA não é impedimento)", a.travados); }
+
+console.log("\n2. sem o resumo do dia: NÃO acusa todo mundo");
+{ const cedo = alertaDeHoje({ rows: carteira(L(28, 8, 0)), emRua: [], agoraMs: L(28, 8, 0), ctx: { ...ctx, gravadaMs: L(28, 8, 0) }, tagsDe });
+  ok(cedo.estado === "cedo" && cedo.semEquipe === null, "antes das 9h: 'cedo', e sem equipe é null (não sei)", cedo.estado);
+  ok(cedo.vencem.length === 6, "mas o número dos que vencem hoje continua (6: às 8h a OS 5 ainda não venceu)", cedo.vencem.length);
+  const tarde = alertaDeHoje({ rows, emRua: [], agoraMs: AGORA, ctx, tagsDe });
+  ok(tarde.estado === "semResumo" && tarde.semEquipe === null && tarde.comEquipe === null, "depois das 9h sem resumo: 'semResumo', sem acusar ninguém", tarde.estado);
+  const nulo = alertaDeHoje({ rows, emRua: null, agoraMs: AGORA, ctx, tagsDe });
+  ok(nulo.estado === "lendo" && nulo.semEquipe === null, "resumo ainda não lido (null): 'lendo'", nulo.estado); }
+
+console.log("\n3. bordas");
+{ ok(new Date(fimDoDia(AGORA)).getHours() === 23 && new Date(fimDoDia(AGORA)).getMinutes() === 59 && new Date(fimDoDia(AGORA)).getDate() === 28, "fim do dia é 23:59 de hoje");
+  const vazio = alertaDeHoje({ rows: [], emRua, agoraMs: AGORA, ctx, tagsDe });
+  ok(vazio.vencem.length === 0 && vazio.semEquipe.length === 0, "carteira vazia: zero, sem quebrar");
+  const geo = [{ "Número OS": "50", TSS: "FRESAR", "Família": "F", __regua: "GEOCALL", "Tempo Residual": "3h,0m" }];
+  const g = alertaDeHoje({ rows: geo, emRua, agoraMs: AGORA, ctx, tagsDe });
+  ok(g.semEquipe.length === 1 && g.aproximados === 1, "serviço fora da régua entra, contado como aproximado", [g.semEquipe.length, g.aproximados]);
+  const semTags = alertaDeHoje({ rows, emRua, agoraMs: AGORA, ctx });
+  ok(semTags.travados === 0, "sem leitor de etiquetas não inventa impedimento"); }
+
+console.log(falhas ? `\n❌ ${falhas} FALHA(S)` : "\n✅ PASSOU");
+process.exit(falhas ? 1 : 0);
