@@ -172,18 +172,17 @@ export function LoginModal({onClose,onOk,avisoInicial,confirmarHash}){
       backdropFilter:onClose?"blur(4px)":"none"}}>
     <div onClick={e=>e.stopPropagation()} style={{width:392,maxWidth:"100%"}}>
 
-      {/* A MARCA. Um relógio porque o que este site faz é contar
-          prazo — e desenhado aqui, em SVG, para não depender de
-          arquivo nem de fonte de emoji, que muda de forma conforme o
-          sistema de quem abre. */}
+      {/* A MARCA É A GOTA, a mesma do ícone do aplicativo e do e-mail
+          (Bryan, 28/12/2026: "na tela de login também é melhor colocar
+          a gota ao invés do relógio"). Desenhada aqui, em SVG, para não
+          depender de arquivo nem de fonte de emoji. */}
       <div style={{textAlign:"center",marginBottom:20}}>
-        <div style={{width:54,height:54,margin:"0 auto 13px",borderRadius:16,
+        <div data-marca-gota style={{width:54,height:54,margin:"0 auto 13px",borderRadius:16,
           display:"flex",alignItems:"center",justifyContent:"center",
-          background:"linear-gradient(145deg,#3b82f6,#1d4ed8)",
-          boxShadow:"0 10px 30px -10px rgba(59,130,246,.65)"}}>
-          <svg width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="#fff"
-            strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
-            <circle cx="12" cy="12" r="9"/><path d="M12 7.2V12l3.1 1.9"/>
+          background:"#0b1220",border:"1px solid rgba(56,189,248,.35)",
+          boxShadow:"0 10px 30px -10px rgba(56,189,248,.55)"}}>
+          <svg width="30" height="30" viewBox="0 0 24 24" aria-hidden="true">
+            <path fill="#38bdf8" d="M12 2.6C12 2.6 5.4 10.6 5.4 15a6.6 6.6 0 0 0 13.2 0C18.6 10.6 12 2.6 12 2.6z"/>
           </svg>
         </div>
         <h3 style={{margin:0,fontSize:21,fontWeight:800,letterSpacing:-.3}}>Pendente TV</h3>

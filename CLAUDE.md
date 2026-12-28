@@ -279,7 +279,15 @@ registro, volta a ser "corrigida" errado meses depois.
   documentação, não de um teste no projeto dele. **A ordem importa
   aqui:** primeiro o site publicado, depois o modelo trocado no
   Supabase (na ordem contrária o botão abre o site e nada acontece).
-  E o logo apareceu quebrado no Outlook dele; causa não apurada.
+  E o logo apareceu quebrado no Outlook dele. **O arquivo está no ar e
+  certo** (conferido em 28/12 pelo navegador dele: 200, `image/png`,
+  8.944 bytes, 240×240) — então é o programa de e-mail que não o
+  carrega (imagem de fora bloqueada, ou o Outlook não conseguiu
+  buscá-la no endereço da Vercel); qual dos dois eu não sei.
+
+  **A TELA DE LOGIN TAMBÉM USA A GOTA** *(Bryan, 28/12/2026, 11:22: "na
+  tela de login também é melhor colocar a gota ao invés do relógio")*,
+  desenhada em SVG (`data-marca-gota`, no `Login.jsx`). O relógio saiu.
 
   **E-MAIL QUE JÁ TEM CONTA NÃO DÁ ERRO NO SUPABASE** (com a confirmação
   ligada ele devolve um usuário de mentira, sem `identities`, para não
