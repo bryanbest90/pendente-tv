@@ -132,6 +132,25 @@ export async function confirmarCodigo(email, codigo) {
   return sessaoDe(j);
 }
 
+/* O BOTÃO DO E-MAIL ABRE O SITE, E QUEM CONFIRMA É O CLIQUE DA PESSOA
+   (28/12/2026). O link direto do Supabase ({{ .ConfirmationURL }})
+   confirma a conta para QUALQUER UM que o abra — e o filtro de e-mail
+   de empresa (Safe Links do Microsoft 365) abre todo link que chega,
+   para conferir vírus. Resultado: a conta ficava confirmada sozinha, e
+   quem a criou entrava sem nunca ter aberto o e-mail. Agora o botão
+   traz `?confirmar=<token_hash>` para o site; abrir essa página não
+   pede nada ao Supabase, só o botão dela pede. */
+export function lerPedidoDeConfirmacao(search) {
+  let h = "";
+  try { h = new URLSearchParams(String(search || "")).get("confirmar") || ""; } catch { h = ""; }
+  return /^[A-Za-z0-9_-]{16,200}$/.test(h) ? h : "";
+}
+export async function confirmarPeloLink(tokenHash) {
+  const { res, j } = await pedir("verify", { type: "email", token_hash: String(tokenHash) });
+  if (!res.ok || !j.access_token) throw erroDe(res.ok ? { error_code: "otp_expired" } : j, "Não consegui confirmar.");
+  return sessaoDe(j);
+}
+
 /* A VOLTA DO E-MAIL. Clicar no link do e-mail traz a pessoa de volta
    ao site com a sessão depois do "#" do endereço
    (#access_token=…&refresh_token=…&type=signup) — ou com o erro

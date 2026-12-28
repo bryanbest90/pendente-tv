@@ -244,6 +244,43 @@ registro, volta a ser "corrigida" errado meses depois.
   navegador, não num Outlook nem num Gmail de verdade.** Quem cola o
   modelo no Supabase é ele.
 
+  **O BOTÃO DO E-MAIL ABRE O SITE, E SÓ O CLIQUE DA PESSOA CONFIRMA
+  (28/12/2026).** *(Bryan, 10:52: "aconteceu algo gravíssimo... se eu
+  ao invés de digitar o token ou confirmar pelo link só simplesmente
+  voltar e tentar entrar com o email e senha que acabei de criar, ele
+  acessa o site".)* A conta estava sendo confirmada SOZINHA: o link
+  direto do Supabase (`{{ .ConfirmationURL }}`) confirma para qualquer
+  um que o abra, e o filtro de e-mail de empresa (Safe Links, do
+  Microsoft 365) abre todo link que chega. Está na documentação do
+  Supabase ("Email prefetching", lida em 28/12/2026). **É a causa (2)
+  de 27/12, que eu tinha dado por descartada às 12:51 — errado:** o
+  site tentou entrar ANTES de o e-mail novo chegar, então não provava
+  nada; e o "código funcionou" daquele dia pode ter sido o
+  `entrarSeJaConfirmou` entrando por trás. Com isso, quem criasse conta
+  com o e-mail corporativo de OUTRA pessoa entrava sem nunca ter aberto
+  a caixa dela — a validação não validava nada nesses e-mails.
+
+  O conserto: o botão do modelo aponta para
+  `https://pendente-tv.vercel.app/?confirmar={{ .TokenHash }}`. O
+  `App.jsx` lê isso uma vez, limpa o endereço e mostra a tela
+  "Confirmar a sua conta" (`data-confirmar-link`, no `Login.jsx`);
+  **abrir a página não pede nada ao Supabase** — só o botão dela chama
+  o `confirmarPeloLink` (`/auth/v1/verify`, `type: "email"`,
+  `token_hash`). Quem chega assim não retoma sessão guardada. Cenário K
+  do `teste_cadastro.js` (sabotado com "confirma ao abrir": acusou 2).
+  **NÃO PÔR O `{{ .ConfirmationURL }}` DE VOLTA NO MODELO, e a tela não
+  pode confirmar sozinha ao abrir.** O código de números continua
+  valendo, e filtro nenhum o gasta.
+
+  **O que eu NÃO vi:** o registro do Supabase mostrando o filtro
+  abrindo o link (Authentication → Users, a hora do "Confirmed at"
+  logo depois do cadastro, diz), nem o botão novo funcionando com um
+  e-mail de verdade — o `type: "email"` com `token_hash` vem da
+  documentação, não de um teste no projeto dele. **A ordem importa
+  aqui:** primeiro o site publicado, depois o modelo trocado no
+  Supabase (na ordem contrária o botão abre o site e nada acontece).
+  E o logo apareceu quebrado no Outlook dele; causa não apurada.
+
   **E-MAIL QUE JÁ TEM CONTA NÃO DÁ ERRO NO SUPABASE** (com a confirmação
   ligada ele devolve um usuário de mentira, sem `identities`, para não
   revelar quem tem conta). O `criarConta` confere isso e diz "já tem

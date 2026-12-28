@@ -12,7 +12,7 @@
 import { useState, useCallback, useRef, useMemo, useEffect } from "react";
 import { tempo } from "./prazo.js";
 import { SUPABASE_URL, HEADERS, authHeaders, usarSessao } from "./supabase.js";
-import { lerRetornoDoEmail } from "./conta.js";
+import { lerRetornoDoEmail, lerPedidoDeConfirmacao } from "./conta.js";
 import { parados as robosParados } from "./robos.js";
 import {
   lerXLSX, fetch, SessaoCtx, FONTE_UI, FONTE_NUM, numStyle, RAIO, EXCLUDED_TSS, tssLiberada,
@@ -856,6 +856,10 @@ export default function App(){
      porque o perfil só chega depois de uma ida ao servidor. */
   const [restaurando,setRestaurando]=useState(true);
   const [avisoLogin,setAvisoLogin]=useState("");   // o que a volta do e-mail tem a dizer na tela de login
+  /* O BOTÃO DO E-MAIL (28/12/2026) traz `?confirmar=<código>`. É lido
+     UMA vez, aqui, e o endereço é limpo no efeito abaixo. Abrir a
+     página não confirma nada: quem confirma é o botão da tela. */
+  const [confirmarHash]=useState(()=>{try{return lerPedidoDeConfirmacao(window.location.search);}catch{return "";}});
   const inputRef=useRef();
   // Ref própria do botão do cabeçalho: quando não há pendente nenhum, a
   // área de arrastar também está na tela, e duas <input> na mesma ref
@@ -871,6 +875,13 @@ export default function App(){
        retomar — e o "#" é limpo na hora, para um F5 não repetir nem
        deixar o token à vista no endereço. Link vencido ou já usado
        vira uma frase na tela de login, não uma tela em branco. */
+    if(confirmarHash){
+      /* Veio pelo botão do e-mail: mostra a tela de confirmar e NÃO
+         retoma sessão guardada — neste navegador pode haver a conta de
+         outra pessoa, e quem clicou quer entrar na que acabou de criar. */
+      try{ window.history.replaceState(null,"",window.location.pathname); }catch{}
+      setRestaurando(false); return;
+    }
     const volta=lerRetornoDoEmail(window.location.hash);
     if(volta){
       try{ window.history.replaceState(null,"",window.location.pathname+window.location.search); }catch{}
@@ -1457,7 +1468,7 @@ export default function App(){
   if(restaurando) return <div style={{minHeight:"100vh",background:C.bg,color:C.textDim,
     fontFamily:FONTE_UI,display:"flex",alignItems:"center",justifyContent:"center",fontSize:13}}>
     Carregando…</div>;
-  if(!sess) return <LoginModal onOk={entrar} avisoInicial={avisoLogin}/>;
+  if(!sess) return <LoginModal onOk={entrar} avisoInicial={avisoLogin} confirmarHash={confirmarHash}/>;
 
   /* A ORDEM AQUI E O CONSERTO. Este teste ficava ANTES da porta, e
      `loading` so vira false dentro da busca de dados — que por

@@ -3,7 +3,7 @@
    O que é usado por mais de uma tela mora no src/nucleo.jsx.
    ════════════════════════════════════════════════════════════ */
 import { useState, useEffect } from "react";
-import { validarCadastro, entrarComSenha, criarConta as criarContaNoBanco, reenviarConfirmacao, confirmarCodigo } from "../conta.js";
+import { validarCadastro, entrarComSenha, criarConta as criarContaNoBanco, reenviarConfirmacao, confirmarCodigo, confirmarPeloLink } from "../conta.js";
 import { FONTE_UI, FONTE_NUM, C, fetchPerfil } from "../nucleo.jsx";
 
 
@@ -14,7 +14,7 @@ import { FONTE_UI, FONTE_NUM, C, fetchPerfil } from "../nucleo.jsx";
       login, e depois que a pessoa digitar, daí sim libera o
       pendente-tv")
    Sem `onClose`, ela não fecha: não há para onde voltar. */
-export function LoginModal({onClose,onOk,avisoInicial}){
+export function LoginModal({onClose,onOk,avisoInicial,confirmarHash}){
   const [email,setEmail]=useState("");
   const [senha,setSenha]=useState("");
   const [nome,setNome]=useState("");
@@ -28,6 +28,23 @@ export function LoginModal({onClose,onOk,avisoInicial}){
      que está esperando; a tela troca para "confira o seu e-mail", com
      o reenviar e o campo do código. Só acontece com a confirmação
      LIGADA no Supabase — desligada, a conta entra direto como antes. */
+  /* VEIO PELO BOTÃO DO E-MAIL (28/12/2026): a tela pede UM clique para
+     confirmar. Não confirma sozinha ao abrir — o filtro de e-mail de
+     empresa abre todo link que chega, e confirmaria a conta de quem
+     nunca leu o e-mail. */
+  const [pedido,setPedido]=useState(confirmarHash||"");
+  const confirmarAgora=async()=>{
+    if(busy||!pedido)return;
+    setErro("");setAviso("");setBusy(true);
+    try{ await concluir(await confirmarPeloLink(pedido)); }
+    catch(e){
+      setPedido("");setCriando(false);
+      setErro(e.codigo==="otp_expired"
+        ?"Este link não vale mais: já foi usado, venceu, ou você pediu outro e-mail depois dele. Se a conta já foi confirmada, é só entrar com o e-mail e a senha."
+        :e.message);
+    }
+    setBusy(false);
+  };
   const [esperando,setEsperando]=useState("");
   const [codigo,setCodigo]=useState("");
   const [reenviadoEm,setReenviadoEm]=useState(0);
@@ -176,7 +193,21 @@ export function LoginModal({onClose,onOk,avisoInicial}){
 
       <div style={{background:C.card,borderRadius:16,border:`1px solid ${C.border}`,
         padding:"24px 24px 20px",boxShadow:"0 24px 60px -24px rgba(0,0,0,.75)"}}>
-        {esperando?<div data-espera-email>
+        {pedido?<div data-confirmar-link>
+          <div style={{fontSize:13.5,fontWeight:700,marginBottom:3}}>Confirmar a sua conta</div>
+          <div style={{fontSize:12,color:C.textDim,marginBottom:16,lineHeight:1.55}}>
+            Você chegou pelo e-mail do Pendente TV. Clique no botão para confirmar o seu e-mail e entrar.
+          </div>
+          <div style={{display:"flex",flexDirection:"column",gap:11}}>
+            <button data-confirmar-agora onClick={confirmarAgora} disabled={busy}
+              style={{padding:"12px 0",borderRadius:10,fontSize:13.5,fontWeight:700,cursor:busy?"not-allowed":"pointer",border:"none",color:"#fff",background:busy?"#1e3a68":C.accent}}>
+              {busy?"Confirmando…":"Confirmar minha conta"}</button>
+            <button data-confirmar-voltar onClick={()=>{setPedido("");setCriando(false);}} disabled={busy}
+              style={{padding:"9px 0",borderRadius:10,fontSize:12.5,fontWeight:600,cursor:"pointer",border:`1px solid ${C.border}`,background:C.cardAlt,color:C.text}}>
+              Não fui eu — voltar</button>
+          </div>
+        </div>
+        :esperando?<div data-espera-email>
           {/* A CONTA FOI CRIADA E FALTA CONFIRMAR O E-MAIL. */}
           <div style={{fontSize:13.5,fontWeight:700,marginBottom:3}}>Confira o seu e-mail</div>
           <div style={{fontSize:12,color:C.textDim,marginBottom:14,lineHeight:1.55}}>

@@ -2,8 +2,13 @@
      Onde colar: Supabase → Authentication → Emails → "Confirm signup"
      (colar TUDO, este comentário pode ir junto ou não).
      Assunto sugerido:  Pendente-TV: código de confirmação
-     {{ .Token }} é o código que a tela "Confira o seu e-mail" aceita;
-     {{ .ConfirmationURL }} é o link do botão. Os dois confirmam a conta.
+     {{ .Token }} é o código que a tela "Confira o seu e-mail" aceita.
+     O BOTÃO APONTA PARA O SITE (?confirmar={{ .TokenHash }}), E NÃO PARA
+     O LINK DIRETO DO SUPABASE, DE PROPÓSITO (28/12/2026): o link direto
+     confirma a conta para qualquer um que o abra, e o filtro de e-mail
+     de empresa abre todo link sozinho — a conta ficava confirmada sem a
+     pessoa ter lido o e-mail. No site, só o clique dela confirma.
+     NÃO PÔR O ConfirmationURL DE VOLTA NESTE MODELO.
      O logo é a gota do ícone do site, num arquivo dele (public/logo-email.png). Programa
      de e-mail que bloqueia imagem mostra o texto "Pendente TV" no lugar.
      Feito em tabelas e com estilo na própria linha porque o Outlook não
@@ -22,7 +27,7 @@
       <tr><td align="center" style="padding:22px 28px 0">
         <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
           <td align="center" bgcolor="#2563eb" style="background:#2563eb;border-radius:10px">
-            <a href="{{ .ConfirmationURL }}" target="_blank" style="display:inline-block;padding:13px 34px;font-family:Segoe UI,Arial,Helvetica,sans-serif;font-size:15px;font-weight:bold;color:#ffffff;text-decoration:none;border-radius:10px">Confirmar minha conta</a>
+            <a href="https://pendente-tv.vercel.app/?confirmar={{ .TokenHash }}" target="_blank" style="display:inline-block;padding:13px 34px;font-family:Segoe UI,Arial,Helvetica,sans-serif;font-size:15px;font-weight:bold;color:#ffffff;text-decoration:none;border-radius:10px">Confirmar minha conta</a>
           </td>
         </tr></table>
       </td></tr>

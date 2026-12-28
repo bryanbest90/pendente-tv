@@ -22,7 +22,7 @@ async function abrir(b,{confirma='ligada',confirmado=false,url='http://localhost
         if(confirma==='ja-existe') return j({id:'falso',email:corpo.email,identities:[]});
         return j({id:'u-novo',email:corpo.email,identities:[{id:'i'}]}); }
       if(n==='resend'){ est.resend++; return j({}); }
-      if(n==='verify'){ est.verify.push(corpo); return corpo.token==='59411804'?j(SESSAO):j({error_code:'otp_expired',msg:'Token has expired or is invalid'},403); }
+      if(n==='verify'){ est.verify.push(corpo); return (corpo.token==='59411804'||corpo.token_hash==='HASHBOM_0123456789abcdef')?j(SESSAO):j({error_code:'otp_expired',msg:'Token has expired or is invalid'},403); }
       if(n==='token'){ est.login++; return est.confirmado?j(SESSAO):j({error_code:'email_not_confirmed',msg:'Email not confirmed'},400); }
       return j({},404);
     }
@@ -129,6 +129,20 @@ async function preencher(page,{nome='Ana Souza',email='ana@empresa.com',senha='a
     await page.locator('[data-reenviar]').click(); await page.waitForTimeout(600);
     ok(/enviado de novo/.test(await page.locator('[data-espera-email]').innerText())&&await page.locator('[data-reenviar]').isDisabled(),'reenviou, avisou, e voltou a esperar um minuto');
     await fechar(); }
+
+  console.log('\nK. o botão do e-mail abre o SITE, e só o clique da pessoa confirma (o filtro da empresa abre links sozinho)');
+  { const {page,erros,est,fechar}=await abrir(b,{url:'http://localhost:4173/?confirmar=HASHBOM_0123456789abcdef'});
+    ok(await page.locator('[data-confirmar-link]').count()===1&&!(await dentro(page)),'abrir o link mostra a tela "confirmar a conta", sem entrar');
+    ok(est.verify.length===0&&est.login===0,'SÓ ABRIR O LINK NÃO CONFIRMA NADA: nenhum pedido foi ao Supabase',{verify:est.verify.length,login:est.login});
+    ok(!/confirmar=/.test(page.url()),'e o endereço é limpo',page.url());
+    await page.locator('[data-confirmar-agora]').click(); await page.waitForTimeout(1500);
+    ok(est.verify.length===1&&est.verify[0].token_hash==='HASHBOM_0123456789abcdef'&&est.verify[0].type==='email'&&await dentro(page),'o clique confirma e entra',est.verify);
+    ok(erros.length===0,'sem erro de página',erros); await fechar(); }
+  { const {page,erros,est,fechar}=await abrir(b,{url:'http://localhost:4173/?confirmar=HASHVELHO_0123456789abcdef'});
+    await page.locator('[data-confirmar-agora]').click(); await page.waitForTimeout(1200);
+    const txt=await page.innerText('body');
+    ok(est.verify.length===1&&!(await dentro(page))&&/não vale mais/.test(txt)&&await campo(page,'email').count()===1,'link velho ou já usado: diz, e cai na tela de entrar',txt.replace(/\s+/g,' ').slice(0,200));
+    ok(erros.length===0,'sem erro de página',erros); await fechar(); }
 
   await b.close(); console.log(falhas?'\nFALHOU: '+falhas:'\nPASSOU'); process.exit(falhas?1:0);
 })();
