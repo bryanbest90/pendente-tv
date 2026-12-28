@@ -1910,7 +1910,7 @@ foto diária e no histórico, que é o que alimenta o gráfico.
 
   **O que eu vi e o que não vi.** Vi: a conta (29 verificações) e o
   cartão num navegador (`teste_idg_previsao.js`; sabotado tirando a
-  dívida do denominador, acusou 9 na conta e 3 na tela). **Não vi: o mês de verdade.** Se
+  dívida do denominador, acusou 9 na conta). **Não vi: o mês de verdade.** Se
   "no ritmo" acerta o fechamento, só comparando com o número da Sabesp
   quando o mês fechar — vale anotar o que a tela dizia no dia 28.
 
