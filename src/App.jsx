@@ -1707,9 +1707,6 @@ export default function App(){
               somado como "geral"), e a coluna Entradas também
               (`regional_entrada`). A planilha de entradas não aparece:
               ela lê a `os_entrada`, que é do polo. */}
-          {/* O ALERTA DO DIA (28/12/2026): o que vence hoje e não saiu com
-              equipe. Só no polo — o Resumo do Dia não tem a regional. */}
-          {!emRegional&&<AlertaPrazo rows={rowsDoAlerta} updatedAt={updatedAt} unidadeLabel={currentUnit.label}/>}
           {emRegional
             ?<Dashboard rows={filteredRows} excludedTSS={excludedTSS} sortBy={sortBy} onToggleTSS={toggleTSS} onToggleAll={toggleAllTSS} onSort={doSort} unitLabel={labelVista}
                historico={dadosReg.historico||null} entradaSerie={null} activeUnit="geral"
@@ -1739,12 +1736,18 @@ export default function App(){
           }}/>}
         <div style={{textAlign:"center",padding:"32px 16px 16px",color:C.textDim,fontSize:11,letterSpacing:0.3,opacity:0.6}}>Desenvolvido por Bryan Mendes Deodato, todos os direitos reservados</div>
       </div>
-      {activeTab!=="vistoria"&&<JanelaVazamento lista={vist.lista} pisca={vist.pisca} onAbrir={()=>setActiveTab("vistoria")}/>}
+      {/* AS JANELINHAS DO CANTO, empilhadas: a do prazo em cima, a das
+          vistorias embaixo. Camada 900, abaixo de todo modal. O ALERTA DO
+          DIA (28/12/2026) é só do polo — o Resumo do Dia não tem a regional. */}
+      {activeTab!=="vistoria"&&<div data-avisos-canto style={{position:"fixed",right:16,bottom:16,zIndex:900,display:"flex",flexDirection:"column",alignItems:"flex-end",gap:10,pointerEvents:"none"}}>
+        {!emRegional&&<AlertaPrazo rows={rowsDoAlerta} updatedAt={updatedAt} unidadeLabel={currentUnit.label}/>}
+        <JanelaVazamento lista={vist.lista} pisca={vist.pisca} onAbrir={()=>setActiveTab("vistoria")}/>
+      </div>}
       {/* A tela das vistorias abre para toda conta logada (quem não tem a
           caixinha só lê). Fechar volta para o Pendente, como o Mapa. */}
       {activeTab==="vistoria"&&<VistoriaTela vist={vist} roboParado={robosParados(robos.robos).find(r=>r.robo==="vistoria")||null} sess={sess} rows={rawRows} particular={soVistoria} aoFechar={soVistoria?null:()=>setActiveTab("pendente")} aoSair={sair}
         aoGravarNota={async()=>{try{setNotas(await fetchTodasNotas());}catch(e){console.warn("Notas:",e.message);}}}/>}
     </div>
-    <style>{`@keyframes fadeIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}@keyframes modalIn{from{opacity:0;transform:scale(0.95)}to{opacity:1;transform:scale(1)}}@keyframes gasPulse{0%,100%{box-shadow:0 0 0 0 rgba(245,158,11,0.3)}50%{box-shadow:0 0 12px 4px rgba(245,158,11,0.15)}}@keyframes analiseFila{0%{margin-left:-30%}100%{margin-left:100%}}@keyframes vazEntra{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:translateY(0)}}@keyframes vazPisca{0%,100%{box-shadow:0 8px 24px rgba(0,0,0,0.45)}50%{box-shadow:0 0 16px 4px var(--c-accent)}}::-webkit-scrollbar{width:6px;height:6px}::-webkit-scrollbar-track{background:transparent}::-webkit-scrollbar-thumb{background:${C.border};border-radius:3px}`}</style>
+    <style>{`@keyframes fadeIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}@keyframes modalIn{from{opacity:0;transform:scale(0.95)}to{opacity:1;transform:scale(1)}}@keyframes gasPulse{0%,100%{box-shadow:0 0 0 0 rgba(245,158,11,0.3)}50%{box-shadow:0 0 12px 4px rgba(245,158,11,0.15)}}@keyframes analiseFila{0%{margin-left:-30%}100%{margin-left:100%}}@keyframes vazEntra{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:translateY(0)}}@keyframes prazoPisca{0%,100%{box-shadow:0 8px 24px rgba(0,0,0,0.45)}50%{box-shadow:0 0 16px 4px var(--c-red)}}@keyframes vazPisca{0%,100%{box-shadow:0 8px 24px rgba(0,0,0,0.45)}50%{box-shadow:0 0 16px 4px var(--c-accent)}}::-webkit-scrollbar{width:6px;height:6px}::-webkit-scrollbar-track{background:transparent}::-webkit-scrollbar-thumb{background:${C.border};border-radius:3px}`}</style>
   </div></SessaoCtx.Provider>;
 }

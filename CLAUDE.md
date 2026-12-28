@@ -2141,19 +2141,40 @@ foto diária e no histórico, que é o que alimenta o gráfico.
 
 ## Alerta do dia — vence hoje e ninguém saiu com ele
 
-- **UMA FAIXA EM CIMA DO PAINEL DA PENDENTE DIZ QUANTOS SERVIÇOS
-  VENCEM HOJE E NÃO SAÍRAM COM EQUIPE** (28/12/2026; ideia minha que
-  ele mandou aplicar). Junta o prazo da carteira com o Resumo do Dia
-  (`em_rua` de hoje, robô das 08:30). A conta mora no
-  `src/alertaPrazo.js` (roda sozinha:
-  `node scripts/teste_alerta_prazo.mjs`); a tela é o `AlertaPrazo`,
-  no `Pendente.jsx`. Clicar abre a lista (sem equipe primeiro), com
-  planilha.
+- **UMA JANELINHA VERMELHA NO CANTO DIZ QUANTOS SERVIÇOS VENCEM HOJE
+  E NÃO SAÍRAM COM EQUIPE** (28/12/2026; ideia minha que ele mandou
+  aplicar). Junta o prazo da carteira com o Resumo do Dia (`em_rua` de
+  hoje, robô das 08:30). A conta mora no `src/alertaPrazo.js` (roda
+  sozinha: `node scripts/teste_alerta_prazo.mjs`); a tela é o
+  `AlertaPrazo`, no `Pendente.jsx`. Clicar abre a lista (sem equipe
+  primeiro), com planilha.
+
+  **É JANELINHA, NO MOLDE DA DAS VISTORIAS — NÃO VOLTAR À FAIXA.**
+  *(Bryan, 28/12/2026, 15:51: "eu quero esse alerta do jeito que são os
+  alertas de vistoria no site, no estilo janela de MSN, pode fazer com
+  coloração vermelha, uma janela acima ou ao lado da de vistorias".)*
+  A primeira versão era uma faixa em cima do painel da Pendente; durou
+  duas horas. Fica EM CIMA da das vistorias, no mesmo canto: quem
+  empilha as duas é o `data-avisos-canto` do `App.jsx` (camada 900,
+  abaixo de todo modal), e por isso **nenhuma das duas janelinhas se
+  posiciona sozinha** (`position: relative`) — janelinha nova entra
+  nessa pilha. A lista abre por um portal (`createPortal`), fora da
+  pilha. Tem o "–" de minimizar (pastilha "⏰ N", guardada em
+  `prazo-min-v1`) e pisca três vezes quando o número dos sem equipe
+  SOBE. Aparece em toda aba, como a das vistorias (menos na tela das
+  vistorias e na vista de uma regional).
+
+  **Escolhas minhas na janelinha, ele ainda não viu:** em cima (e não
+  ao lado); **sem som** (o som é do vazamento novo; dois avisos com som
+  no mesmo canto ninguém separa); **quando todos os que vencem hoje
+  estão com equipe a janelinha NÃO aparece** (a faixa mostrava um "✓"
+  verde); e sem o Resumo do Dia ela aparece em âmbar, com quantos
+  vencem hoje e o motivo de não saber quem saiu.
 
   **"VENCE HOJE" = está no prazo agora e vira até as 23:59**, pela
   mesma régua da tela (é o `projetar` da Projeção — não há régua
   nova). O que já venceu não entra: o alerta é do que ainda dá para
-  salvar. **Nada vencendo hoje, a faixa não existe.**
+  salvar. **Nada vencendo hoje, a janelinha não existe.**
 
   **"COM EQUIPE" SÃO DUAS FONTES, E BASTA UMA** (a segunda entrou no
   mesmo dia, por correção dele — ver abaixo):
@@ -2230,9 +2251,11 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   é pior que alarme nenhum.**
 
   **O que eu vi e o que não vi.** Vi: a conta com casos montados (24
-  verificações) e a tela num navegador, seis cenários
+  verificações) e a tela num navegador, sete cenários
   (`teste_alerta_prazo.js`; sabotado com "sem resumo = ok", acusou 6;
-  sabotado tirando a admitida, acusou 4). O caso dele eu vi pelas
+  sabotado tirando a admitida, acusou 4; sabotada a posição da
+  janelinha — fixa por conta própria, em cima da das vistorias —,
+  acusou). O caso dele eu vi pelas
   prints do GEOCALL, não pelo `em_rua` do banco. **Eu tinha publicado
   só com dado de mentira, e o relatório de verdade de 18/11 estava nos
   arquivos que ele já tinha mandado** — abrir um relatório real antes

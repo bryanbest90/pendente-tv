@@ -129,7 +129,8 @@ export function JanelaVazamento({lista,pisca,onAbrir}){
   const trocar=v=>{setMin(v);try{localStorage.setItem("vaz-min-v1",v?"1":"0");}catch{}};
   if(!(c.pendente+c.acatado)) return null;
   const vencidos=(lista||[]).filter(a=>aguardando(a)&&restaDe(a).vencido).length;
-  const base={position:"fixed",right:16,bottom:16,zIndex:900,cursor:"pointer",background:C.card,border:"1px solid "+C.accent,
+  // Quem a põe no canto é o `data-avisos-canto` do App (as duas janelinhas, empilhadas).
+  const base={position:"relative",zIndex:900,pointerEvents:"auto",cursor:"pointer",background:C.card,border:"1px solid "+C.accent,
     boxShadow:"0 8px 24px rgba(0,0,0,0.45)",color:C.text,fontFamily:FONTE_UI,animation:"vazEntra .35s ease, vazPisca 1.4s ease-in-out "+(pisca?3:0)};
   if(min) return (
     <button key={"m"+pisca} data-vaz-min="1" onClick={()=>trocar(false)} title="Mostrar o aviso de vistoria"

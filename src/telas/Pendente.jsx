@@ -3,6 +3,7 @@
    O que é usado por mais de uma tela mora no src/nucleo.jsx.
    ════════════════════════════════════════════════════════════ */
 import React, { useState, useCallback, useRef, useMemo, useEffect } from "react";
+import { createPortal } from "react-dom";
 import { tempo } from "../prazo.js";
 import { projetar, dataHoraBR, paraCampo } from "../projecao.js";
 import { alertaDeHoje } from "../alertaPrazo.js";
@@ -1837,21 +1838,22 @@ export function AlertaPrazo({rows,updatedAt,unidadeLabel}){
   },[rows,emRua,agora,updatedAt]);
 
   const n=al.vencem.length;
-  if(!n) return null;                       // nada vence hoje: a faixa não existe
   const hora=ms=>dataHoraBR(ms).slice(11);
   const sabe=al.estado==="ok"&&!falha;
   const sem=sabe?al.semEquipe.length:null;
   const grave=sabe&&sem>0;
-  const cor=grave?C.red:sabe?C.green:C.amber;
-  const texto=falha?<>⏰ <b>{n}</b> {n===1?"serviço vence":"serviços vencem"} hoje. Não consegui ler o Resumo do Dia, então não sei quais estão com equipe.</>
-    :al.estado==="lendo"?<>⏰ <b>{n}</b> {n===1?"serviço vence":"serviços vencem"} hoje. Lendo quem saiu com equipe…</>
-    :al.estado==="cedo"?<>⏰ <b>{n}</b> {n===1?"serviço vence":"serviços vencem"} hoje. O resumo de quem saiu com equipe chega às 08:30.</>
-    :al.estado==="semResumo"?<>⏰ <b>{n}</b> {n===1?"serviço vence":"serviços vencem"} hoje, e o Resumo do Dia de hoje não chegou: não sei quais estão com equipe.</>
-    :sem>0?<>⏰ <b>{sem}</b> {sem===1?"serviço vence hoje e não saiu":"serviços vencem hoje e não saíram"} com equipe
-        {al.travados>0&&<span style={{fontWeight:400}}> ({al.travados} com impedimento)</span>}
-        <span style={{fontWeight:400}}> · o primeiro às {hora(al.semEquipe[0].viraMs)}</span>
-        {al.comEquipe.length>0&&<span style={{fontWeight:400,color:C.textMuted}}> · outros {al.comEquipe.length} que vencem hoje estão com equipe</span>}</>
-    :<>✓ {n===1?"O serviço que vence hoje está":`Os ${n} serviços que vencem hoje estão`} com equipe.</>;
+  const cor=grave?C.red:C.amber;
+  // Pisca quando o número dos sem equipe SOBE (e na primeira vez que aparece).
+  const semAntes=useRef(0); const [pisca,setPisca]=useState(0);
+  useEffect(()=>{ if((sem||0)>semAntes.current) setPisca(p=>p+1); semAntes.current=sem||0; },[sem]);
+  const [min,setMin]=useState(()=>{try{return localStorage.getItem("prazo-min-v1")==="1";}catch{return false;}});
+  const trocarMin=v=>{setMin(v);try{localStorage.setItem("prazo-min-v1",v?"1":"0");}catch{}};
+  // Nada vence hoje, ou todos os que vencem estão com equipe: não há o que avisar.
+  if(!n||(sabe&&!sem)) return null;
+  const porque=falha?"Não consegui ler o Resumo do Dia: não sei quais estão com equipe."
+    :al.estado==="lendo"?"Lendo quem saiu com equipe…"
+    :al.estado==="cedo"?"O resumo de quem saiu com equipe chega às 08:30."
+    :"O Resumo do Dia de hoje não chegou: não sei quais estão com equipe.";
 
   const lista=sabe?[...al.semEquipe,...al.comEquipe]:al.vencem;
   const unidadeDe=r=>UNITS.find(u=>u.atc===Number(r["ATC"]))?.label||String(r["ATC"]||"");
@@ -1874,14 +1876,44 @@ export function AlertaPrazo({rows,updatedAt,unidadeLabel}){
   const td={padding:"7px 10px",borderBottom:`1px solid ${C.border}`,fontSize:12};
   const th={padding:"6px 10px",fontSize:11,fontWeight:600,color:C.textDim,textAlign:"left",borderBottom:`1px solid ${C.border}`,position:"sticky",top:0,background:C.card};
 
+  /* A JANELINHA, no molde da das vistorias (Bryan, 28/12/2026: "quero esse
+     alerta do jeito que são os alertas de vistoria, no estilo janela de
+     MSN, com coloração vermelha, uma janela acima ou ao lado da de
+     vistorias"). Quem a põe no canto é o `data-avisos-canto` do App, que
+     empilha as duas; a lista abre por um portal, fora dessa pilha. */
+  const base={position:"relative",pointerEvents:"auto",cursor:"pointer",background:C.card,border:"1px solid "+cor,
+    boxShadow:"0 8px 24px rgba(0,0,0,0.45)",color:C.text,fontFamily:FONTE_UI,animation:"vazEntra .35s ease, prazoPisca 1.4s ease-in-out "+(grave&&pisca?3:0)};
+  const janela=min
+    ?<button key={"m"+pisca} data-alerta-min="1" onClick={()=>trocarMin(false)} title="Mostrar o aviso dos que vencem hoje"
+        style={{...base,display:"flex",alignItems:"center",gap:6,padding:"6px 12px",borderRadius:999}}>
+        <span style={{fontSize:14}}>⏰</span>
+        <span style={{...numStyle,fontSize:15,fontWeight:800,color:cor}}>{grave?sem:n}</span>
+      </button>
+    :<div key={pisca} data-alerta-prazo={al.estado} data-alerta-sem={sem??""} onClick={()=>setAberto(true)} role="button"
+        title="Serviços que estão no prazo agora e vencem até as 23:59 de hoje. Clique para ver a lista."
+        style={{...base,width:300,maxWidth:"calc(100vw - 32px)",textAlign:"left",borderRadius:8,overflow:"hidden"}}>
+        <div style={{display:"flex",alignItems:"center",gap:8,padding:"8px 12px",background:grave?C.redBg:C.amberBg,borderBottom:"1px solid "+C.border}}>
+          <span style={{fontSize:16}}>⏰</span>
+          <span style={{fontSize:13,fontWeight:800,color:cor,flex:1}}>Vencem hoje</span>
+          <span style={{fontSize:11,color:C.textMuted}}>ver ›</span>
+          <button data-alerta-minimizar="1" onClick={e=>{e.stopPropagation();trocarMin(true);}} title="Minimizar o aviso"
+            style={{width:24,height:22,lineHeight:1,padding:0,borderRadius:5,border:"1px solid "+C.border,background:C.card,color:C.text,fontSize:15,fontWeight:800,cursor:"pointer",fontFamily:FONTE_UI}}>–</button>
+        </div>
+        <div style={{padding:"10px 12px",display:"flex",alignItems:"baseline",gap:10,flexWrap:"wrap"}}>
+          <span style={{...numStyle,fontSize:26,fontWeight:800,color:cor,lineHeight:1}}>{grave?sem:n}</span>
+          <span style={{fontSize:13,color:C.text,fontWeight:600}}>{grave?"sem equipe":n===1?"serviço vence hoje":"serviços vencem hoje"}</span>
+          <span style={{fontSize:12,color:C.textMuted,width:"100%",lineHeight:1.4}}>
+            {grave?<>o primeiro às <b style={{color:C.red}}>{hora(al.semEquipe[0].viraMs)}</b>
+                {al.travados>0&&<> · {al.travados} com impedimento</>}
+                {al.comEquipe.length>0&&<> · {al.comEquipe.length===1?"outro 1":`outros ${al.comEquipe.length}`} com equipe</>}</>
+              :porque}
+          </span>
+        </div>
+      </div>;
+
   return <>
-    <button data-alerta-prazo={al.estado} data-alerta-sem={sem??""} onClick={()=>setAberto(true)}
-      title="Serviços que estão no prazo agora e vencem até as 23:59 de hoje. Clique para ver a lista."
-      style={{display:"block",width:"100%",textAlign:"left",cursor:"pointer",margin:"0 0 12px",padding:"9px 14px",borderRadius:10,fontFamily:FONTE_UI,
-        fontSize:13,fontWeight:700,lineHeight:1.45,color:cor,background:grave?C.redBg:sabe?"transparent":C.amberBg,border:`1px solid ${A(cor,"66")}`}}>
-      {texto} <span style={{fontWeight:600,textDecoration:"underline",marginLeft:4}}>ver</span>
-    </button>
-    {aberto&&<div onClick={()=>setAberto(false)} style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.7)",zIndex:1000,display:"flex",alignItems:"center",justifyContent:"center",padding:16,backdropFilter:"blur(4px)"}}>
+    {janela}
+    {aberto&&createPortal(<div onClick={()=>setAberto(false)} style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.7)",zIndex:1000,display:"flex",alignItems:"center",justifyContent:"center",padding:16,backdropFilter:"blur(4px)"}}>
       <div data-alerta-lista onClick={e=>e.stopPropagation()} style={{background:C.card,borderRadius:16,border:`1px solid ${A(cor,"44")}`,width:"100%",maxWidth:1180,maxHeight:"90vh",display:"flex",flexDirection:"column",overflow:"hidden",animation:"modalIn 0.2s ease",fontFamily:FONTE_UI,color:C.text}}>
         <div style={{padding:"14px 20px",borderBottom:`1px solid ${C.border}`,display:"flex",alignItems:"center",justifyContent:"space-between",gap:12,flexShrink:0}}>
           <div>
@@ -1915,7 +1947,7 @@ export function AlertaPrazo({rows,updatedAt,unidadeLabel}){
           </table>
         </div>
       </div>
-    </div>}
+    </div>,document.body)}
   </>;
 }
 

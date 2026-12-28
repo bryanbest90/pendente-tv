@@ -1,4 +1,5 @@
-// O ALERTA DO DIA: "vence hoje e ninguém saiu com ele".
+// O ALERTA DO DIA: "vence hoje e ninguém saiu com ele" — uma JANELINHA vermelha no canto,
+// no molde da das vistorias (28/12/2026: "no estilo janela de MSN"), em cima dela.
 //   npx vite build && npx vite preview --port 4173 &
 //   cp scripts/teste_visual/teste_alerta_prazo.js /tmp/ta.cjs && node /tmp/ta.cjs   (da raiz)
 //  A) com o Resumo do Dia: a faixa diz quantos vencem hoje SEM equipe; a lista
@@ -28,7 +29,7 @@ const ROWS=[ mk("S1",6,0),      // vence em 6 min, SEM equipe
 const EM_RUA=[{numero_os:"C1",tss:VAZ,equipe:"EQUIPE DO JOAO"},{numero_os:"Z9",tss:VAZ,equipe:"OUTRA"}];
 const EU={email:"b@x.com",nome:"Bryan",pode_mapa:true,pode_carteira:true};
 
-async function abrir(b,{rows=ROWS,emRua=EM_RUA,falha=false}={}){
+async function abrir(b,{rows=ROWS,emRua=EM_RUA,falha=false,vist=false}={}){
   const ctx=await b.newContext({viewport:{width:1500,height:950},acceptDownloads:true});
   const page=await ctx.newPage(); const erros=[]; page.on('pageerror',e=>erros.push(e.message));
   await page.addInitScript(([jwt])=>{ try{ sessionStorage.setItem('sabesp-auth-v1',JSON.stringify({access_token:jwt,refresh_token:'r',expires_at:Math.floor(Date.now()/1000)+86400})); }catch{} },[JWT]);
@@ -40,6 +41,7 @@ async function abrir(b,{rows=ROWS,emRua=EM_RUA,falha=false}={}){
     if(n==='pendente_meta') return j([{id:1,updated_at:new Date(Date.now()-10*60000).toISOString(),total_rows:rows.length}]);
     if(n==='pendente_os') return j(rows.map(d=>({dados:d})));
     if(n==='isap_tss') return j(REGUA);
+    if(n==='vazamento_alerta') return j(vist?[{id:1,numero_os:'V1',tss:'VAZAMENTO DE AGUA NO PASSEIO',ato:'32',endereco:'RUA DA VISTORIA',numero:'10',bairro:'CENTRO',municipio:'SAO PAULO',detectado_em:new Date(Date.now()-20*60000).toISOString(),competencia_em:new Date(Date.now()-30*60000).toISOString(),prazo_em:new Date(Date.now()+20*3600000).toISOString(),acatado_em:null,vistoriado_em:null,fechado_em:null}]:[]);
     if(n==='em_rua'){ if(falha) return j({code:'XX000',message:'falhou'},500);
       // como o banco: só as colunas pedidas, e só o dia pedido
       const hoje=new Date(); const dia=hoje.getFullYear()+'-'+p2(hoje.getMonth()+1)+'-'+p2(hoje.getDate());
@@ -60,10 +62,16 @@ async function abrir(b,{rows=ROWS,emRua=EM_RUA,falha=false}={}){
 
   console.log('\nA) com o Resumo do Dia');
   { const {page,erros}=await abrir(b);
-    ok(await faixa(page).count()===1,'a faixa aparece em cima do painel');
+    ok(await faixa(page).count()===1,'a janelinha do prazo aparece');
+    const cx=await faixa(page).evaluate(e=>{const r=e.getBoundingClientRect(),c=getComputedStyle(e.closest('[data-avisos-canto]')||e);
+      return {dir:Math.round(innerWidth-r.right),baixo:Math.round(innerHeight-r.bottom),larg:Math.round(r.width),pos:c.position,z:+c.zIndex,borda:getComputedStyle(e).borderTopColor};});
+    ok(cx.pos==='fixed'&&cx.dir<=20&&cx.baixo<=20&&cx.larg<=320,'fica no canto de baixo, à direita, do tamanho da das vistorias: '+JSON.stringify(cx));
+    ok(cx.z<1000,'fica ABAIXO dos modais (camada '+cx.z+')');
+    const [r,g,bl]=(cx.borda.match(/\d+/g)||[]).map(Number);
+    ok(r>180&&r-g>100&&r-bl>100,'a borda é o vermelho do site: '+cx.borda);
     ok(await faixa(page).getAttribute('data-alerta-prazo')==='ok'&&await faixa(page).getAttribute('data-alerta-sem')==='1','1 vence hoje sem equipe (o de amanhã e o já vencido não entram)');
     const t=await faixa(page).innerText();
-    ok(/1 serviço vence hoje e não saiu com equipe/.test(t)&&/outros 1 que vencem hoje estão com equipe/.test(t),'o texto diz 1 sem equipe e 1 com: '+t.replace(/\s+/g,' ').slice(0,120));
+    ok(/Vencem hoje/.test(t)&&/sem equipe/.test(t)&&/outro 1 com equipe/.test(t),'o texto diz 1 sem equipe e 1 com: '+t.replace(/\s+/g,' ').slice(0,120));
     await faixa(page).click(); await page.locator('[data-alerta-lista]').waitFor();
     const linhas=await page.locator('[data-linha-alerta]').evaluateAll(els=>els.map(e=>e.getAttribute('data-linha-alerta')+':'+e.children[3].innerText+':'+e.children[1].innerText));
     ok(linhas.join('|')==='sem:S1:sem equipe|com:C1:EQUIPE DO JOAO','a lista traz o sem equipe primeiro e o nome da equipe de quem tem: '+linhas.join('|'));
@@ -71,12 +79,18 @@ async function abrir(b,{rows=ROWS,emRua=EM_RUA,falha=false}={}){
     ok(/^vencem_hoje_\d{4}-\d{2}-\d{2}\.xlsx$/.test(dl.suggestedFilename()),'a planilha baixa: '+dl.suggestedFilename());
     await page.keyboard.press('Escape'); await page.waitForTimeout(200);
     ok(await page.locator('[data-alerta-lista]').count()===0,'Esc fecha a lista');
+    await page.locator('[data-alerta-minimizar]').click(); await page.waitForTimeout(200);
+    ok(await page.locator('[data-alerta-lista]').count()===0&&await page.locator('[data-alerta-min]').count()===1&&/1/.test(await page.locator('[data-alerta-min]').innerText()),'o "–" encolhe para uma pastilha com o número, sem abrir a lista');
+    await page.reload(); await page.waitForSelector('text=FORA DO PRAZO',{timeout:20000}); await page.waitForTimeout(1200);
+    ok(await page.locator('[data-alerta-min]').count()===1,'depois de recarregar continua minimizada');
+    await page.locator('[data-alerta-min]').click(); await page.waitForTimeout(200);
+    ok(await page.locator('[data-alerta-minimizar]').count()===1&&await page.locator('[data-alerta-lista]').count()===0,'clicar na pastilha traz a janelinha de volta');
     ok(erros.length===0,'sem erro na página'+(erros.length?': '+erros[0]:''));
     await page.context().close(); }
 
   console.log('\nB) Resumo do Dia vazio: não acusa ninguém');
   { const {page}=await abrir(b,{emRua:[]});
-    const est=await faixa(page).getAttribute('data-alerta-prazo'), t=await faixa(page).innerText();
+    const est=await faixa(page).getAttribute('data-alerta-prazo'), t=(await faixa(page).innerText()).replace(/\s+/g,' ');
     const esperado=new Date().getHours()<9?'cedo':'semResumo';
     ok(est===esperado,'estado "'+est+'" (a esta hora o certo é "'+esperado+'")');
     ok(await faixa(page).getAttribute('data-alerta-sem')===''&&!/não sa[ií]/.test(t)&&/2 serviços vencem hoje/.test(t),'diz que 2 vencem hoje e NÃO diz que alguém ficou sem equipe: '+t.replace(/\s+/g,' ').slice(0,110));
@@ -97,8 +111,7 @@ async function abrir(b,{rows=ROWS,emRua=EM_RUA,falha=false}={}){
 
   console.log('\nE) todos os que vencem hoje estão com equipe');
   { const {page}=await abrir(b,{emRua:[...EM_RUA,{numero_os:"S1",tss:"",equipe:"EQUIPE B"}]});
-    const t=await faixa(page).innerText();
-    ok(await faixa(page).getAttribute('data-alerta-sem')==='0'&&/Os 2 serviços que vencem hoje estão com equipe/.test(t),'faixa sem alarme (o S1 casou pela OS, o resumo veio sem o serviço): '+t.replace(/\s+/g,' ').slice(0,90));
+    ok(await faixa(page).count()===0,'sem alarme não há janelinha (o S1 casou pela OS, o resumo veio sem o serviço)');
     await page.context().close(); }
 
   console.log('\nF) a carteira diz que uma equipe já admitiu o serviço (28/12, OS 26119862301)');
@@ -119,6 +132,16 @@ async function abrir(b,{rows=ROWS,emRua=EM_RUA,falha=false}={}){
     ok(await k2.getAttribute('data-linha-alerta')==='sem'&&/sem equipe/.test(t2)&&/EQUIPE DA MARIA/.test(t2)&&/outro serviço/.test(t2),'a que está parada continua sem equipe, e diz com quem a OS saiu por outro serviço: '+t2.slice(0,150));
     ok(await page.locator('[data-alerta-situacao]').count()===2&&/OS Admitida/.test(await k1.locator('[data-alerta-situacao]').innerText()),'cada linha mostra a situação no GEOCALL');
     ok(erros.length===0,'sem erro na página'+(erros.length?': '+erros[0]:''));
+    await page.context().close(); }
+
+  console.log('\nG) com a janelinha das vistorias: uma em cima da outra, sem se cobrir');
+  { const {page}=await abrir(b,{vist:true});
+    const j=await page.evaluate(()=>{const q=s=>{const e=document.querySelector(s);if(!e)return null;const r=e.getBoundingClientRect();return {t:Math.round(r.top),b:Math.round(r.bottom),d:Math.round(innerWidth-r.right)};};
+      return {prazo:q('[data-alerta-prazo]'),vaz:q('[data-vaz-janela]')};});
+    ok(j.prazo&&j.vaz,'as duas aparecem: '+JSON.stringify(j));
+    ok(j.prazo&&j.vaz&&j.prazo.b<=j.vaz.t&&j.vaz.t-j.prazo.b<=16&&j.prazo.d===j.vaz.d,'a do prazo fica EM CIMA da das vistorias, encostada, na mesma borda');
+    await page.locator('[data-vaz-janela]').click(); await page.waitForTimeout(500);
+    ok(await page.locator('[data-vist-tela],[data-vist-busca]').count()>0,'a das vistorias continua abrindo as vistorias');
     await page.context().close(); }
 
   await b.close();
