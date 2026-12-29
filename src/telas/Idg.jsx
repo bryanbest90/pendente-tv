@@ -5,7 +5,7 @@
 import { useState, useMemo, useEffect } from "react";
 import { SUPABASE_URL, authHeaders } from "../supabase.js";
 import { fetch, UNITS, C, A, dateInputStyle, fmtISO, diasAtras } from "../nucleo.jsx";
-import { prever, faltamParaMeta, abertosDaRegua, custoDeUmFora, fimDoMes } from "../idgPrevisao.js";
+import { prever, faltamParaMeta, abertosDaRegua, custoDeUmFora, fimDoMes, indiceDasLinhas } from "../idgPrevisao.js";
 import { dataHoraBR } from "../projecao.js";
 
 
@@ -155,21 +155,11 @@ export function IdgView({sess,rawRows}){
     // conta. A view guarda em vez de apagar, porque o que ela esconde
     // é justamente o que precisamos medir.
     const L=espelho?todas.filter(r=>r.no_espelho!==false):todas;
-    const frentes=["ISAPa","ISAPe","ISAPr"].map(id=>{
-      const g=L.filter(r=>r.indicador===id);
-      const dentro=g.filter(r=>r.veredito==="DENTRO").length;
-      const fora=g.filter(r=>r.veredito==="FORA").length;
-      const exp=g.length-dentro-fora;
-      // denominador zero existe de verdade: no dia 1 do mês uma frente
-      // pode não ter fechado nada ainda. null, e não 0% nem 100%.
-      const pct=(dentro+fora)?100*dentro/(dentro+fora):null;
-      return {id,dentro,fora,exp,total:g.length,pct};
-    });
-    const validas=frentes.filter(f=>f.pct!==null);
-    // A média é das frentes que têm serviço. Somar zero por uma frente
-    // vazia derrubaria o IDG por falta de dado, não por desempenho.
-    const media=validas.length?validas.reduce((s,f)=>s+f.pct,0)/validas.length:null;
-    return {frentes,media,completo:validas.length===3,total:L.length,linhas:L,todas};
+    // A conta por frente e a média moram no src/idgPrevisao.js
+    // (`indiceDasLinhas`): frente vazia é null, e a média é só das
+    // frentes que têm serviço. O cartão do fechamento do dia usa a mesma.
+    const {frentes,media,completo}=indiceDasLinhas(L);
+    return {frentes,media,completo,total:L.length,linhas:L,todas};
   },[linhas,atcAlvo,espelho,ini,fim,horaIni,horaFim]);
 
   /* ── o que o espelho esconde ────────────────────────────────

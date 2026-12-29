@@ -145,7 +145,7 @@ export function NotasModal({notas,rows,onClose,onEditar,filtroInicial}){
    serviço da lista do robô vem sem acento e o da carteira com, e foto de
    vistoria só existe em vazamento. Sem a tabela, sem foto ou na vista de
    uma regional não desenha nada: é um extra, não pode travar a nota. */
-function FotosDaVistoria({os}){
+export function FotosDaVistoria({os}){
   const [fotos,setFotos]=useState([]);
   const [urls,setUrls]=useState({});
   useEffect(()=>{

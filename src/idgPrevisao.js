@@ -109,3 +109,21 @@ export function faltamParaMeta({ dentro, fora, divida = 0 }, metaPct) {
 }
 // Quantos serviços no prazo são precisos para "pagar" um fora e manter a meta.
 export const custoDeUmFora = metaPct => (metaPct >= 100 ? null : metaPct / (100 - metaPct));
+
+/* O índice de um conjunto de linhas da `v_idg_seguro`: cada frente é
+   dentro / (dentro + fora), e o IDG é a média das frentes QUE TÊM
+   serviço (frente vazia é null, não 0%). É a mesma conta da aba IDG,
+   num lugar só — o cartão do fechamento do dia também a usa. Quem
+   chama já filtrou período, unidade e espelho. */
+export function indiceDasLinhas(linhas) {
+  const frentes = FRENTES.map(id => {
+    const g = (linhas || []).filter(r => r.indicador === id);
+    const dentro = g.filter(r => r.veredito === "DENTRO").length;
+    const fora = g.filter(r => r.veredito === "FORA").length;
+    return { id, dentro, fora, exp: g.length - dentro - fora, total: g.length,
+      pct: (dentro + fora) ? 100 * dentro / (dentro + fora) : null };
+  });
+  const validas = frentes.filter(f => f.pct !== null);
+  return { frentes, completo: validas.length === FRENTES.length,
+    media: validas.length ? validas.reduce((s, f) => s + f.pct, 0) / validas.length : null };
+}

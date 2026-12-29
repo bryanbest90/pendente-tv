@@ -9,6 +9,7 @@ import {
   SummaryCard, dateInputStyle, fmtISO, diasAtras
 } from "../nucleo.jsx";
 import { HistoricoChart } from "./Pendente.jsx";
+import { fechamentoDoDia, ultimoDiaFechado, cartaoSVG } from "../fechamentoDia.js";
 
 /* Série de SAÍDAS por dia/família/unidade, da v_execucao_serie.
    Mesma forma da v_entrada_serie de propósito — as duas passam pelo
@@ -729,6 +730,133 @@ function PeriodoModal({sess,iniPadrao,fimPadrao,unidade,onFechar}){
   </div>;
 }
 
+
+/* ══════════════════════════════════════════════════════════
+   FECHAMENTO DO DIA — o cartão para colar no grupo   (29/12/2026)
+
+   Uma imagem com o dia resumido. A conta e o desenho moram no
+   src/fechamentoDia.js; aqui é só a janela: escolhe o dia, mostra o
+   cartão, copia ou baixa.
+
+   NÃO BUSCA NADA QUE A ABA JÁ TEM: a carteira e o movimento chegam das
+   séries que o gráfico desta aba leu. Só o detalhe das equipes do dia
+   é lido aqui (a aba pode estar noutro período), e o IDG do mês —
+   esse só para quem tem a aba IDG, e SÓ SE MARCAR A CAIXINHA: o cartão
+   é feito para ser colado em grupo, e o IDG é restrito. A caixinha
+   nasce desmarcada; a escolha fica no navegador (`fechamento-idg`).
+
+   O PNG é feito no navegador (SVG → canvas) e fica PRONTO antes do
+   clique: copiar para a área de transferência só funciona dentro do
+   clique, sem espera no meio. */
+function svgParaPng(svg,w,h){
+  return new Promise((ok,erro)=>{
+    const img=new Image();
+    img.onload=()=>{ try{
+      const cv=document.createElement("canvas"); cv.width=w; cv.height=h;
+      cv.getContext("2d").drawImage(img,0,0,w,h);
+      cv.toBlob(b=>b?ok(b):erro(new Error("o navegador não gerou a imagem")),"image/png");
+    }catch(e){ erro(e); } };
+    img.onerror=()=>erro(new Error("o navegador não conseguiu desenhar o cartão"));
+    img.src="data:image/svg+xml;charset=utf-8,"+encodeURIComponent(svg);
+  });
+}
+async function lerIdgDoMes(tok,dia){
+  const r=await fetch(SUPABASE_URL+`/rest/v1/rpc/idg_periodo?p_ini=${dia.slice(0,8)}01&p_fim=${dia}`,{headers:authHeaders(tok)});
+  if(!r.ok) throw new Error(String(r.status));
+  const d=await r.json(); if(!Array.isArray(d)) throw new Error("resposta inesperada");
+  return d;
+}
+function FechamentoModal({sess,foto,serie,serieVeio,unidade,onFechar}){
+  const hoje=fmtISO(new Date());
+  const [dia,setDia]=useState(()=>ultimoDiaFechado(serie,hoje)||diasAtras(1));
+  const podeIdg=!!sess?.perfil?.pode_idg;
+  const [comIdg,setComIdg]=useState(()=>{ try{ return podeIdg&&localStorage.getItem("fechamento-idg")==="1"; }catch{ return false; } });
+  const [det,setDet]=useState(null);          // null = lendo; {rows} ou {erro}
+  const [idg,setIdg]=useState(null);          // null = não pedido/lendo; {linhas} ou {erro}
+  const [png,setPng]=useState(null);          // {blob,url} do cartão que está na tela
+  const [msg,setMsg]=useState(null);          // {ok,texto}
+  const atc=UNITS.find(u=>u.id===unidade)?.atc??null;
+
+  useEffect(()=>{ let vivo=true; setDet(null);
+    fetchProducao(sess.access_token,dia,dia).then(d=>{ if(vivo) setDet({rows:d.rows||[]}); })
+      .catch(e=>{ if(vivo) setDet({erro:String(e?.message||e)}); });
+    return()=>{ vivo=false; };
+  },[dia,sess?.access_token]);
+  useEffect(()=>{ let vivo=true; setIdg(null);
+    if(!comIdg) return;
+    lerIdgDoMes(sess.access_token,dia).then(l=>{ if(vivo) setIdg({linhas:l}); })
+      .catch(e=>{ if(vivo) setIdg({erro:String(e?.message||e)}); });
+    return()=>{ vivo=false; };
+  },[dia,comIdg,sess?.access_token]);
+
+  const pronto=det!==null&&(!comIdg||idg!==null);
+  const modelo=useMemo(()=>pronto?fechamentoDoDia({dia,unidade,atc,foto:foto||[],serie:serie||[],
+    detalhe:det.rows||null,idgLinhas:comIdg&&idg?.linhas?idg.linhas:null}):null,[pronto,dia,unidade,atc,foto,serie,det,idg,comIdg]);
+  const cartao=useMemo(()=>modelo?cartaoSVG(modelo):null,[modelo]);
+
+  useEffect(()=>{ let vivo=true,url=null; setPng(null); setMsg(null);
+    if(!cartao) return;
+    svgParaPng(cartao.svg,cartao.largura,cartao.altura).then(blob=>{
+      if(!vivo) return; url=URL.createObjectURL(blob); setPng({blob,url});
+    }).catch(e=>{ if(vivo) setMsg({ok:false,texto:"Não consegui gerar a imagem: "+String(e?.message||e)}); });
+    return()=>{ vivo=false; if(url) URL.revokeObjectURL(url); };
+  },[cartao]);
+
+  useEffect(()=>{ const f=e=>{ if(e.key==="Escape") onFechar(); };
+    window.addEventListener("keydown",f); return()=>window.removeEventListener("keydown",f); },[onFechar]);
+
+  const copiar=()=>{
+    if(!png) return;
+    try{
+      navigator.clipboard.write([new ClipboardItem({"image/png":png.blob})])
+        .then(()=>setMsg({ok:true,texto:"Imagem copiada. É só colar (Ctrl+V) no grupo."}))
+        .catch(()=>setMsg({ok:false,texto:"Este navegador não deixou copiar a imagem. Use o Baixar PNG."}));
+    }catch{ setMsg({ok:false,texto:"Este navegador não copia imagem. Use o Baixar PNG."}); }
+  };
+  const trocaIdg=v=>{ setComIdg(v); try{ localStorage.setItem("fechamento-idg",v?"1":"0"); }catch{ /* sem armazenamento: só não lembra */ } };
+
+  /* O que faltou, por extenso — o cartão mostra "—", e aqui se diz por quê. */
+  const avisos=[];
+  if(modelo){
+    if(!modelo.carteira) avisos.push("Não há foto da carteira neste dia (a foto sai das 17h em diante).");
+    if(!modelo.movimento) avisos.push(serieVeio?"A série da produção não tem este dia: ela começa na primeira foto da carteira, e as baixas de um dia só chegam na madrugada seguinte.":"A série da produção não veio (veja a faixa em cima do gráfico): o cartão sai sem o movimento.");
+    if(det?.erro) avisos.push("Não consegui ler as equipes do dia ("+det.erro.slice(0,80)+").");
+    if(comIdg&&idg?.erro) avisos.push("Não consegui ler o IDG do mês — o cartão saiu sem ele.");
+    if(dia>=hoje) avisos.push("O dia ainda não acabou: os números de hoje estão pela metade.");
+  }
+  const bt=(on)=>({padding:"8px 16px",borderRadius:8,fontSize:13,fontWeight:700,cursor:on?"pointer":"default",opacity:on?1:0.45,
+    border:`1px solid ${C.border}`,background:C.cardAlt,color:C.text,fontFamily:"inherit",textDecoration:"none",display:"inline-block"});
+
+  return <div data-fechamento style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.72)",zIndex:1100,display:"flex",
+      alignItems:"center",justifyContent:"center",padding:16,backdropFilter:"blur(4px)"}} onClick={onFechar}>
+    <div onClick={e=>e.stopPropagation()} style={{background:C.card,borderRadius:16,border:`1px solid ${C.border}`,width:"100%",
+        maxWidth:620,maxHeight:"94vh",display:"flex",flexDirection:"column",overflow:"hidden",animation:"modalIn 0.2s ease"}}>
+      <div style={{padding:"14px 18px",borderBottom:`1px solid ${C.border}`,display:"flex",alignItems:"center",gap:12,flexWrap:"wrap",flexShrink:0}}>
+        <div style={{fontSize:16,fontWeight:700,color:C.text,marginRight:"auto"}}>Fechamento do dia</div>
+        <input data-fechamento-dia type="date" value={dia} max={hoje} onChange={e=>e.target.value&&setDia(e.target.value)} style={dateInputStyle}/>
+        {podeIdg&&<label style={{fontSize:12.5,color:C.textMuted,display:"flex",alignItems:"center",gap:6,cursor:"pointer"}}
+            title="O IDG é restrito: só entra no cartão se você marcar">
+          <input data-fechamento-idg type="checkbox" checked={comIdg} onChange={e=>trocaIdg(e.target.checked)}/> incluir o IDG</label>}
+        <button onClick={onFechar} style={{...bt(true),padding:"6px 12px"}}>✕ Fechar</button>
+      </div>
+      <div style={{padding:16,overflow:"auto",background:C.bg,flex:1,minHeight:160,display:"flex",justifyContent:"center"}}>
+        {!cartao?<div style={{color:C.textDim,fontSize:13,alignSelf:"center"}}>Montando o cartão…</div>
+          :<img data-fechamento-img alt={"Fechamento do dia "+dia} width={cartao.largura} height={cartao.altura}
+              src={"data:image/svg+xml;charset=utf-8,"+encodeURIComponent(cartao.svg)}
+              style={{width:"100%",maxWidth:540,height:"auto",borderRadius:10,border:`1px solid ${C.border}`}}/>}
+      </div>
+      {avisos.length>0&&<div data-fechamento-avisos style={{padding:"9px 18px",borderTop:`1px solid ${C.border}`,fontSize:12.5,color:C.amber,lineHeight:1.5,flexShrink:0}}>
+        {avisos.map((a,i)=><div key={i}>⚠ {a}</div>)}</div>}
+      <div style={{padding:"12px 18px",borderTop:`1px solid ${C.border}`,display:"flex",alignItems:"center",gap:10,flexWrap:"wrap",flexShrink:0}}>
+        <button data-fechamento-copiar disabled={!png} onClick={copiar} style={{...bt(!!png),color:C.green,border:`1px solid ${C.greenBorder}`}}>📋 Copiar imagem</button>
+        {png?<a data-fechamento-baixar href={png.url} download={`fechamento-${dia}.png`} style={bt(true)}>⬇ Baixar PNG</a>
+          :<span style={bt(false)}>⬇ Baixar PNG</span>}
+        {msg&&<span data-fechamento-msg style={{fontSize:12.5,color:msg.ok?C.green:C.amber}}>{msg.texto}</span>}
+      </div>
+    </div>
+  </div>;
+}
+
 export function ProducaoView({sess,onLogout,historico,entradaSerie,activeUnit}){
   /* A série de saídas vem da v_execucao_serie, que é de `authenticated`
      — por isso é buscada AQUI, com o token da sessão, e não lá em cima
@@ -828,6 +956,7 @@ export function ProducaoView({sess,onLogout,historico,entradaSerie,activeUnit}){
      desfazer, sem reverter o site. */
   const [temAbertos,setTemAbertos]=useState(false);
   const [verAbertos,setVerAbertos]=useState(false);
+  const [verFechamento,setVerFechamento]=useState(false);
 
   useEffect(()=>{let vivo=true;
     (async()=>{
@@ -1059,6 +1188,11 @@ export function ProducaoView({sess,onLogout,historico,entradaSerie,activeUnit}){
             a ter duas contas de executados com nomes parecidos. O
             painel de equipes abaixo fica exatamente como está. Ver a
             nota no PeriodoModal. */}
+        <button data-fechamento-abrir onClick={()=>setVerFechamento(true)}
+          title="O dia resumido numa imagem, para colar no grupo: carteira, o que entrou e saiu, e as equipes"
+          style={{...btn(false)}}>
+          🧾 Fechamento do dia
+        </button>
         {temAbertos&&<button onClick={()=>setVerAbertos(true)}
           title="Quantos foram abertos e quantos foram executados no período, pelas famílias que escolher"
           style={{...btn(false)}}>
@@ -1076,6 +1210,8 @@ export function ProducaoView({sess,onLogout,historico,entradaSerie,activeUnit}){
 
     {verAbertos&&<PeriodoModal sess={sess} iniPadrao={ini} fimPadrao={fim} unidade={unidade}
       onFechar={()=>setVerAbertos(false)}/>}
+    {verFechamento&&<FechamentoModal sess={sess} foto={saldoSerie} serie={producaoSerie} serieVeio={!!producaoSerie}
+      unidade={unidade} onFechar={()=>setVerFechamento(false)}/>}
 
     {/* O MESMO componente do gráfico da aba Pendente, com uma coluna a
         mais — não uma cópia. Regra copiada é regra que diverge, e este

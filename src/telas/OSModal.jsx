@@ -8,9 +8,11 @@ import { SUPABASE_URL, HEADERS, authHeaders } from "../supabase.js";
 import {
   fetch, SessaoCtx, C, tokenFresco, fmtDate, fmtDiaFull, coordCache, carregarRuas, ruaKey, distM,
   acharCoord, abrirNoMapa, Etiqueta, COR_NOTA, FUNDO_NOTA, carregarNotas, acharNota,
-  minutosResiduais, lerCoord, conferirCoord, Check, matchGasStreet, PERMISSOES
+  minutosResiduais, lerCoord, conferirCoord, Check, matchGasStreet, PERMISSOES, numStyle
 } from "../nucleo.jsx";
-import { NotaModal } from "./Notas.jsx";
+import { NotaModal, FotosDaVistoria } from "./Notas.jsx";
+import { montarRaioX, porDia } from "../raioX.js";
+import { lerFotos as lerFotosDaVistoria } from "../vistoria.js";
 
 /* ── HISTÓRICO DO PONTO (PDE) ──────────────────────────────────
    O que já foi executado no mesmo PDE de um serviço aberto. Alimenta
@@ -322,7 +324,107 @@ function ExecutadosDaBusca({consulta,onBuscarOS}){
   </div>;
 }
 
+
+/* ══════════════════════════════════════════════════════════
+   RAIO-X DA OS — a linha do tempo, em cima do modal da busca por OS
+                                                    (29/12/2026)
+   A conta (juntar e ordenar) mora no src/raioX.js. Aqui são as sete
+   leituras e o desenho. TODAS são por `numero_os`, o começo da chave
+   de cada tabela — uma OS são poucas linhas, não há varredura.
+
+   CADA LEITURA FALHA SOZINHA: a que não respondeu vira `null`, o
+   raio-x é montado com as outras e a tela diz qual faltou. "Não
+   consegui ler o plano do dia" não pode virar "nenhuma equipe saiu".
+
+   Só existe no polo (na vista de uma regional a busca nem olha os
+   executados) e só quando a busca é de UMA OS. */
+async function lerDoRaioX(caminho){
+  try{
+    const r=await fetch(SUPABASE_URL+"/rest/v1/"+caminho,{headers:{...HEADERS,"Range":"0-999"}});
+    if(!r.ok&&r.status!==206) return null;
+    const d=await r.json(); return Array.isArray(d)?d:null;
+  }catch{ return null; }
+}
+async function lerRaioX(os){
+  const q="numero_os=eq."+encodeURIComponent(os);
+  const [execucao,entradasComHora,emRua,vistoria,notas,fotosCarteira,fotosVistoria]=await Promise.all([
+    lerDoRaioX(`execucao?${q}&select=dia,tss,tse,resultado,cod_resultado,executado,equipe,data_execucao,data_competencia,observacao,logradouro,bairro&order=dia.asc,tss.asc`),
+    lerDoRaioX(`os_entrada?${q}&select=tss,data_insercao,dh_insercao&order=data_insercao.asc,tss.asc`),
+    lerDoRaioX(`em_rua?${q}&select=dia,equipe,tss&order=dia.asc,id.asc`),
+    lerDoRaioX(`vazamento_alerta?${q}&select=tss,acatado_em,acatado_nome,vistoriado_em,vistoriado_nome,resultado,veiculo,observacao&order=tss.asc`),
+    lerDoRaioX(`os_nota?${q}&select=tss,nota,tags,autor_nome,criado_em,atualizado_em&order=tss.asc`),
+    lerDoRaioX(`pendente_diario_os?${q}&select=dia,tss,fora_prazo&order=dia.asc,tss.asc`),
+    lerFotosDaVistoria([os]).catch(()=>null),
+  ]);
+  // a hora da inserção só existe depois do sql/transmissao.sql; sem a
+  // coluna o banco recusa o pedido inteiro, então pede de novo sem ela
+  const entradas=entradasComHora??await lerDoRaioX(`os_entrada?${q}&select=tss,data_insercao&order=data_insercao.asc,tss.asc`);
+  return {execucao,entradas,emRua,vistoria,notas,fotosCarteira,fotosVistoria};
+}
+const COR_RAIOX={azul:C.accent,roxo:"#a78bfa",cinza:C.textMuted,verde:C.green,ambar:C.amber,vermelho:C.red};
+const TIPO_RAIOX={pedido:"azul",entrada:"azul",vistoria:"roxo",plano:"cinza",executado:"verde",naoexec:"ambar",passagem:"cinza",nota:"cinza",agora:"vermelho"};
+const DIA_SEM=["dom","seg","ter","qua","qui","sex","sáb"];
+const diaDoRaioX=iso=>{ const [a,m,d]=iso.split("-").map(Number); return `${DIA_SEM[new Date(a,m-1,d).getDay()]}, ${String(d).padStart(2,"0")}/${String(m).padStart(2,"0")}/${a}`; };
+function RaioXDaOS({os,abertos}){
+  const [fontes,setFontes]=useState(null);
+  const [aberto,setAberto]=useState(true);
+  useEffect(()=>{ let vivo=true; setFontes(null);
+    lerRaioX(os).then(f=>{ if(vivo) setFontes(f); });
+    return()=>{ vivo=false; };
+  },[os]);
+  const rx=useMemo(()=>fontes?montarRaioX({os,abertos,...fontes}):null,[fontes,os,abertos]);
+  const cor="#a78bfa";
+  const chip=(t,c=C.textMuted)=><span style={{padding:"3px 10px",borderRadius:999,fontSize:11.5,fontWeight:600,color:c,
+    border:`1px solid ${C.border}`,background:C.cardAlt,whiteSpace:"nowrap"}}>{t}</span>;
+  const r=rx?.resumo, curto=iso=>iso?`${iso.slice(8,10)}/${iso.slice(5,7)}`:"";
+  return <div data-raiox={os} style={{borderBottom:`2px solid ${C.border}`}}>
+    <div onClick={()=>setAberto(a=>!a)} style={{padding:"11px 20px 9px",display:"flex",alignItems:"baseline",gap:10,flexWrap:"wrap",
+        background:"rgba(167,139,250,0.06)",boxShadow:`inset 3px 0 0 ${cor}`,cursor:"pointer"}}>
+      <span style={{fontSize:13,fontWeight:700,color:cor,letterSpacing:"0.04em"}}>RAIO-X DA OS {os}</span>
+      <span style={{fontSize:12,color:C.textDim}}>{!rx?"juntando a história desta OS…":r.endereco}</span>
+      <span style={{marginLeft:"auto",fontSize:11.5,color:C.textDim}}>{aberto?"ocultar ▲":"mostrar ▼"}</span>
+    </div>
+    {aberto&&rx&&<div style={{padding:"12px 20px 16px"}}>
+      <div data-raiox-resumo data-situacao={r.situacao} style={{display:"flex",gap:7,flexWrap:"wrap",marginBottom:rx.eventos.length?14:4}}>
+        {chip(r.situacao==="aberta"?`ABERTA · ${r.abertos} serviço${r.abertos>1?"s":""} na carteira`:r.situacao==="fora da carteira"?"FORA DA CARTEIRA":"SEM REGISTRO",
+          r.situacao==="aberta"?C.red:r.situacao==="fora da carteira"?C.green:C.textDim)}
+        {r.dias!==null&&chip(r.situacao==="aberta"?`${r.dias} dia${r.dias===1?"":"s"} desde o pedido`:r.dias===0?"resolvida em menos de 1 dia":`${r.dias} dia${r.dias===1?"":"s"} do pedido à última baixa`)}
+        {r.idas>0&&chip(`${r.idas} ida${r.idas>1?"s":""} de equipe`)}
+        {r.equipes>1&&chip(`${r.equipes} equipes`)}
+        {r.servicos>1&&chip(`${r.servicos} serviços`)}
+        {r.naCarteira&&chip(`na carteira de ${curto(r.naCarteira.de)} a ${curto(r.naCarteira.ate)}`+(r.naCarteira.fora?` · ${r.naCarteira.fora} dia${r.naCarteira.fora>1?"s":""} fora do prazo`:""),r.naCarteira.fora?C.amber:C.textMuted)}
+      </div>
+      {!rx.eventos.length&&!rx.faltou.length&&<div style={{fontSize:12.5,color:C.textDim}}>Não achei nada desta OS em lugar nenhum: nem na carteira, nem nas execuções, nem no plano do dia.</div>}
+      {porDia(rx.eventos).map(g=><div key={g.dia} data-raiox-dia={g.dia} style={{display:"flex",gap:14,marginBottom:2}}>
+        <div style={{width:112,flexShrink:0,fontSize:11.5,fontWeight:700,color:C.textMuted,paddingTop:5,textAlign:"right",...numStyle}}>{diaDoRaioX(g.dia)}</div>
+        <div style={{flex:1,minWidth:0,borderLeft:`2px solid ${C.border}`,paddingBottom:8}}>
+          {g.eventos.map((e,i)=>{ const c=COR_RAIOX[TIPO_RAIOX[e.tipo]]||C.textMuted;
+            return <div key={i} data-raiox-evento={e.tipo} style={{display:"flex",gap:10,alignItems:"flex-start",padding:"4px 0",marginLeft:-7}}>
+              <span style={{width:12,height:12,borderRadius:"50%",background:c,border:`2px solid ${C.card}`,flexShrink:0,marginTop:4}}/>
+              <span style={{width:40,flexShrink:0,fontSize:12,color:C.textDim,paddingTop:2,...numStyle}}>{e.hora||""}</span>
+              <div style={{minWidth:0,flex:1}}>
+                <div style={{fontSize:13,fontWeight:600,color:e.tipo==="agora"||e.tipo==="executado"||e.tipo==="naoexec"?c:C.text}}>{e.titulo}</div>
+                {(e.tss||e.quem)&&<div style={{fontSize:11.5,color:C.textDim,marginTop:1}}>{[e.tss,e.quem].filter(Boolean).join(" · ")}</div>}
+                {e.detalhe&&<div style={{fontSize:12,color:C.textMuted,marginTop:2,whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{e.detalhe.length>320?e.detalhe.slice(0,320)+"…":e.detalhe}</div>}
+                {e.fotos>0&&<div style={{marginTop:6,maxWidth:520}}><FotosDaVistoria os={os}/></div>}
+              </div>
+            </div>;})}
+        </div>
+      </div>)}
+      {rx.faltou.length>0&&<div data-raiox-faltou style={{fontSize:12,color:C.amber,marginTop:6,lineHeight:1.5}}>
+        ⚠ Não consegui ler {rx.faltou.join(", ")}. A linha do tempo está sem {rx.faltou.length>1?"esses pedaços":"esse pedaço"} — não quer dizer que não houve.</div>}
+    </div>}
+  </div>;
+}
 export function OSModal({rows,familia,tssName,tipo,unidadeLabel,onClose,exec,aviso,onBuscarOS}){
+  /* O raio-x só quando a busca é de UMA OS: a que está aberta, ou —
+     sem nada aberto — o número inteiro que foi digitado (9+ dígitos;
+     um pedaço do número pode casar com várias). */
+  const osDoRaioX=useMemo(()=>{
+    if(!exec?.os) return null;
+    const s=new Set(rows.map(r=>String(r["Número OS"]||"").replace(/\D/g,"")).filter(Boolean));
+    return s.size===1?[...s][0]:s.size===0&&String(exec.os).length>=9?String(exec.os):null;
+  },[rows,exec]);
   // "busca" vem do campo de pesquisa da lateral: a OS pode ter linhas
   // no prazo e fora, entao o cabecalho nao afirma nenhum dos dois.
   const label=tipo==="prazo"?"No Prazo":tipo==="fora"?"Fora do Prazo"
@@ -498,6 +600,7 @@ export function OSModal({rows,familia,tssName,tipo,unidadeLabel,onClose,exec,avi
             pessoa procura pode estar nos executados, logo abaixo. A
             frase diz o que não foi achado NA CARTEIRA, sem afirmar
             nada sobre o resto. */}
+        {osDoRaioX&&<RaioXDaOS os={osDoRaioX} abertos={rows}/>}
         {!rows.length&&<div style={{padding:"14px 20px",fontSize:13,color:C.textDim}}>
           {aviso||"Nenhum serviço aberto com isso no pendente."}</div>}
         {rows.length>0&&<table style={{width:"100%",borderCollapse:"collapse",fontSize:13}}>

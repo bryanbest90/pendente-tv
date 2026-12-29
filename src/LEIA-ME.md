@@ -63,6 +63,9 @@ grep -rn "function NomeDaPeca\|const NomeDaPeca" src/
 | `projecao.js` | 115 | A conta da projeção de vencidos. |
 | `alertaPrazo.js` | 70 | O alerta do dia: o que vence hoje e não saiu com equipe. |
 | `idgPrevisao.js` | 110 | A previsão do fechamento do IDG (cenários por frente, falta para a meta). |
+| `fechamentoDia.js` | 190 | O cartão "Fechamento do dia": junta o que a Produção já lê e desenha a imagem (SVG). |
+| `dossieRua.js` | 170 | O dossiê da rua (Reincidências): a folha A4 com a régua da rua, para levar à Sabesp. |
+| `raioX.js` | 150 | O raio-x da OS: junta entrada, vistoria, plano do dia, baixas e notas numa linha do tempo. |
 | `reincidencias.js` | 369 | A conta das ruas que mais pedem vazamento. |
 | `itinerarioDistribuir.js` | 316 | A divisão dos serviços entre os logins (Sugerir). |
 | `itinerarioRede.js` | 100 | A distância pela rua (malha do OpenStreetMap). |

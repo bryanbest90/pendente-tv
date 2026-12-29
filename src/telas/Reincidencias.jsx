@@ -6,6 +6,7 @@ import { useState, useCallback, useMemo, useEffect } from "react";
 import { SUPABASE_URL, authHeaders } from "../supabase.js";
 import { pacoteValido, prepararPacote, montarRanking, ordenarRanking, detalheDaRua, gerarPlanilhaReincidencias, mesesAntes, dataBR as diaReinc, mesBR as mesReinc, GRUPOS as GRUPOS_REINC, DESFECHOS as DESFECHOS_REINC, JANELA_TRECHO } from "../reincidencias.js";
 import SETORES_VIZINHOS from "../data/setoresVizinhos.json";
+import { htmlDossieDaRua } from "../dossieRua.js";
 import { fetch, FONTE_UI, numStyle, UNITS, norm, C, A, tokenFresco } from "../nucleo.jsx";
 
 
@@ -217,14 +218,28 @@ export function ReincidenciasView({sess}){
           Mostrar mais 200 (estão aparecendo {mostrar} de {lista.length.toLocaleString("pt-BR")})</button>}
       </div>}
 
-    {aberta&&<ReincidenciaRua pac={pac} chave={aberta} filtro={filtro} rotulo={rotuloFiltro} linha={rank.linhas.find(r=>r.chave===aberta)} onClose={()=>setAberta(null)}/>}
+    {aberta&&<ReincidenciaRua pac={pac} chave={aberta} filtro={filtro} rotulo={rotuloFiltro} quem={sess?.perfil?.nome||""} linha={rank.linhas.find(r=>r.chave===aberta)} onClose={()=>setAberta(null)}/>}
   </div>;
 }
 
 /* A RUA ABERTA. Tudo sai do mesmo pacote e do mesmo filtro da lista —
    os números de cima são os da linha clicada. */
-function ReincidenciaRua({pac,chave,filtro,rotulo,linha,onClose}){
+function ReincidenciaRua({pac,chave,filtro,rotulo,quem,linha,onClose}){
   const d=useMemo(()=>detalheDaRua(pac,chave,filtro),[pac,chave,filtro]);
+  /* O DOSSIÊ DA RUA (src/dossieRua.js): a mesma rua, com o mesmo
+     filtro, numa folha A4 para levar à Sabesp. A aba abre NO CLIQUE
+     (aberta depois de uma espera o navegador a bloqueia) e o documento
+     é escrito na hora — não há nada para buscar, tudo já está aqui. */
+  const [semAba,setSemAba]=useState(false);
+  const abrirDossie=()=>{
+    const w=window.open("","_blank");
+    if(!w){ setSemAba(true); return; }
+    setSemAba(false);
+    const g=Date.parse(pac.gerado_em||"")||0, dt=g?new Date(g):null, p2=v=>String(v).padStart(2,"0");
+    w.document.open();
+    w.document.write(htmlDossieDaRua({linha,d,rotulo,quem,pacoteDe:dt?`${p2(dt.getDate())}/${p2(dt.getMonth()+1)}/${dt.getFullYear()}`:""}));
+    w.document.close();
+  };
   useEffect(()=>{
     const f=e=>{ if(e.key==="Escape") onClose(); };
     window.addEventListener("keydown",f); return ()=>window.removeEventListener("keydown",f);
@@ -251,7 +266,12 @@ function ReincidenciaRua({pac,chave,filtro,rotulo,linha,onClose}){
             {linha.mun} · {d.bairros.map(b=>b.nome).slice(0,4).join(", ")}{d.bairros.length>4?` +${d.bairros.length-4}`:""}
             {linha.setores.length>0&&` · setor ${linha.setores.join(", ")}`} · {rotulo}</div>
         </div>
+        <div style={{display:"flex",gap:8,alignItems:"center",flexShrink:0}}>
+          {semAba&&<span data-dossie-bloqueado style={{fontSize:11.5,color:C.amber,maxWidth:230}}>O navegador bloqueou a nova aba. Libere os pop-ups deste site e clique de novo.</span>}
+          <button data-dossie-abrir onClick={abrirDossie} title="A mesma rua, com o mesmo filtro, numa folha A4 para imprimir ou salvar em PDF"
+            style={{padding:"6px 14px",borderRadius:8,fontSize:12,fontWeight:700,cursor:"pointer",background:C.accentBg,color:C.accent,border:`1px solid ${C.accent}`,whiteSpace:"nowrap"}}>📄 Dossiê (PDF)</button>
         <button data-reinc-fechar onClick={onClose} style={{padding:"6px 14px",borderRadius:8,fontSize:12,fontWeight:700,cursor:"pointer",background:"transparent",color:C.textMuted,border:`1px solid ${C.border}`,whiteSpace:"nowrap"}}>✕ Fechar</button>
+        </div>
       </div>
 
       <div style={{overflowY:"auto",padding:"14px 20px 20px"}}>

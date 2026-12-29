@@ -108,6 +108,16 @@ const celula=(page,rua,c,i=0)=>page.locator(`tr[data-rua="${rua}"]`).nth(i).loca
     ok(JSON.stringify(fx)===JSON.stringify([[100,3],[200,1],[300,2],[2000,1],[4000,2]]),'por numeracao: faixas de 100 numeros '+JSON.stringify(fx));
     ok(await m.locator('[data-reinc-repetiram] tbody tr').count()===2&&/P1/.test(await m.locator('[data-reinc-repetiram] tbody tr').first().innerText()),'imoveis que repetiram: 2, o P1 primeiro');
     ok(await m.locator('[data-reinc-os] tbody tr').count()===10,'as 10 OS da rua');
+    // o dossiê: a mesma rua, numa folha, em outra aba
+    { const [pop]=await Promise.all([page.waitForEvent('popup',{timeout:8000}), m.locator('[data-dossie-abrir]').click()]);
+      await pop.locator('[data-dossie="AVENIDA COMPRIDA"]').waitFor({timeout:8000});
+      const fr=await pop.locator('[data-dossie-frase]').innerText();
+      ok(/10 pedidos de vazamento/.test(fr)&&/Em 8 deles/.test(fr),'dossie: abre noutra aba com os numeros da tela (10 pedidos, 8 reparos): '+fr.slice(0,90));
+      ok(await pop.locator('[data-dossie-regua] svg').count()===1,'dossie: a regua da rua esta desenhada');
+      ok(await pop.locator('[data-dossie-reparos] tbody tr').count()===8,'dossie: os 8 reparos, um a um (os 2 sem execucao nao entram na lista)');
+      ok(/Elaborado por Bryan/.test(await pop.locator('.pe').innerText()),'dossie: diz quem gerou');
+      ok(/água e esgoto/.test(await pop.locator('.dir').innerText()),'dossie: leva o filtro da tela escrito');
+      await pop.close(); }
     await page.keyboard.press('Escape'); await page.waitForTimeout(200);
     ok(await page.locator('[data-reinc-rua]').count()===0,'Esc fecha');
 

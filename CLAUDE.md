@@ -2265,6 +2265,114 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   Resumo do Dia, o outro do pendente; a comparação é sem acento e sem
   caixa, e só isso).
 
+## Fechamento do dia, dossiê da rua e raio-x da OS (29/12/2026)
+
+- **AS TRÊS FORAM PUBLICADAS EM 29/12/2026, 09:20, POR ORDEM DELE,
+  DEPOIS DE VER AS PRÉVIAS.** *(Bryan, 08:35: "gostei do dossiê, do
+  raio-x e do fechamento do dia, faz mas antes de publicar, me mostra
+  como ficaria"; e às 09:20, vistas as imagens: "aplica tudo, vamos ver
+  como vai ficar, qualquer coisa, podemos voltar ao que era antes,
+  correto?")* **Nenhuma das três mexe no banco** — não há SQL para
+  rodar, e voltar atrás é só desfazer o commit do site (o anterior é o
+  `ed80d98`). O simulador do IDG (a sexta ideia daquele dia) ele não
+  escolheu: não fazer.
+
+  **TRÊS PERGUNTAS FICARAM SEM RESPOSTA e foram publicadas como
+  estavam:** se a desobstrução de esgoto conta como "reparo" no dossiê;
+  se o IDG fora do cartão por padrão serve; e o nome e o logo do
+  consórcio no cabeçalho do dossiê. "Aplica tudo" não respondeu
+  nenhuma — não tratar como decididas.
+
+  **O REPLAY DO DIA E O MODO TV NÃO ESTÃO NO SITE.** Ele tinha dito "só
+  me mostre, quero analisar bem antes de mandar aplicar", e o que
+  existe é uma página de demonstração, fora do repositório. O "aplica
+  tudo" veio depois; perguntei se inclui os dois. **Não começar sem a
+  resposta.**
+
+- **FECHAMENTO DO DIA** — botão "🧾 Fechamento do dia" na aba Produção
+  (`FechamentoModal`, no `Producao.jsx`; a conta e o desenho no
+  `src/fechamentoDia.js`, roda sozinha: `node
+  scripts/teste_fechamento.mjs`). Uma imagem de 1080 de largura com a
+  carteira do fim do dia (e a diferença para a foto anterior), o que
+  entrou e saiu, as cinco equipes que mais executaram e as famílias com
+  mais fora do prazo; copia para a área de transferência ou baixa PNG.
+  **Não há conta nova:** carteira e movimento são as séries que o
+  gráfico da aba já leu; só o detalhe das equipes do dia é lido na
+  janela. Abre no último dia ANTES de hoje que tem baixa. **O que
+  falta vira "—", nunca zero**, e a janela diz o que faltou.
+  **O IDG SÓ ENTRA MARCANDO A CAIXINHA** (nasce desmarcada, só existe
+  para quem tem a aba IDG, fica em `fechamento-idg`): o cartão é feito
+  para colar em grupo e o IDG é restrito — escolha minha. A conta do
+  índice por frente saiu do `Idg.jsx` para o `indiceDasLinhas`
+  (`src/idgPrevisao.js`), usada pelos dois.
+  **O que eu propus e NÃO fiz:** o robô montar o cartão sozinho toda
+  noite. Hoje é a pessoa que clica.
+
+- **DOSSIÊ DA RUA** — botão "📄 Dossiê (PDF)" na rua aberta da aba
+  Reincidências (`src/dossieRua.js`, `node scripts/teste_dossie.mjs`).
+  A mesma rua, com o mesmo filtro, em folha A4: a frase de abertura, os
+  números, a "régua da rua" (um quadradinho por reparo no número da
+  porta, a faixa do trecho marcada), os pedidos por mês, os imóveis que
+  repetiram e os reparos um a um (até 70). Abre noutra aba NO CLIQUE e
+  chama a impressão, o caminho do relatório da Análise. **Não há conta
+  nova** (tudo sai da linha do ranking e do `detalheDaRua`) **e o texto
+  só afirma o que o dado diz** — não escreve "compensa trocar a rede".
+  Sem foto, sem nome nem telefone de cliente. O cabeçalho diz "Polo
+  Interlagos"; logo e nome do consórcio são pergunta para ele.
+  **O que a prévia de verdade mostrou (Giuseppe Tartini, 16 meses):**
+  49 dos 80 pedidos são de ESGOTO, e a regra do pacote conta
+  "DESOBSTRUÍDA REDE DE ESGOTO" como "reparo na rede" (é o `\bREDE\b`
+  do `sql/reincidencias.sql`, que já está no ar). Para o argumento de
+  trocar rede de ÁGUA isso infla o número. O dossiê mostra o que foi
+  feito linha a linha, então dá para ver — mas é pergunta para ele:
+  tirar a desobstrução dos "reparos", ou fazer o dossiê só de água.
+  **Não mexi na regra.**
+
+- **RAIO-X DA OS** — em cima do modal da busca por OS, quando a busca é
+  de UMA OS (`RaioXDaOS`, no `OSModal.jsx`; a conta no `src/raioX.js`,
+  `node scripts/teste_raiox.mjs`). Uma linha do tempo que junta o
+  pedido (competência), a entrada na carteira (com "chegou N h depois"
+  quando passa de 4 h), a vistoria, os dias no plano do dia, cada baixa,
+  as observações e o "agora". São sete leituras por `numero_os`, e
+  **cada uma falha sozinha**: a que não respondeu vira aviso ("não
+  consegui ler o plano do dia"), nunca "não houve".
+  **AS HORAS SÃO DE DOIS TIPOS:** a do GEOCALL (`execucao`,
+  `os_entrada.dh_insercao`) é relógio de parede gravado com +00:00 e se
+  lê pelo TEXTO; a das notas e da vistoria é instante de verdade e vai
+  para o relógio de São Paulo. Misturar errado desloca três horas —
+  está no teste. O plano do dia entra às 08:30 só para ordenar, e a
+  hora não é mostrada. `FotosDaVistoria` passou a ser exportada do
+  `Notas.jsx`.
+  **O que eu NÃO vi:** se o `numero_os` é escrito igual nas sete
+  tabelas do banco dele (a busca é por igualdade, só dígitos), nem se
+  toda conta liberada LÊ as sete (a `os_entrada` e a
+  `pendente_diario_os` eu não conferi contra as regras vivas). Se uma
+  fonte vier sempre vazia ou sempre "não consegui ler", é por aqui.
+
+- **REPLAY DO DIA E MODO TV: SÓ DEMONSTRAÇÃO, NADA NO SITE.** Uma página
+  solta (fora do repositório) com as 510 baixas de 19/11/2026 dos
+  relatórios. **A posição no mapa da demonstração é aproximada** (na
+  rua pelo nome, no desenho do OpenStreetMap; sem casar, dentro do
+  setor) — eu não tenho a `ligacao` aqui, e o arquivo do cadastro que
+  ele mandou guarda a posição num formato que não decifrei. No site o
+  ponto teria de vir da nossa base pelo PDE, como no Mapa; a coordenada
+  do GEOCALL continua proibida. No modo TV, carteira, "vencem hoje" e
+  IDG eram números de exemplo.
+
+- **O QUE EU VI E O QUE NÃO VI.** Vi: as três contas (49, 30 e 31
+  verificações) e as três telas num navegador com banco de mentira
+  (`teste_fechamento.js`, `teste_raiox.js` e o dossiê dentro do
+  `teste_reincidencias.js`); o cartão com as execuções de verdade de
+  19/11 (234 executadas, 40 equipes — a Produção daquele dia marcava
+  236); o dossiê com os 16 meses de verdade; o raio-x com uma OS de
+  verdade dos relatórios (17 dias, 7 equipes). **Não vi: nada disso no
+  banco dele**, nem o cartão com a carteira e o IDG de verdade (na
+  prévia eram exemplo), nem a cópia da imagem num navegador que não
+  seja o de teste. Sabotados antes de publicar: o cartão abrindo em
+  hoje e com o IDG ligado (acusou 1 na conta e 22 na tela), o raio-x
+  convertendo fuso errado e aparecendo para várias OS (4 e 4), e o
+  dossiê listando pedido sem execução como reparo (2 e 1).
+
 ## Robôs
 
 - **O `robo-geocall` roda com a conta de UM FUNCIONÁRIO DA SABESP, e
