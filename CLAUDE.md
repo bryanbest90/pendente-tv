@@ -2283,11 +2283,9 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   consórcio no cabeçalho do dossiê. "Aplica tudo" não respondeu
   nenhuma — não tratar como decididas.
 
-  **O REPLAY DO DIA E O MODO TV NÃO ESTÃO NO SITE.** Ele tinha dito "só
-  me mostre, quero analisar bem antes de mandar aplicar", e o que
-  existe é uma página de demonstração, fora do repositório. O "aplica
-  tudo" veio depois; perguntei se inclui os dois. **Não começar sem a
-  resposta.**
+  **O REPLAY DO DIA E O MODO TV ENTRARAM NO MESMO DIA, às 10:03** — ele
+  respondeu "pode colocar as outras duas modificações". Ver a seção
+  seguinte ("Replay do dia e Modo TV").
 
 - **FECHAMENTO DO DIA** — botão "🧾 Fechamento do dia" na aba Produção
   (`FechamentoModal`, no `Producao.jsx`; a conta e o desenho no
@@ -2349,9 +2347,9 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   `pendente_diario_os` eu não conferi contra as regras vivas). Se uma
   fonte vier sempre vazia ou sempre "não consegui ler", é por aqui.
 
-- **REPLAY DO DIA E MODO TV: SÓ DEMONSTRAÇÃO, NADA NO SITE.** Uma página
-  solta (fora do repositório) com as 510 baixas de 19/11/2026 dos
-  relatórios. **A posição no mapa da demonstração é aproximada** (na
+- **A DEMONSTRAÇÃO DO REPLAY E DO MODO TV (antes de entrarem no site).**
+  Uma página solta (fora do repositório) com as 510 baixas de 19/11/2026
+  dos relatórios. **A posição no mapa da demonstração é aproximada** (na
   rua pelo nome, no desenho do OpenStreetMap; sem casar, dentro do
   setor) — eu não tenho a `ligacao` aqui, e o arquivo do cadastro que
   ele mandou guarda a posição num formato que não decifrei. No site o
@@ -2372,6 +2370,152 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   hoje e com o IDG ligado (acusou 1 na conta e 22 na tela), o raio-x
   convertendo fuso errado e aparecendo para várias OS (4 e 4), e o
   dossiê listando pedido sem execução como reparo (2 e 1).
+
+## Replay do dia e Modo TV (29/12/2026)
+
+- **OS DOIS FORAM PUBLICADOS EM 29/12/2026, POR ORDEM DELE.** *(Bryan,
+  10:03, depois de ver a demonstração e o vídeo: "pode colocar as
+  outras duas modificações".)* O Replay mora na aba Produção (botão
+  "▶ Replay do dia"); o Modo TV é um painel por cima do site (botão
+  "📺 Modo TV" na linha do título, ou abrir o site com `?tv=1`).
+  **Voltar atrás é desfazer o commit do site**; o único SQL
+  (`sql/replay_pontos.sql`) só cria duas funções de leitura e o
+  desfazer está no topo dele.
+
+- **AS BAIXAS DE HOJE NÃO EXISTEM DURANTE O DIA, E O PAINEL DIZ
+  "ONTEM".** O `robo-execucoes` roda uma vez, às 00:30. A demonstração
+  repetia um dia inteiro e dava a entender que era ao vivo; **eu só fui
+  olhar isso na hora de construir, e devia ter dito antes de ele
+  aprovar.** No Modo TV o que é de AGORA é a carteira (de hora em hora)
+  e o "hoje na rua" (plano das 08:30 × carteira de agora); o que é
+  BAIXA — o replay e "quem mais executou" — é de ONTEM, e está escrito
+  "ontem" em cima dos dois. **Não trocar o rótulo por "hoje".** Para a
+  TV mostrar as baixas do próprio dia o robô de execuções teria de
+  rodar durante o dia: é mudança de robô, na conta dele (552656), e é
+  decisão dele — proposta feita, não aplicada.
+
+- **O PONTO DE CADA BAIXA VEM DA NOSSA BASE, EM DOIS DEGRAUS** (a conta
+  é o `fazerPontoDe`, no `src/replayDia.js`):
+  1. **o imóvel** — a `ligacao`, pelo PDE (x, y em UTM; quem converte é
+     o site, com a mesma conta do robô de vistoria, conferida contra
+     os quatro pontos do pyproj);
+  2. **a rua** — a `coord_rua`, pelo endereço, com o SETOR da OS para
+     separar ruas de mesmo nome. É o `acharCoord` do núcleo, o mesmo
+     do "abrir no mapa"; não há busca nova.
+  O site não lê a `ligacao` (fechada a quem não tem o Cadastro) nem a
+  `os_setor` (fechada a toda conta logada). Quem entrega as duas coisas
+  é a **`replay_pontos(dia)`** (`sql/replay_pontos.sql`): por OS do dia,
+  `{os, x, y, sf}` — só isso, sem RGI, hidrômetro nem nome. O setor da
+  `os_setor` vence o do cadastro. **Quem chama é quem tem a Produção ou
+  é admin** (a regra da tela); o miolo (`replay_pontos_interno`) é
+  fechado a todos e existe para a conferência rodar no SQL Editor.
+  **A coordenada do GEOCALL não entra** — mas a `coord_rua` foi feita,
+  em parte, de GPS de execuções antigas agregado por rua e número; é
+  "a nossa base", a mesma dos pinos do Mapa.
+
+  **SEM O SQL O REPLAY FUNCIONA**, com o ponto só pela rua e sem o
+  setor: rua que existe em mais de um setor fica sem ponto, e a janela
+  manda rodar o arquivo. Sem a `ligacao` ou sem a `os_setor` a função
+  também não quebra (cada tabela só é lida se existir). É uma
+  transação com ensaio: falhando, nada fica criado.
+
+  **BAIXA SEM PONTO NÃO SOME:** conta nos números, aparece na lista
+  ("sem ponto no mapa") e só não é desenhada; a janela diz quantas são
+  e de onde saiu cada ponto ("N pelo imóvel, N pela rua"). O meio da
+  rua pelo OpenStreetMap só vale com o setor na mão e em rua curta.
+  **Pino errado é pior que pino nenhum** continua valendo aqui.
+
+- **CADA LINHA É UMA PASSAGEM**, como na busca nos executados: entra a
+  que executou, a que não executou e a que só passou (FIM DO DIA,
+  CONTINUA, IMÓVEL FECHADO). Por isso os números podem diferir por
+  pouco dos da Produção, que conta o que encerrou a OS.
+
+- **AS 23:59 NÃO SÃO HORA DE BAIXA.** Medido no relatório de 19/11/2026
+  (514 linhas): as 67 baixas das 23:59 eram TODAS passagens que o
+  sistema fecha sozinho (55 FIM DO DIA, 9 CONTINUA, 3 IMÓVEL FECHADO).
+  Entram como "sem hora", no fim do dia, e a janela diz quantas são.
+  Sem isso o relógio ia até a meia-noite com cinco horas vazias.
+  Meia-noite em ponto também é "sem hora".
+
+- **"EQUIPES ATIVAS", NÃO "NA RUA".** É quem deu baixa nos últimos 75
+  minutos. No mesmo relatório, 30 "DUPLICIDADE" saíram às 07:01 de uma
+  pessoa só — gente do escritório encerrando em lote. A `execucao` não
+  guarda se a baixa foi no celular, então não dá para separar; o nome
+  do quadro é o que eu podia acertar.
+
+- **O REPLAY É DESENHADO NUM `<canvas>`, FORA DO REACT** (centenas de
+  pontos, sessenta vezes por segundo). O que foi desenhado fica
+  escrito no próprio canvas (`data-baixas`, `data-pontos`,
+  `data-minuto`) — é por aí que o teste confere, sem ler pixel. As
+  cores são fixas e escuras nos dois temas, como o cartão do
+  Fechamento. O crédito "© OpenStreetMap" está na janela e no painel:
+  **é exigência da licença, não tirar.**
+
+- **O MODO TV — o que cada quadro é:**
+  - **Carteira agora:** os três números de capa da Pendente (total = no
+    prazo + fora), pela unidade escolhida na lateral, mais o alerta do
+    dia (a MESMA conta do `alertaDeHoje`: sem o Resumo do Dia não acusa
+    ninguém) e as famílias com mais fora do prazo.
+  - **IDG do mês:** só para a conta que tem a aba IDG; para as outras o
+    quadro não existe e o painel NEM PERGUNTA ao banco. A marca é a
+    meta guardada no navegador (`idg-meta`, 85 se não houver).
+  - **O mapa alterna duas cenas** (40 s e 70 s, pelo relógio — duas TVs
+    ficam na mesma cena): a carteira de agora (verde, âmbar pulsando o
+    que vence hoje, vermelho fora, **todos do mesmo tamanho**) e o
+    replay de ontem. Com o mouse aparece o seletor ("alternando / só a
+    carteira / só o replay", guardado em `pt-tv-cena`).
+  - **Hoje na rua:** por equipe, o plano da manhã e quantos **já saíram
+    da carteira** — a regra da coluna 8h30 da aba Carteira (está na
+    foto de ONTEM ou na carteira de agora). **Não é "executados"**:
+    sair da carteira pode ser cancelamento. **Sem a foto de ontem o
+    painel diz que não sabe quantos saíram**, em vez de mostrar zero.
+  - **Ontem · quem mais executou:** e o replay, só para quem tem a
+    Produção (ou é admin). O "ontem" é o último dia antes de hoje que
+    teve baixa (numa segunda, o sábado ou a sexta), relido de duas em
+    duas horas.
+  - **Cabeçalho:** a idade da carteira (âmbar com 3 h, como na
+    Pendente), vistorias aguardando, e os robôs — "falha de leitura não
+    vira robô parado" vale aqui: sem resposta, o chip não aparece.
+
+  **FICA DEPOIS DE UM F5** (`pt-tv` no navegador), sai pelo Esc ou pelo
+  botão, pede à tela para não dormir (wake lock, quando o navegador
+  deixa) e é um palco de 1920×1080 esticado até caber. **Só no polo** e
+  não para o login que só tem a Vistoria. **A sessão do site morre com
+  o navegador** (regra de 04/12): TV que reinicia volta no login.
+  **O site não se atualiza sozinho:** TV ligada dias a fio fica na
+  versão de quando abriu, até alguém dar F5.
+
+- **DUAS LEITURAS FORAM PARA O NÚCLEO** por passarem a ter dois donos:
+  `lerEmRuaDeHoje` (era do Pendente) e `lerIdgDoMes` (era da Produção).
+  O `fetchCoordenadas` do Mapa passou a ser exportado. A camada:
+  App → Tv → Replay / Mapa; Produção → Replay; **o Replay só importa
+  do núcleo.**
+
+- **ESCOLHAS MINHAS, ele ainda não viu:** o Replay dentro da Produção
+  (e a função fechada a quem tem Produção); o que entra em cada quadro
+  da TV e os tempos das cenas; o botão na linha do título; a TV usar a
+  unidade da lateral; "ontem" poder ser sexta numa segunda; as 23:59
+  como "sem hora"; e o nome "equipes ativas".
+
+- **O QUE EU VI E O QUE NÃO VI.** Vi: o SQL num Postgres local (ponto
+  pelo PDE com e sem o zero da frente, setor da OS vencendo o do
+  cadastro, sem `ligacao` e sem `os_setor`, admin e Produção passam,
+  conta só com o Mapa é negada, anônimo barrado, e a `execucao` sem a
+  coluna `pde` desfazendo tudo); a conta do replay (61 verificações) e
+  a da TV (25); as duas telas num navegador com banco de mentira
+  (`teste_replay.js` e `teste_tv.js`); e o replay com as 514 baixas de
+  verdade de 19/11/2026, com o ponto APROXIMADO (eu não tenho a
+  `ligacao` nem a `coord_rua` aqui). Sabotado antes de publicar: a
+  passagem contada como não executado e o meio da rua sem setor (3 na
+  conta; a tela acusou), a leitura das baixas devolvendo vazio em vez
+  de erro (a tela acusou), "sem a foto de ontem" virando zero (2 na
+  conta, 2 na tela) e a TV pedindo as baixas para quem não tem a
+  Produção (1 na tela). **Não vi: nada disso no banco dele** — quantas
+  baixas de um dia de verdade ganham ponto (a conferência do fim do
+  SQL diz: `ponto_do_imovel`, `com_setor`, `sem_nada`), se a conta
+  logada lê a `coord_rua` para as ruas de um dia inteiro (são até uns
+  300 nomes, em lotes de 80), quanto pesa esse pedido, **e o painel
+  numa TV de verdade.**
 
 ## Robôs
 

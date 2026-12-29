@@ -5,11 +5,13 @@
 import { useState, useRef, useMemo, useEffect } from "react";
 import { SUPABASE_URL, HEADERS, authHeaders } from "../supabase.js";
 import {
+  lerIdgDoMes,
   fetch, FONTE_NUM, familiaTssVisivel, VALID_ATCS, UNITS, norm, C, fmtDiaShort, fmtDiaFull,
   SummaryCard, dateInputStyle, fmtISO, diasAtras
 } from "../nucleo.jsx";
 import { HistoricoChart } from "./Pendente.jsx";
 import { fechamentoDoDia, ultimoDiaFechado, cartaoSVG } from "../fechamentoDia.js";
+import { ReplayModal } from "./Replay.jsx";
 
 /* Série de SAÍDAS por dia/família/unidade, da v_execucao_serie.
    Mesma forma da v_entrada_serie de propósito — as duas passam pelo
@@ -760,12 +762,6 @@ function svgParaPng(svg,w,h){
     img.src="data:image/svg+xml;charset=utf-8,"+encodeURIComponent(svg);
   });
 }
-async function lerIdgDoMes(tok,dia){
-  const r=await fetch(SUPABASE_URL+`/rest/v1/rpc/idg_periodo?p_ini=${dia.slice(0,8)}01&p_fim=${dia}`,{headers:authHeaders(tok)});
-  if(!r.ok) throw new Error(String(r.status));
-  const d=await r.json(); if(!Array.isArray(d)) throw new Error("resposta inesperada");
-  return d;
-}
 function FechamentoModal({sess,foto,serie,serieVeio,unidade,onFechar}){
   const hoje=fmtISO(new Date());
   const [dia,setDia]=useState(()=>ultimoDiaFechado(serie,hoje)||diasAtras(1));
@@ -957,6 +953,7 @@ export function ProducaoView({sess,onLogout,historico,entradaSerie,activeUnit}){
   const [temAbertos,setTemAbertos]=useState(false);
   const [verAbertos,setVerAbertos]=useState(false);
   const [verFechamento,setVerFechamento]=useState(false);
+  const [verReplay,setVerReplay]=useState(false);
 
   useEffect(()=>{let vivo=true;
     (async()=>{
@@ -1188,6 +1185,11 @@ export function ProducaoView({sess,onLogout,historico,entradaSerie,activeUnit}){
             a ter duas contas de executados com nomes parecidos. O
             painel de equipes abaixo fica exatamente como está. Ver a
             nota no PeriodoModal. */}
+        <button data-replay-abrir onClick={()=>setVerReplay(true)}
+          title="O dia passando no mapa: cada baixa na hora em que foi dada, e as equipes que mais executaram"
+          style={{...btn(false)}}>
+          ▶ Replay do dia
+        </button>
         <button data-fechamento-abrir onClick={()=>setVerFechamento(true)}
           title="O dia resumido numa imagem, para colar no grupo: carteira, o que entrou e saiu, e as equipes"
           style={{...btn(false)}}>
@@ -1210,6 +1212,7 @@ export function ProducaoView({sess,onLogout,historico,entradaSerie,activeUnit}){
 
     {verAbertos&&<PeriodoModal sess={sess} iniPadrao={ini} fimPadrao={fim} unidade={unidade}
       onFechar={()=>setVerAbertos(false)}/>}
+    {verReplay&&<ReplayModal serie={producaoSerie} unidade={unidade} onFechar={()=>setVerReplay(false)}/>}
     {verFechamento&&<FechamentoModal sess={sess} foto={saldoSerie} serie={producaoSerie} serieVeio={!!producaoSerie}
       unidade={unidade} onFechar={()=>setVerFechamento(false)}/>}
 

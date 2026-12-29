@@ -38,6 +38,7 @@ import { ProducaoView } from "./telas/Producao.jsx";
 import { ReincidenciasView } from "./telas/Reincidencias.jsx";
 import { useRobos, FaixaRobos } from "./telas/Robos.jsx";
 import { useVistorias, JanelaVazamento, useAcertoNotasVistoria, VistoriaTela } from "./telas/Vistoria.jsx";
+import { TvTela } from "./telas/Tv.jsx";
 
 /* O VISUAL NOVO É O DE TODO MUNDO (Bryan, 10/12/2026: "pode aplicar
    para todos"). O de sempre continua inteiro no código e na folha de
@@ -679,7 +680,7 @@ function OuvidoriaRodarModal({sess,onClose}){
    larga o canto da janela fica longe do conteúdo, que é centrado. A
    escolha fica guardada neste navegador (`pt-tema`). */
 function BotaoTema({tema,setTema}){
-  return <div role="group" aria-label="Tema" style={{position:"absolute",top:2,right:0,zIndex:5,display:"flex",gap:2,padding:3,
+  return <div role="group" aria-label="Tema" style={{display:"flex",gap:2,padding:3,
     borderRadius:10,background:C.card,border:`1px solid ${C.border}`}}>
     {[["escuro","Escuro","lua"],["claro","Claro","sol"]].map(([k,rot,ic])=>{const on=tema===k;
       return <button key={k} onClick={()=>setTema(k)} aria-pressed={on}
@@ -1446,6 +1447,18 @@ export default function App(){
     const p=sess?.perfil; if(!p||!p.pode_vistoria) return false;
     return !Object.keys(p).some(k=>p[k]===true&&(k==="admin"||k==="analise_admin"||(k.startsWith("pode_")&&k!=="pode_vistoria"&&k!=="pode_mapa")));
   },[sess?.perfil]);
+  /* O MODO TV (29/12/2026): um painel por cima do site, para a tela da
+     parede. Entra pelo botão ou abrindo o site com ?tv=1, e FICA: a
+     escolha é guardada neste navegador (`pt-tv`), para a TV voltar
+     nele depois de um F5. Sai pelo Esc ou pelo botão do painel. Só no
+     polo (as regionais só têm a aba Pendente) e não para o login que
+     só tem a Vistoria. */
+  const [tv,setTv]=useState(()=>{ try{ return new URLSearchParams(window.location.search).has("tv")||localStorage.getItem("pt-tv")==="1"; }catch{ return false; } });
+  const entrarTv=useCallback(()=>{ setTv(true); try{ localStorage.setItem("pt-tv","1"); }catch{} },[]);
+  const sairTv=useCallback(()=>{ setTv(false); try{ localStorage.removeItem("pt-tv"); }catch{} },[]);
+  useEffect(()=>{ if(!sess) return;
+    try{ if(new URLSearchParams(window.location.search).has("tv")){ localStorage.setItem("pt-tv","1"); window.history.replaceState(null,"",window.location.pathname); } }catch{}
+  },[sess]);
   useEffect(()=>{ if(soVistoria&&activeTab!=="vistoria") setActiveTab("vistoria"); },[soVistoria,activeTab]);
   /* Tocar na notificação do celular abre as vistorias: com o site fechado
      ele abre em /?vistoria=1; com o site já aberto, o carteiro (public/sw.js)
@@ -1555,7 +1568,14 @@ export default function App(){
           </div>}
 
         <div style={{marginBottom:visualNovo?18:24,textAlign:visualNovo?"left":"center",position:visualNovo?"relative":undefined}}>
-          {visualNovo&&<BotaoTema tema={tema} setTema={setTema}/>}
+          {/* A fileira do canto: o Modo TV e o tema. O botão do tema fica
+              encostado na borda direita, como sempre (10/12/2026). */}
+          {visualNovo&&<div style={{position:"absolute",top:2,right:0,zIndex:5,display:"flex",gap:8,alignItems:"center"}}>
+            {!emRegional&&!soVistoria&&<button data-tv-abrir onClick={entrarTv} title="Painel para deixar ligado na TV: carteira, o que vence hoje, o mapa e as equipes. Esc sai."
+              style={{display:"flex",alignItems:"center",gap:6,height:38,padding:"0 12px",borderRadius:10,cursor:"pointer",fontFamily:"inherit",fontSize:12,fontWeight:600,
+                background:C.card,border:`1px solid ${C.border}`,color:C.textMuted}}>📺 Modo TV</button>}
+            <BotaoTema tema={tema} setTema={setTema}/>
+          </div>}
           <h1 style={visualNovo
             ? {fontSize:26,fontWeight:600,margin:0,letterSpacing:"-0.02em",color:C.text,fontFamily:"var(--f-tit)",lineHeight:1.15}
             : {fontSize:17,fontWeight:500,margin:0,letterSpacing:"0.2em",textTransform:"uppercase",color:C.text,fontFamily:FONTE_NUM}}>
@@ -1743,6 +1763,8 @@ export default function App(){
         {!emRegional&&<AlertaPrazo rows={rowsDoAlerta} updatedAt={updatedAt} unidadeLabel={currentUnit.label}/>}
         <JanelaVazamento lista={vist.lista} pisca={vist.pisca} onAbrir={()=>setActiveTab("vistoria")}/>
       </div>}
+      {tv&&!emRegional&&!soVistoria&&<TvTela rows={rowsDoAlerta} rawRows={rawRows} updatedAt={updatedAt} unidadeLabel={currentUnit.label} atc={currentUnit.atc}
+        sess={sess} robos={robos.lido&&!robos.ausente?robos.robos:null} vistorias={vist.lista} aoSair={sairTv}/>}
       {/* A tela das vistorias abre para toda conta logada (quem não tem a
           caixinha só lê). Fechar volta para o Pendente, como o Mapa. */}
       {activeTab==="vistoria"&&<VistoriaTela vist={vist} roboParado={robosParados(robos.robos).find(r=>r.robo==="vistoria")||null} sess={sess} rows={rawRows} particular={soVistoria} aoFechar={soVistoria?null:()=>setActiveTab("pendente")} aoSair={sair}

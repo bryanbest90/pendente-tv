@@ -52,7 +52,7 @@ import { fetch, FONTE_UI, FONTE_NUM, C, btnTiny } from "../nucleo.jsx";
 const MAPA_FUNDO = ["#1a2437","#243048","#30405e","#3f5375","#51688d"];
 const MAPA_TRACO = "#475569";
 
-async function fetchCoordenadas(){
+export async function fetchCoordenadas(){
   const fora=[];let de=0;const passo=1000;
   while(true){
     // ordem única (numero_os, tss): paginar sem ela repete e omite linhas

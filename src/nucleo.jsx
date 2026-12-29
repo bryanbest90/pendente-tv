@@ -1447,6 +1447,33 @@ export const PERMISSOES=[
      criada já lê desde 10/12. */
   {k:"pode_santo_amaro",t:"Santo Amaro",d:"a regional Santo Amaro (ATO 50), vista à parte",opcional:true,soConta:true},
 ];
+/* O Resumo do Dia de HOJE (quem saiu com equipe de manhã). Lança em
+   falha: quem chama precisa separar "não li" de "ninguém saiu". Usado
+   pelo alerta do dia (Pendente) e pelo Modo TV. */
+export async function lerEmRuaDeHoje(){
+  const dia=fmtISO(new Date()), out=[];
+  for(let de=0;;de+=1000){
+    const r=await fetch(SUPABASE_URL+`/rest/v1/em_rua?dia=eq.${dia}&select=numero_os,tss,equipe&order=equipe.asc,numero_os.asc,tss.asc`,
+      {headers:{...HEADERS,"Range":de+"-"+(de+999)}});
+    if(!r.ok&&r.status!==206) throw new Error("HTTP "+r.status);
+    const d=await r.json();
+    if(!Array.isArray(d)||!d.length) break;
+    out.push(...d);
+    if(d.length<1000) break;
+  }
+  return out;
+}
+
+/* O IDG do mês até o dia, pela `idg_periodo` (só responde a quem tem a
+   aba IDG — a trava é da view). Usado pelo cartão do Fechamento e pelo
+   Modo TV. */
+export async function lerIdgDoMes(tok,dia){
+  const r=await fetch(SUPABASE_URL+`/rest/v1/rpc/idg_periodo?p_ini=${dia.slice(0,8)}01&p_fim=${dia}`,{headers:tok?authHeaders(tok):{...HEADERS}});
+  if(!r.ok) throw new Error(String(r.status));
+  const d=await r.json(); if(!Array.isArray(d)) throw new Error("resposta inesperada");
+  return d;
+}
+
 /* LÊ ATÉ O FIM, de mil em mil. O `in.(...)` com 120 OS parece pequeno,
    mas o que volta não é uma linha por OS: é uma por OS × dia. O
    PostgREST corta em 1.000 devolvendo 200, e o pedaço que sobra vem em

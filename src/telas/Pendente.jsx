@@ -10,6 +10,7 @@ import { alertaDeHoje } from "../alertaPrazo.js";
 import { XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Area, ComposedChart, Bar as RBar, Line as RLine } from "recharts";
 import { SUPABASE_URL, HEADERS, authHeaders } from "../supabase.js";
 import {
+  lerEmRuaDeHoje,
   lerXLSX, fetch, SessaoCtx, TSS_PARA_GRUPO, SUB_POR_FAMILIA, FONTE_UI, FONTE_NUM, numStyle, RAIO,
   familiaTssVisivel, VALID_ATCS, UNITS, norm, osKey, isGloballyExcludedTss, C, A, fetchDiarioOS,
   REGUA_ISAP, dataBR, fetchEntradasDoPeriodo, fmtDiaShort, fmtDiaFull, COR_NOTA, diaISO,
@@ -1803,19 +1804,6 @@ export function ProjecaoModal({rows,updatedAt,unidadeLabel,filtrado,onClose}){
      conseguiu ler. Resumo vazio também não acusa ninguém (ver o
      arquivo da conta).
    · Só no polo: o `em_rua` não tem a regional. */
-async function lerEmRuaDeHoje(){
-  const dia=fmtISO(new Date()), out=[];
-  for(let de=0;;de+=1000){
-    const r=await fetch(SUPABASE_URL+`/rest/v1/em_rua?dia=eq.${dia}&select=numero_os,tss,equipe&order=equipe.asc,numero_os.asc,tss.asc`,
-      {headers:{...HEADERS,"Range":de+"-"+(de+999)}});
-    if(!r.ok&&r.status!==206) throw new Error("HTTP "+r.status);
-    const d=await r.json();
-    if(!Array.isArray(d)||!d.length) break;
-    out.push(...d);
-    if(d.length<1000) break;
-  }
-  return out;
-}
 export function AlertaPrazo({rows,updatedAt,unidadeLabel}){
   const [emRua,setEmRua]=useState(null);
   const [falha,setFalha]=useState(false);

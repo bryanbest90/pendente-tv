@@ -49,6 +49,8 @@ grep -rn "function NomeDaPeca\|const NomeDaPeca" src/
 | `telas/Admin.jsx` | 266 | A aba Admin: contas, caixinhas, convites. |
 | `telas/Login.jsx` | 259 | A tela de entrar e de criar conta. |
 | `telas/Robos.jsx` | 68 | O aviso de robô parado: a faixa de cima e o quadro do Admin. |
+| `telas/Replay.jsx` | 300 | O Replay do dia (janela da Produção) e as peças de mapa em canvas que a TV também usa. Só importa do núcleo. |
+| `telas/Tv.jsx` | 260 | O Modo TV: o painel da parede (carteira, vencem hoje, mapa, hoje na rua, ontem). Usa o Replay e o Mapa "para baixo". |
 
 ## As contas e regras (rodam sem tela)
 
@@ -66,6 +68,8 @@ grep -rn "function NomeDaPeca\|const NomeDaPeca" src/
 | `fechamentoDia.js` | 190 | O cartão "Fechamento do dia": junta o que a Produção já lê e desenha a imagem (SVG). |
 | `dossieRua.js` | 170 | O dossiê da rua (Reincidências): a folha A4 com a régua da rua, para levar à Sabesp. |
 | `raioX.js` | 150 | O raio-x da OS: junta entrada, vistoria, plano do dia, baixas e notas numa linha do tempo. |
+| `replayDia.js` | 190 | A conta do replay: o que é cada baixa, de onde sai o ponto (imóvel ou rua), e o que já tinha acontecido até um minuto. |
+| `tvPainel.js` | 120 | A conta do Modo TV: os números de capa, "hoje na rua" (plano da manhã × carteira) e a cena do mapa. |
 | `reincidencias.js` | 369 | A conta das ruas que mais pedem vazamento. |
 | `itinerarioDistribuir.js` | 316 | A divisão dos serviços entre os logins (Sugerir). |
 | `itinerarioRede.js` | 100 | A distância pela rua (malha do OpenStreetMap). |
