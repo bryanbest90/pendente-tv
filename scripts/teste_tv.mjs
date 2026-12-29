@@ -1,5 +1,5 @@
 /* O painel do Modo TV (src/tvPainel.js), sem navegador.   node scripts/teste_tv.mjs */
-import { resumoDaCarteira, equipesDeHoje, pontosDaCarteira, cenaDaTv, idadeDaCarga, diasParaTentar, chaveDoPonto } from "../src/tvPainel.js";
+import { resumoDaCarteira, equipesDeHoje, pontosDaCarteira, frentesDaCarteira, frenteDaVez, idadeDaCarga, diasParaTentar, chaveDoPonto } from "../src/tvPainel.js";
 
 let falhas = 0, n = 0;
 const ok = (c, m) => { n++; if (!c) { falhas++; console.log("  ✗ " + m); } };
@@ -49,15 +49,29 @@ console.log("3. os pontos da carteira");
   igual(p.map(x => !!x.pulsa), [false, true, false], "só o que vence hoje pulsa");
   igual(pontosDaCarteira({ rows, coords: null, projetar: () => [0, 0], cores: {} }), [], "sem coordenadas: nenhum ponto, sem erro"); }
 
-console.log("4. a cena do mapa");
-{ igual(cenaDaTv(5000, { temReplay: false }).cena, "carteira", "sem replay: sempre a carteira");
-  igual(cenaDaTv(10_000, { temReplay: true }).cena, "carteira", "10 s do ciclo: carteira");
-  const r = cenaDaTv(75_000, { temReplay: true });
-  igual([r.cena, r.frac], ["replay", 0.5], "75 s do ciclo: metade do replay");
-  igual(cenaDaTv(110_000 + 39_000, { temReplay: true }).cena, "carteira", "o ciclo recomeça");
-  igual(cenaDaTv(1_000_000_000_000, { temReplay: true }).cena, cenaDaTv(1_000_000_000_000 + 110_000 * 7, { temReplay: true }).cena, "sai do relógio: sete ciclos depois, a mesma cena"); }
+console.log("4. as frentes, e a frente da vez");
+{ // regras de mentira com o MESMO formato do FRENTE_REGRA do núcleo: (família, serviço) → está na frente?
+  const regras = { "VAZAMENTO": f => /VAZAMENTO/.test(f || ""), "CAVALETE": (f, t) => /CAVALETE/.test(f || "") && !/LIGA/.test(t || ""),
+    "LIGAÇÃO ÁGUA": (f, t) => /LIGA/.test(t || ""), "REPOSIÇÃO": f => /REPOSI/.test(f || "") };
+  const ordem = ["VAZAMENTO", "CAVALETE", "LIGAÇÃO ÁGUA", "REPOSIÇÃO"];
+  const rows = [C("1", "VAZ", "1d"), C("2", "VAZ", "-1d"), C("3", "REPOR", "-2h", "REPOSIÇÃO"), C("4", "DESOBSTRUIR REDE", "3h", "DESOBSTRUÇÃO"),
+    C("5", "DESOBSTRUIR RAMAL", "-5h", "DESOBSTRUÇÃO"), C("6", "LIGAÇÃO DE ÁGUA", "2d", "VAZAMENTO DE ÁGUA"), C("7", "VAZ", "")];
+  const fr = frentesDaCarteira(rows, regras, ordem);
+  igual(fr.map(f => f.id), ["TODAS", "VAZAMENTO", "CAVALETE", "LIGAÇÃO ÁGUA", "REPOSIÇÃO", "OUTROS"], "começa em TODAS, as frentes na ordem, e OUTROS no fim");
+  igual(fr.map(f => [f.total, f.fora]), [[6, 3], [3, 1], [0, 0], [1, 0], [1, 1], [2, 1]], "total e fora de cada uma; serviço sem prazo não entra na contagem");
+  igual(fr[5].rows.map(r => r["Número OS"]), ["4", "5"], "OUTROS é o que nenhuma frente pegou: a desobstrução não some do mapa");
+  ok(fr[1].rows.some(r => r["Número OS"] === "6") && fr[3].rows.some(r => r["Número OS"] === "6"), "um serviço pode estar em duas frentes, como na aba Carteira (ligação é pelo serviço)");
+  igual(frentesDaCarteira(rows.slice(0, 3), regras, ordem).map(f => f.id), ["TODAS", "VAZAMENTO", "CAVALETE", "LIGAÇÃO ÁGUA", "REPOSIÇÃO"], "sem sobra não existe OUTROS");
+  igual(frentesDaCarteira(null, regras, ordem).map(f => f.total), [0, 0, 0, 0, 0], "carteira que não chegou não quebra");
+  // o giro: de minuto em minuto, pulando a frente vazia (CAVALETE)
+  const giro = [0, 1, 2, 3, 4, 5].map(m => frenteDaVez(m * 60_000 + 1000, fr).id);
+  igual(giro, ["TODAS", "VAZAMENTO", "LIGAÇÃO ÁGUA", "REPOSIÇÃO", "OUTROS", "TODAS"], "troca a cada minuto, pula a frente sem serviço e recomeça");
+  igual(frenteDaVez(90_000, fr).frac, 0.5, "90 s: metade do minuto da segunda frente");
+  igual(frenteDaVez(1_000_000_000_000, fr).id, frenteDaVez(1_000_000_000_000 + 5 * 60_000 * 7, fr).id, "sai do relógio: sete voltas depois, a mesma frente");
+  igual(frenteDaVez(20_000, fr, 10).id, "LIGAÇÃO ÁGUA", "o tempo de cada frente é ajustável (10 s: aos 20 s está na terceira)");
+  igual(frenteDaVez(5000, frentesDaCarteira([], regras, ordem)).id, "TODAS", "carteira vazia: fica em TODAS, sem erro"); }
 
-console.log("5. a idade da carga e o dia do replay");
+console.log("5. a idade da carga e o dia de ontem");
 { const agora = Date.parse("2026-12-29T15:00:00Z");
   igual(idadeDaCarga("2026-12-29T14:48:00Z", agora), { min: 12, txt: "há 12 min", velha: false }, "12 minutos");
   igual(idadeDaCarga("2026-12-29T11:30:00Z", agora), { min: 210, txt: "há 3h30", velha: true }, "três horas e meia: velha");

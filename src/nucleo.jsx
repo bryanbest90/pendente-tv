@@ -322,6 +322,26 @@ export const matchFamiliaVazamento = fam => VAZAMENTO_FAMILIAS_NORM.includes(nor
 export const matchFamiliaEsgoto = fam => ESGOTO_FAMILIAS_NORM.includes(norm(fam||""));
 export const matchFamiliaReposicao = fam => REPOSICAO_FAMILIAS_NORM.includes(norm(fam||""));
 export const FRENTE_ORDER = ["VAZAMENTO","CAVALETE","MANUTENÇÃO ESGOTO","LIGAÇÃO ÁGUA","REPOSIÇÃO"];
+export const CAVALETE_FAMILIAS = [
+  'CAVALETE',
+  'HIDRÔMETRO',
+  'OUTROS SERVIÇOS DE CAVALETE',
+  'REATIV/RELIG/RESTAB',
+  'SUPRESSÃO A PEDIDO',
+];
+const CAVALETE_FAMILIAS_NORM = CAVALETE_FAMILIAS.map(norm);
+export const matchFamiliaCavalete = fam => CAVALETE_FAMILIAS_NORM.includes(norm(fam||""));
+/* A regra de cada FRENTE, pela família e pelo serviço. É a da aba
+   Carteira (era de lá; veio para cá em 29/12/2026, quando o Modo TV
+   passou a girar o mapa por frente). As frentes NÃO cobrem a carteira
+   inteira: DESOBSTRUÇÃO, por exemplo, não está em nenhuma. */
+export const FRENTE_REGRA = {
+  "VAZAMENTO":         (fam,tss) => matchFamiliaVazamento(fam),
+  "CAVALETE":          (fam,tss) => matchFamiliaCavalete(fam) && !matchTssLigacao(tss),
+  "MANUTENÇÃO ESGOTO": (fam,tss) => matchFamiliaEsgoto(fam),
+  "LIGAÇÃO ÁGUA":      (fam,tss) => matchTssLigacao(tss),
+  "REPOSIÇÃO":         (fam,tss) => matchFamiliaReposicao(fam),
+};
 
 // TSS globalmente excluídas — removidas de TODOS os cálculos (pendente + carteira)
 const EXCLUDED_TSS_GLOBAL = [

@@ -3,7 +3,7 @@
 //   cp scripts/teste_visual/teste_tv.js /tmp/ttv.cjs && node /tmp/ttv.cjs   (da raiz)
 //  A) o botão abre o painel: carteira, vencem hoje, IDG, o mapa da carteira, hoje na rua
 //     e as equipes de ontem; fica depois de recarregar; Esc sai; ?tv=1 entra direto.
-//  B) a cena do replay de ONTEM: o mapa passa a ser o replay, com "ontem" escrito.
+//  B) o mapa gira por FRENTE (e nunca mostra o replay); dá para parar numa; ?tv=1 entra direto.
 //  C) conta sem Produção e sem IDG: nada de ontem, nada de IDG, e nem pergunta ao banco.
 //  D) sem o Resumo do Dia e sem a foto de ontem: o painel diz, e não inventa número.
 //  E) robô parado e carteira velha aparecem no cabeçalho.
@@ -22,7 +22,7 @@ const mk=(os,viraEmMin,i,o={})=>({"Número OS":os,"TSS":VAZ_CART,"Família":"VAZ
   "Endereço":" RUA TESTE","Número":String(100+i),"Complemento":"","Bairro":"CENTRO","Município":"SAO PAULO",
   "Data de Competência":haMin(2880-viraEmMin),"Tempo Residual":"9h,0m","Status da OS":"Liberada","Status da Operação":"x",...o});
 const restoDoDia=Math.floor((new Date().setHours(23,59,0,0)-Date.now())/60000);
-const ROWS=[ mk("S1",6,0),        // vence em 6 min, SEM equipe
+const ROWS0=[ mk("S1",6,0),        // vence em 6 min, SEM equipe
              mk("C1",10,1),       // vence em 10 min, COM equipe
              mk("A1",26*60,2),    // só amanhã
              mk("F1",-600,3),     // já venceu
@@ -45,9 +45,10 @@ const VIST=[{id:1,numero_os:'V1',tss:VAZ,ato:'32',endereco:'RUA DA VISTORIA',num
   competencia_em:new Date(Date.now()-30*60000).toISOString(),prazo_em:new Date(Date.now()+20*3600000).toISOString(),acatado_em:null,vistoriado_em:null,fechado_em:null}];
 const EU={email:"b@x.com",nome:"Bryan",pode_mapa:true,pode_carteira:true,pode_producao:true,pode_idg:true};
 
-async function abrir(b,{perfil=EU,emRua=EM_RUA,foto=FOTO,robos=ROBO_OK,idadeMin=10,inicio={},url='http://localhost:4173/'}={}){
+async function abrir(b,{perfil=EU,emRua=EM_RUA,foto=FOTO,robos=ROBO_OK,idadeMin=10,inicio={},url='http://localhost:4173/',mais=[]}={}){
+  const ROWS=[...ROWS0,...mais];
   const ctx=await b.newContext({viewport:{width:1600,height:900}});
-  const page=await ctx.newPage(); const erros=[]; page.on('pageerror',e=>erros.push(e.message)); const est={exec:0,pontos:0,idg:0};
+  const page=await ctx.newPage(); const erros=[]; page.on('pageerror',e=>erros.push(e.message)); const est={exec:0,pontos:0,idg:0,ruas:0};
   await page.addInitScript(([jwt,ini])=>{ try{ sessionStorage.setItem('sabesp-auth-v1',JSON.stringify({access_token:jwt,refresh_token:'r',expires_at:Math.floor(Date.now()/1000)+86400}));
       if(!sessionStorage.getItem('__ini')){ sessionStorage.setItem('__ini','1'); for(const k in ini) localStorage.setItem(k,ini[k]); } }catch{} },[JWT,inicio]);
   await page.route(u=>/supabase\.co/.test(u.href),async route=>{
@@ -67,7 +68,7 @@ async function abrir(b,{perfil=EU,emRua=EM_RUA,foto=FOTO,robos=ROBO_OK,idadeMin=
     if(n==='idg_periodo'){ est.idg++; return j(IDG); }
     if(n==='execucao'){ if(!dia.startsWith('eq.')) return j([]); est.exec++; return j(EXEC.filter(r=>r.dia===dia.slice(3))); }
     if(n==='replay_pontos'){ est.pontos++; return j({dia:D1,pontos:[]}); }
-    if(n==='coord_rua'){ const q=decodeURIComponent(u.searchParams.get('rua')||''); return j(Object.keys(RUAS).filter(k=>q.includes('"'+k+'"')).map(k=>({rua:k,p:RUAS[k]}))); }
+    if(n==='coord_rua'){ est.ruas++; const q=decodeURIComponent(u.searchParams.get('rua')||''); return j(Object.keys(RUAS).filter(k=>q.includes('"'+k+'"')).map(k=>({rua:k,p:RUAS[k]}))); }
     if(u.pathname.includes('/rpc/')) return j(met==='GET'?[]:{});
     return j([]);
   });
@@ -85,7 +86,7 @@ const mapa=page=>page.evaluate(()=>({...document.querySelector('[data-tv] [data-
   const cedo=new Date().getHours()<9;
 
   console.log('\nA) o painel');
-  { const {page,erros,est}=await abrir(b,{inicio:{'pt-tv-cena':'carteira'}});
+  { const {page,erros,est}=await abrir(b,{inicio:{'pt-tv-frente':'TODAS'}});
     ok(await page.locator('[data-tv]').count()===0,'o site abre normal, sem o painel');
     await page.locator('[data-tv-abrir]').click(); await page.locator('[data-tv]').waitFor({timeout:8000}); await page.waitForTimeout(2500);
     const cx=await page.locator('[data-tv]').evaluate(e=>({z:+getComputedStyle(e).zIndex,l:Math.round(e.getBoundingClientRect().width),a:Math.round(e.getBoundingClientRect().height)}));
@@ -95,9 +96,16 @@ const mapa=page=>page.evaluate(()=>({...document.querySelector('[data-tv] [data-
     ok(await page.locator('[data-tv-alerta]').getAttribute('data-estado')==='sem-equipe'&&/2 vencem hoje/.test(al)&&/1 sem equipe/.test(al),'o alerta: 2 vencem hoje, 1 sem equipe — '+al);
     ok(/85,0%/.test(await txt(page,'[data-tv-idg]'))&&est.idg>=1,'o IDG do mês (média de 80 e 90): '+await txt(page,'[data-tv-idg]'));
     ok(/REPOSIÇÃO 1 de 1/.test(await txt(page,'[data-tv-familias]')),'e, embaixo, as famílias com mais fora do prazo');
-    ok(await page.locator('[data-tv-cena]').getAttribute('data-tv-cena')==='carteira','o mapa está na cena da carteira');
+    ok(await page.locator('[data-tv-frente]').getAttribute('data-tv-frente')==='TODAS','parado em "todas", o mapa é a carteira inteira');
     const m=await mapa(page);
     ok(m.modo==='pontos'&&m.pontos==='3','e desenha os 3 serviços que têm coordenada: '+JSON.stringify(m));
+    const chips=await page.locator('[data-tv-frente-chip]').evaluateAll(l=>l.map(e=>e.dataset.tvFrenteChip+'='+e.innerText.replace(/\s+/g,' ').trim().replace(/^.*?(\d+ · \d+ fora)$/,'$1')));
+    ok(chips.join('|')==='TODAS=5 · 2 fora|VAZAMENTO=4 · 1 fora|CAVALETE=0 · 0 fora|MANUTENÇÃO ESGOTO=0 · 0 fora|LIGAÇÃO ÁGUA=0 · 0 fora|REPOSIÇÃO=1 · 1 fora','as frentes embaixo do mapa, com o total e o fora de cada uma (sem sobra, não há "Outros"): '+chips.join(' | '));
+    ok(/^Todas as frentes 5 serviços · 2 fora · 2 vencem hoje$/.test(await txt(page,'[data-tv-frente-titulo]'))&&/^2 sem ponto no mapa$/.test(await txt(page,'[data-tv-sem-ponto]')),'em cima, a frente e os números dela; na legenda, quantos não têm ponto no mapa: '+await txt(page,'[data-tv-frente-titulo]')+' / '+await txt(page,'[data-tv-sem-ponto]'));
+    ok(await page.locator('[data-tv-frente-titulo]').evaluate(e=>e.scrollWidth<=e.parentElement.clientWidth-40),'e o título cabe no quadro');
+    ok(est.pontos===0&&est.ruas===0,'a TV não pede os pontos do replay nem as ruas das baixas: '+JSON.stringify(est));
+    const corta=await page.locator('[data-tv-frente-chip]').evaluateAll(l=>l.filter(e=>[...e.children].some(c=>c.scrollWidth>c.clientWidth)||e.scrollHeight>e.clientHeight).map(e=>e.dataset.tvFrenteChip));
+    ok(corta.length===0,'nenhum nome nem número de frente fica cortado'+(corta.length?': '+corta.join(','):''));
     const hj=await txt(page,'[data-tv-hoje-numeros]');
     ok(/2 equipes/.test(hj)&&/3 serviços/.test(hj)&&/2 já saíram da carteira/.test(hj),'hoje na rua: 2 equipes, 3 serviços, 2 já saíram (o que nunca esteve na carteira não conta) — '+hj);
     const eqs=await page.locator('[data-tv-equipe]').evaluateAll(l=>l.map(e=>e.dataset.tvEquipe+': '+e.innerText.replace(/\s+/g,' ').trim()));
@@ -118,23 +126,35 @@ const mapa=page=>page.evaluate(()=>({...document.querySelector('[data-tv] [data-
     ok(erros.length===0,'sem erro na página'+(erros.length?': '+erros[0]:''));
     await page.context().close(); }
 
-  console.log('\nB) a cena do replay de ontem, e a entrada por ?tv=1');
-  { const {page,erros}=await abrir(b,{inicio:{'pt-tv-cena':'replay'},url:'http://localhost:4173/?tv=1'});
+  console.log('\nB) o mapa gira por frente, e a entrada por ?tv=1');
+  { const DES=mk("D1",-120,5,{"TSS":"DESOBSTRUIR REDE DE ESGOTO","Família":"DESOBSTRUÇÃO","Tempo Residual":"-2h,0m"});   // não é de frente nenhuma
+    const {page,erros,est}=await abrir(b,{inicio:{'pt-tv-seg':'2'},url:'http://localhost:4173/?tv=1',mais:[DES]});
     await page.locator('[data-tv]').waitFor({timeout:8000});
     ok(!/tv=1/.test(page.url()),'?tv=1 entra direto no painel e o endereço é limpo: '+page.url());
-    await page.waitForFunction(()=>document.querySelector('[data-tv-cena]')?.dataset.tvCena==='replay',null,{timeout:10000}).catch(()=>{});
-    ok(await page.locator('[data-tv-cena]').getAttribute('data-tv-cena')==='replay','com "só o replay" escolhido, o mapa é o replay');
-    const m=await mapa(page);
-    ok(m.modo==='replay','o canvas desenha o dia: '+JSON.stringify(m));
-    const h=await txt(page,'[data-tv-replay-hora]');
-    ok(/^\d\d:\d\d/.test(h)&&/ONTEM/i.test(h),'com a hora do replay e "ontem" escrito por cima: '+h);
-    ok(/Ontem em replay/i.test(await txt(page,'[data-tv-cena] h3')),'e o título do quadro diz "Ontem em replay"');
-    ok(await txt(page,'[data-tv-total]')==='5','a carteira ao lado continua sendo a de agora');
-    // o seletor de cena aparece com o mouse
+    // 2 s por frente no teste (no site é 1 minuto): em 11 s dá para ver a volta inteira
+    const visto=[]; const t0=Date.now();
+    while(Date.now()-t0<11000){ const f=await page.locator('[data-tv-frente]').getAttribute('data-tv-frente'); const m=await mapa(page);
+      if(!visto.length||visto[visto.length-1].f!==f){ await page.waitForTimeout(250); const m2=await mapa(page); visto.push({f,pontos:m2.pontos,modo:m2.modo,h3:await txt(page,'[data-tv-frente-titulo]')}); }
+      await page.waitForTimeout(150); }
+    const ordem=visto.map(v=>v.f), unicos=[...new Set(ordem)];
+    ok(unicos.length===4&&['TODAS','VAZAMENTO','REPOSIÇÃO','OUTROS'].every(x=>unicos.includes(x)),'sozinho, o mapa passa por todas, vazamento, reposição e outros: '+ordem.join(' → '));
+    ok(!ordem.includes('CAVALETE')&&!ordem.includes('LIGAÇÃO ÁGUA')&&!ordem.includes('MANUTENÇÃO ESGOTO'),'e pula a frente que não tem serviço nenhum');
+    const i=ordem.indexOf('TODAS'); const volta=['TODAS','VAZAMENTO','REPOSIÇÃO','OUTROS'];
+    ok(ordem.slice(i,i+4).join()===volta.slice(0,ordem.slice(i,i+4).length).join(),'na ordem das frentes da aba Carteira: '+ordem.slice(i,i+4).join(' → '));
+    const de=f=>visto.find(v=>v.f===f)||{};
+    ok(de('VAZAMENTO').pontos==='3'&&de('REPOSIÇÃO').pontos==='0'&&de('TODAS').pontos==='3','em cada frente o mapa desenha só os serviços dela (vazamento 3, reposição 0): '+JSON.stringify(visto.map(v=>v.f+':'+v.pontos)));
+    ok(/^Outros serviços 1 serviço · 1 fora$/.test(de('OUTROS').h3||''),'a desobstrução, que não é de frente nenhuma, aparece em "Outros": '+de('OUTROS').h3);
+    ok(visto.every(v=>v.modo==='pontos')&&await page.locator('[data-tv-replay-hora]').count()===0&&est.pontos===0&&est.ruas===0,'e o replay NÃO aparece na TV: nem a cena, nem o pedido dos pontos');
+    ok(await txt(page,'[data-tv-total]')==='6','a carteira ao lado continua sendo a inteira');
+    // o seletor aparece com o mouse: parar numa frente
     await page.mouse.move(400,400); await page.waitForTimeout(300);
-    await page.locator('[data-tv-modo]').selectOption('carteira');
-    await page.waitForFunction(()=>document.querySelector('[data-tv-cena]')?.dataset.tvCena==='carteira',null,{timeout:5000}).catch(()=>{});
-    ok(await page.locator('[data-tv-cena]').getAttribute('data-tv-cena')==='carteira'&&await page.evaluate(()=>localStorage.getItem('pt-tv-cena'))==='carteira','trocar para "só a carteira" troca na hora e fica guardado');
+    const ops=await page.locator('[data-tv-modo] option').evaluateAll(l=>l.map(o=>o.value));
+    ok(ops[0]==='girar'&&!ops.includes('replay')&&ops.includes('VAZAMENTO'),'o seletor oferece girar ou parar numa frente, e não tem mais o replay: '+ops.join(','));
+    await page.locator('[data-tv-modo]').selectOption('VAZAMENTO'); await page.waitForTimeout(600);
+    const fixo=[]; for(let k=0;k<6;k++){ fixo.push(await page.locator('[data-tv-frente]').getAttribute('data-tv-frente')); await page.waitForTimeout(700); }
+    ok(fixo.every(f=>f==='VAZAMENTO')&&await page.evaluate(()=>localStorage.getItem('pt-tv-frente'))==='VAZAMENTO','escolhendo "só VAZAMENTO" o mapa para nela e a escolha fica guardada');
+    ok(await page.locator('[data-tv-controles]').evaluate(e=>getComputedStyle(e).pointerEvents)==='none','parado o mouse, os controles somem da tela');
+    await page.mouse.move(500,500); await page.waitForTimeout(500);
     await page.locator('[data-tv-sair]').click(); await page.waitForTimeout(300);
     ok(await page.locator('[data-tv]').count()===0,'o botão "Sair do modo TV" sai');
     ok(erros.length===0,'sem erro na página'+(erros.length?': '+erros[0]:''));
@@ -147,9 +167,7 @@ const mapa=page=>page.evaluate(()=>({...document.querySelector('[data-tv] [data-
     ok(est.exec===0&&est.pontos===0&&est.idg===0,'e o painel nem pergunta ao banco pelas baixas, pelos pontos ou pelo IDG: '+JSON.stringify(est));
     const fam=await txt(page,'[data-tv-familias]');
     ok(/REPOSIÇÃO 1 de 1/.test(fam)&&/VAZAMENTO DE ÁGUA 1 de 4/.test(fam),'sem o IDG, ficam as famílias com mais fora do prazo: '+fam);
-    ok(await page.locator('[data-tv-cena]').getAttribute('data-tv-cena')==='carteira','o mapa fica na carteira');
-    await page.mouse.move(400,400); await page.waitForTimeout(300);
-    ok(await page.locator('[data-tv-modo]').count()===0,'e o seletor de cena não existe');
+    ok((await mapa(page)).modo==='pontos'&&await page.locator('[data-tv-frentes]').count()===1,'o mapa e as frentes aparecem igual: são da carteira, não das baixas');
     ok(await txt(page,'[data-tv-total]')==='5'&&/2 já saíram/.test(await txt(page,'[data-tv-hoje-numeros]')),'a carteira e o "hoje na rua" aparecem igual');
     ok(erros.length===0,'sem erro na página'+(erros.length?': '+erros[0]:''));
     await page.context().close(); }

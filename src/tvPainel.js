@@ -15,10 +15,16 @@
      carteira de agora: de cada equipe, quantos serviços saíram com ela
      de manhã e quantos JÁ SAÍRAM DA CARTEIRA. Não é "executados":
      sair da carteira pode ser cancelamento ou baixa sem execução;
-   · as BAIXAS (o replay, as equipes que mais executaram) são de ONTEM.
-     O robô de execuções roda uma vez, às 00:30 — durante o dia o banco
-     não tem as baixas de hoje. A demonstração repetia um dia inteiro
-     e dava a entender que era ao vivo; no site não é, e o painel diz.
+   · as BAIXAS ("quem mais executou") são de ONTEM. O robô de execuções
+     roda uma vez, às 00:30 — durante o dia o banco não tem as baixas
+     de hoje, e o quadro diz "ontem".
+
+   O MAPA É SEMPRE O DE AGORA, E GIRA POR FRENTE, de minuto em minuto.
+   (Bryan, 29/12/2026, 11:12: "o modo-tv deve mostrar como está o mapa
+   na hora, e ele vai trocando de frente, não de família, de minuto em
+   minuto, não mostrar o replay, o replay deixa lá onde está mesmo".)
+   A primeira versão alternava a carteira com o replay de ontem; durou
+   uma hora. O replay é só da aba Produção.
 
    "SAIU COM A EQUIPE DE MANHÃ" segue a regra da aba Carteira (a coluna
    8h30): o serviço do Resumo do Dia conta se está na foto de ONTEM ou
@@ -94,14 +100,34 @@ export function pontosDaCarteira({ rows, coords, projetar, vencemHoje, cores }) 
   return [...v, ...a, ...f];
 }
 
-/* Qual cena o mapa mostra agora. Sai do relógio, não de um contador:
-   recarregar a página não reinicia o ciclo, e duas TVs lado a lado
-   ficam na mesma cena. */
-export function cenaDaTv(agoraMs, { temReplay, carteiraSeg = 40, replaySeg = 70 } = {}) {
-  if (!temReplay) return { cena: "carteira", frac: 0, seg: (agoraMs / 1000) % 1e6 };
-  const ciclo = carteiraSeg + replaySeg, pos = (agoraMs / 1000) % ciclo;
-  return pos < carteiraSeg ? { cena: "carteira", frac: pos / carteiraSeg, seg: pos }
-    : { cena: "replay", frac: (pos - carteiraSeg) / replaySeg, seg: pos - carteiraSeg };
+/* A carteira partida por FRENTE, para o mapa girar. `regras` é o
+   FRENTE_REGRA do núcleo (família, serviço) → está na frente?; `ordem`
+   é a ordem das frentes. A lista começa em TODAS e termina em OUTROS —
+   o que não é de frente nenhuma (DESOBSTRUÇÃO, por exemplo): sem ele
+   esses serviços nunca apareceriam no mapa. As frentes são as da aba
+   Carteira, e como lá um serviço pode estar em mais de uma (a ligação
+   de água é pelo serviço, as outras pela família): a soma das frentes
+   pode passar do total. */
+export function frentesDaCarteira(rows, regras, ordem) {
+  const conta = lista => { let noPrazo = 0, fora = 0; for (const r of lista) { const t = tempo(r["Tempo Residual"]); if (t === "prazo") noPrazo++; else if (t === "fora") fora++; }
+    return { total: noPrazo + fora, noPrazo, fora }; };
+  const todas = rows || [], usados = new Set();
+  const frentes = ordem.map(id => { const l = todas.filter(r => regras[id](r["Família"], r["TSS"])); l.forEach(r => usados.add(r));
+    return { id, nome: id, rows: l, ...conta(l) }; });
+  const resto = todas.filter(r => !usados.has(r));
+  return [{ id: "TODAS", nome: "Todas as frentes", rows: todas, ...conta(todas) }, ...frentes,
+    ...(resto.length ? [{ id: "OUTROS", nome: "Outros serviços", rows: resto, ...conta(resto) }] : [])];
+}
+
+/* Qual frente o mapa mostra agora. Sai do relógio, não de um contador:
+   recarregar a página não reinicia o giro, e duas TVs lado a lado
+   mostram a mesma frente. Frente sem serviço nenhum não entra no giro
+   (um minuto de mapa vazio não informa nada). */
+export function frenteDaVez(agoraMs, frentes, seg = 60) {
+  const giro = frentes.filter(f => f.rows.length > 0);
+  if (!giro.length) return { id: frentes[0]?.id ?? null, frac: 0, i: 0, n: 0 };
+  const t = agoraMs / 1000 / seg, i = Math.floor(t) % giro.length;
+  return { id: giro[i].id, frac: t - Math.floor(t), i, n: giro.length };
 }
 
 // "há 12 min"; âmbar a partir de 3 horas (duas rodadas perdidas), como no cabeçalho da Pendente.

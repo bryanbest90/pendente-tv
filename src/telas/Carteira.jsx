@@ -7,20 +7,10 @@ import { SUPABASE_URL, HEADERS, authHeaders } from "../supabase.js";
 import {
   lerXLSX, fetch, RAIO, familiaTssVisivel, VALID_ATCS, LIGACAO_AGUA_TSS, norm, osKey,
   matchTssLigacao, VAZAMENTO_FAMILIAS, ESGOTO_FAMILIAS, REPOSICAO_FAMILIAS, matchFamiliaVazamento,
-  matchFamiliaEsgoto, matchFamiliaReposicao, FRENTE_ORDER, isGloballyExcludedTss, C,
+  matchFamiliaEsgoto, matchFamiliaReposicao, FRENTE_ORDER, FRENTE_REGRA, CAVALETE_FAMILIAS, isGloballyExcludedTss, C,
   fetchTssToFamiliaMap, fetchDiarioOS, tokenFresco, fmtDiaShort, fmtDiaFull, SummaryCard,
   dateInputStyle
 } from "../nucleo.jsx";
-
-const CAVALETE_FAMILIAS = [
-  'CAVALETE',
-  'HIDRÔMETRO',
-  'OUTROS SERVIÇOS DE CAVALETE',
-  'REATIV/RELIG/RESTAB',
-  'SUPRESSÃO A PEDIDO',
-];
-const CAVALETE_FAMILIAS_NORM = CAVALETE_FAMILIAS.map(norm);
-const matchFamiliaCavalete = fam => CAVALETE_FAMILIAS_NORM.includes(norm(fam||""));
 
 // Mapa frente → famílias (para familiaBreakdown)
 const FRENTE_FAMILIAS = {
@@ -30,13 +20,7 @@ const FRENTE_FAMILIAS = {
   "REPOSIÇÃO": REPOSICAO_FAMILIAS,
 };
 
-const FRENTES = {
-  "VAZAMENTO":       r => matchFamiliaVazamento(r.familia),
-  "CAVALETE":        r => matchFamiliaCavalete(r.familia) && !matchTssLigacao(r.tss),
-  "MANUTENÇÃO ESGOTO": r => matchFamiliaEsgoto(r.familia),
-  "LIGAÇÃO ÁGUA":    r => matchTssLigacao(r.tss),
-  "REPOSIÇÃO":       r => matchFamiliaReposicao(r.familia),
-};
+const FRENTES = Object.fromEntries(FRENTE_ORDER.map(n=>[n, r=>FRENTE_REGRA[n](r.familia,r.tss)]));
 
 // Execuções confirmadas (relatório Dados Operacionais / Registro de Falhas).
 // Fonte da verdade do que foi EXECUTADO — o que sai da carteira sem estar

@@ -2373,6 +2373,11 @@ foto diária e no histórico, que é o que alimenta o gráfico.
 
 ## Replay do dia e Modo TV (29/12/2026)
 
+- **A TV MUDOU UMA HORA DEPOIS DE PUBLICADA: o mapa gira por frente e
+  não mostra mais o replay** — ver "O MODO TV — o que cada quadro é",
+  abaixo. O que este começo de seção diz do replay vale para a aba
+  Produção.
+
 - **OS DOIS FORAM PUBLICADOS EM 29/12/2026, POR ORDEM DELE.** *(Bryan,
   10:03, depois de ver a demonstração e o vídeo: "pode colocar as
   outras duas modificações".)* O Replay mora na aba Produção (botão
@@ -2386,10 +2391,10 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   "ONTEM".** O `robo-execucoes` roda uma vez, às 00:30. A demonstração
   repetia um dia inteiro e dava a entender que era ao vivo; **eu só fui
   olhar isso na hora de construir, e devia ter dito antes de ele
-  aprovar.** No Modo TV o que é de AGORA é a carteira (de hora em hora)
-  e o "hoje na rua" (plano das 08:30 × carteira de agora); o que é
-  BAIXA — o replay e "quem mais executou" — é de ONTEM, e está escrito
-  "ontem" em cima dos dois. **Não trocar o rótulo por "hoje".** Para a
+  aprovar.** No Modo TV o que é de AGORA é a carteira (de hora em hora),
+  o mapa e o "hoje na rua" (plano das 08:30 × carteira de agora); o que
+  é BAIXA — o quadro "quem mais executou" — é de ONTEM, e está escrito
+  "ontem" em cima. **Não trocar o rótulo por "hoje".** Para a
   TV mostrar as baixas do próprio dia o robô de execuções teria de
   rodar durante o dia: é mudança de robô, na conta dele (552656), e é
   decisão dele — proposta feita, não aplicada.
@@ -2459,20 +2464,58 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   - **IDG do mês:** só para a conta que tem a aba IDG; para as outras o
     quadro não existe e o painel NEM PERGUNTA ao banco. A marca é a
     meta guardada no navegador (`idg-meta`, 85 se não houver).
-  - **O mapa alterna duas cenas** (40 s e 70 s, pelo relógio — duas TVs
-    ficam na mesma cena): a carteira de agora (verde, âmbar pulsando o
-    que vence hoje, vermelho fora, **todos do mesmo tamanho**) e o
-    replay de ontem. Com o mouse aparece o seletor ("alternando / só a
-    carteira / só o replay", guardado em `pt-tv-cena`).
+  - **O MAPA É SEMPRE A CARTEIRA DE AGORA, E GIRA POR FRENTE, DE MINUTO
+    EM MINUTO. O REPLAY NÃO APARECE NA TV.** *(Bryan, 29/12/2026, 11:12:
+    "o modo-tv deve mostrar como está o mapa na hora, e ele vai trocando
+    de frente, não de família, de minuto em minuto, não mostrar o
+    replay, o replay deixa lá onde está mesmo".)* A primeira versão
+    alternava a carteira com o replay de ontem; durou uma hora. **Não
+    trazer o replay de volta para a TV** — ele é da aba Produção.
+
+    **As frentes são as da aba Carteira, pela MESMA regra** (o
+    `FRENTE_REGRA` do núcleo — saiu do `Carteira.jsx` por passar a ter
+    dois donos): Vazamento, Cavalete, Manutenção esgoto, Ligação água,
+    Reposição. O giro (`frentesDaCarteira` e `frenteDaVez`, no
+    `src/tvPainel.js`) sai do relógio — duas TVs mostram a mesma
+    frente, e F5 não reinicia — e **pula a frente que não tem serviço**.
+    Verde, âmbar pulsando o que vence hoje, vermelho fora, **todos do
+    mesmo tamanho**. O enquadramento é o da carteira inteira: o mapa não
+    pula de lugar a cada troca. Embaixo, as frentes em duas fileiras,
+    com o total e o fora de cada uma e a barra do minuto andando na da
+    vez. Com o mouse aparece o seletor: "trocando de frente" ou parar
+    numa (`pt-tv-frente`, guardado no navegador).
+
+    **DUAS PARADAS A MAIS NO GIRO SÃO ESCOLHA MINHA, ele não pediu:**
+    "Todas as frentes" (a carteira inteira, no começo da volta) e
+    **"Outros serviços"** — o que não é de frente nenhuma.
+    **DESOBSTRUÇÃO não está em nenhuma das cinco frentes** (saiu de
+    "manutenção esgoto" em 15/09), e sem o "Outros" ela nunca apareceria
+    no mapa da TV. Se ele disser que a desobstrução é de uma frente, o
+    lugar de mudar é o `FRENTE_REGRA` — e muda a aba Carteira junto.
+    **Um serviço pode estar em duas frentes** (ligação de água é pelo
+    serviço, as outras pela família), como na aba Carteira: a soma das
+    frentes pode passar do total.
+
+    **O título conta SERVIÇOS; o mapa só desenha quem tem ponto.** A
+    diferença vai escrita na legenda ("N sem ponto no mapa").
+
+    **PUBLICADO EM 29/12/2026, 12:46** *(Bryan, vistas as imagens:
+    "pode publicar")*. Ele não respondeu às três perguntas que foram
+    junto — se a desobstrução entra em Manutenção esgoto, se a parada
+    "Todas" fica, e se o quadro de ontem fica. **"Pode publicar" não
+    decide nenhuma das três; continuam sendo escolha minha.** Voltar
+    atrás é desfazer o commit (o anterior é o `293abd4`); não há SQL.
   - **Hoje na rua:** por equipe, o plano da manhã e quantos **já saíram
     da carteira** — a regra da coluna 8h30 da aba Carteira (está na
     foto de ONTEM ou na carteira de agora). **Não é "executados"**:
     sair da carteira pode ser cancelamento. **Sem a foto de ontem o
     painel diz que não sabe quantos saíram**, em vez de mostrar zero.
-  - **Ontem · quem mais executou:** e o replay, só para quem tem a
-    Produção (ou é admin). O "ontem" é o último dia antes de hoje que
-    teve baixa (numa segunda, o sábado ou a sexta), relido de duas em
-    duas horas.
+  - **Ontem · quem mais executou:** só para quem tem a Produção (ou é
+    admin). O "ontem" é o último dia antes de hoje que teve baixa (numa
+    segunda, o sábado ou a sexta), relido de duas em duas horas. Lê SÓ
+    as baixas (`lerBaixas`, do `Replay.jsx`): a TV não pede mais os
+    pontos (`replay_pontos`) nem as ruas. **Ele mandou tirar o replay e
+    não falou deste quadro; ficou — é pergunta para ele.**
   - **Cabeçalho:** a idade da carteira (âmbar com 3 h, como na
     Pendente), vistorias aguardando, e os robôs — "falha de leitura não
     vira robô parado" vale aqui: sem resposta, o chip não aparece.
@@ -2493,7 +2536,8 @@ foto diária e no histórico, que é o que alimenta o gráfico.
 
 - **ESCOLHAS MINHAS, ele ainda não viu:** o Replay dentro da Produção
   (e a função fechada a quem tem Produção); o que entra em cada quadro
-  da TV e os tempos das cenas; o botão na linha do título; a TV usar a
+  da TV; as paradas "Todas" e "Outros" no giro do mapa; o quadro de
+  ontem ter ficado; o botão na linha do título; a TV usar a
   unidade da lateral; "ontem" poder ser sexta numa segunda; as 23:59
   como "sem hora"; e o nome "equipes ativas".
 

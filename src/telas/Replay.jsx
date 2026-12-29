@@ -147,7 +147,7 @@ export function Corrida({ranking,linhas=8,alt=30,fonte=12,valor=14}){
    erro — não vira "dia sem baixa". O ponto do imóvel e o setor vêm da
    `replay_pontos`; sem ela (ou falhando) o dia abre do mesmo jeito,
    com o ponto só pela rua, e a tela diz. */
-async function lerBaixas(dia){
+export async function lerBaixas(dia){
   const out=[];
   for(let de=0;;de+=1000){
     const r=await fetch(`${SUPABASE_URL}/rest/v1/execucao?dia=eq.${dia}&select=numero_os,tss,tse,data_execucao,equipe,atc,logradouro,executado,cod_resultado,resultado&order=numero_os.asc,tss.asc`,
