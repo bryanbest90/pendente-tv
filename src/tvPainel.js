@@ -108,9 +108,10 @@ export function pontosDaCarteira({ rows, coords, projetar, vencemHoje, cores }) 
     const c = coords?.get(k); if (!c) continue;
     const [x, y] = projetar(c[0], c[1]); if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
     const t = tempo(r["Tempo Residual"]);
-    if (t === "fora") f.push({ x, y, cor: cores.fora, r: 2.8 });
-    else if (vencemHoje?.has(k)) a.push({ x, y, cor: cores.hoje, r: 2.8, pulsa: true });
-    else if (t === "prazo") v.push({ x, y, cor: cores.prazo, r: 2.8 });
+    // `lin` é a linha da carteira: é dela que sai a dica de quem passa o mouse no ponto
+    if (t === "fora") f.push({ x, y, cor: cores.fora, r: 2.8, lin: r, sit: "fora" });
+    else if (vencemHoje?.has(k)) a.push({ x, y, cor: cores.hoje, r: 2.8, pulsa: true, lin: r, sit: "hoje" });
+    else if (t === "prazo") v.push({ x, y, cor: cores.prazo, r: 2.8, lin: r, sit: "prazo" });
   }
   return [...v, ...a, ...f];
 }
@@ -143,6 +144,28 @@ export function frenteDaVez(agoraMs, frentes, seg = 60) {
   if (!giro.length) return { id: frentes[0]?.id ?? null, frac: 0, i: 0, n: 0 };
   const t = agoraMs / 1000 / seg, i = Math.floor(t) % giro.length;
   return { id: giro[i].id, frac: t - Math.floor(t), i, n: giro.length };
+}
+
+/* Qual frente o mapa mostra, contando com quem está mexendo.
+   (Bryan, 29/12/2026, 13:38: "ao invés de ter aquele dropbox para
+   selecionar a frente, é melhor as frentes serem clicáveis nos cards
+   ali embaixo".)
+   · `modo` = "girar", ou a frente em que alguém clicou: o mapa PARA
+     nela até clicarem de novo. Frente que deixou de ter serviço não
+     prende o mapa num quadro vazio: volta a girar.
+   · com o mouse mexendo em cima do mapa (`mouseMs` = a última vez), a
+     frente NÃO troca por `seguraMs`: quem está lendo um ponto não o vê
+     sumir. Mouse esquecido em cima do mapa não segura nada — vale o
+     movimento, não a posição.
+   Devolve {id, frac, parado}: `parado` = "fixa", "mouse" ou null;
+   `frac` (quanto do minuto já passou) é null enquanto o mouse segura. */
+export function frenteNoMapa({ agoraMs, frentes, seg = 60, modo = "girar", atual = null, mouseMs = 0, seguraMs = 20000 }) {
+  const tem = id => frentes.find(f => f.id === id && f.rows.length > 0);
+  const fixa = modo !== "girar" ? tem(modo) : null;
+  if (fixa) return { id: fixa.id, frac: 0, parado: "fixa" };
+  if (atual != null && agoraMs - mouseMs < seguraMs && agoraMs >= mouseMs && tem(atual)) return { id: atual, frac: null, parado: "mouse" };
+  const v = frenteDaVez(agoraMs, frentes, seg);
+  return { id: v.id, frac: v.frac, parado: null };
 }
 
 // "há 12 min"; âmbar a partir de 3 horas (duas rodadas perdidas), como no cabeçalho da Pendente.

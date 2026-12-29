@@ -7,6 +7,7 @@ import { MAPA_SETORES, PROJ } from "../data/mapaSetores";
 import { tempo } from "../prazo.js";
 import { SUPABASE_URL, HEADERS } from "../supabase.js";
 import { fetch, FONTE_UI, FONTE_NUM, C, btnTiny } from "../nucleo.jsx";
+import { maiorTrechoVisivel, mioloDoTrecho } from "../mapaCamera.js";
 
 
 /* ━━━ MAPA DE OCORRÊNCIAS ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -116,48 +117,10 @@ function montarRuas(j){
   return {linhas,grade,fonte:j.fonte||"© OpenStreetMap"};
 }
 
-/* O pedaço mais comprido da rua que está DENTRO do retângulo da tela.
-   Recorta trecho a trecho: rua reta e longa tem dois pontos só, os
-   dois fora da tela, e ainda assim atravessa a tela inteira. */
-function maiorTrechoVisivel(p,x0,y0,x1,y1){
-  let melhor=null,melhorL=0,atual=null,atualL=0;
-  const fecha=()=>{if(atual&&atualL>melhorL){melhor=atual;melhorL=atualL;}atual=null;atualL=0;};
-  for(let q=0;q+3<p.length;q+=2){
-    let ax=p[q],ay=p[q+1],bx=p[q+2],by=p[q+3];
-    const dx=bx-ax,dy=by-ay;let t0=0,t1=1,ok=true;
-    for(const [pp,qq] of [[-dx,ax-x0],[dx,x1-ax],[-dy,ay-y0],[dy,y1-ay]]){
-      if(pp===0){if(qq<0){ok=false;break;}}
-      else{const r=qq/pp;if(pp<0){if(r>t1){ok=false;break;}if(r>t0)t0=r;}else{if(r<t0){ok=false;break;}if(r<t1)t1=r;}}
-    }
-    if(!ok){fecha();continue;}
-    const sx=ax+dx*t0,sy=ay+dy*t0,ex=ax+dx*t1,ey=ay+dy*t1;
-    if(!atual||t0>0)   {fecha();atual=[sx,sy];}
-    atual.push(ex,ey);atualL+=Math.hypot(ex-sx,ey-sy);
-    if(t1<1)fecha();
-  }
-  fecha();
-  return melhor?{p:melhor,L:melhorL}:null;
-}
-
-/* Do trecho, só o miolo onde o texto vai ficar — é dele que saem a
-   caixa (para um nome não cair em cima de outro) e a curva (texto em
-   esquina fechada sai quebrado, e aí é melhor não escrever). */
-function mioloDoTrecho(p,L,larg){
-  const de=(L-larg)/2,ate=de+larg;let anda=0,x0=1e9,y0=1e9,x1=-1e9,y1=-1e9,giro=0,ant=null;
-  const poe=(x,y)=>{if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;};
-  for(let q=0;q+3<p.length;q+=2){
-    const ax=p[q],ay=p[q+1],bx=p[q+2],by=p[q+3],l=Math.hypot(bx-ax,by-ay);
-    if(l>0&&anda+l>=de&&anda<=ate){
-      const ta=Math.max(0,(de-anda)/l),tb=Math.min(1,(ate-anda)/l);
-      poe(ax+(bx-ax)*ta,ay+(by-ay)*ta);poe(ax+(bx-ax)*tb,ay+(by-ay)*tb);
-      const ang=Math.atan2(by-ay,bx-ax);
-      if(ant!==null){let d=Math.abs(ang-ant);if(d>Math.PI)d=2*Math.PI-d;giro+=d;}
-      ant=ang;
-    }
-    anda+=l;
-  }
-  return {x0,y0,x1,y1,giro};
-}
+/* `maiorTrechoVisivel` e `mioloDoTrecho` (o pedaço da rua que está na
+   tela, e o miolo onde o nome vai) moram no src/mapaCamera.js desde
+   29/12/2026: o mapa do Modo TV passou a escrever nomes de rua com as
+   mesmas duas peças. */
 
 const escXml=t=>String(t).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
 

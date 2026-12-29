@@ -50,7 +50,7 @@ grep -rn "function NomeDaPeca\|const NomeDaPeca" src/
 | `telas/Login.jsx` | 259 | A tela de entrar e de criar conta. |
 | `telas/Robos.jsx` | 68 | O aviso de robô parado: a faixa de cima e o quadro do Admin. |
 | `telas/Replay.jsx` | 300 | O Replay do dia (janela da Produção) e as peças de mapa em canvas que a TV também usa. Só importa do núcleo. |
-| `telas/Tv.jsx` | 260 | O Modo TV: o painel da parede (carteira, vencem hoje, o mapa de agora girando por frente, hoje na rua, ontem). Usa peças do Replay (o desenho do mapa) e do Mapa "para baixo"; o replay em si não aparece aqui. |
+| `telas/Tv.jsx` | 330 | O Modo TV: o painel da parede (carteira, vencem hoje, o mapa de agora girando por frente — clicável nos quadrinhos, com zoom e dica do ponto —, hoje na rua, ontem). Usa peças do Replay (o desenho do mapa) e do Mapa "para baixo"; o replay em si não aparece aqui, nem o IDG. |
 
 ## As contas e regras (rodam sem tela)
 
@@ -69,7 +69,8 @@ grep -rn "function NomeDaPeca\|const NomeDaPeca" src/
 | `dossieRua.js` | 170 | O dossiê da rua (Reincidências): a folha A4 com a régua da rua, para levar à Sabesp. |
 | `raioX.js` | 150 | O raio-x da OS: junta entrada, vistoria, plano do dia, baixas e notas numa linha do tempo. |
 | `replayDia.js` | 190 | A conta do replay: o que é cada baixa, de onde sai o ponto (imóvel ou rua), e o que já tinha acontecido até um minuto. |
-| `tvPainel.js` | 120 | A conta do Modo TV: os números de capa, "hoje na rua" (plano da manhã × carteira), a carteira partida por frente e a frente da vez. |
+| `tvPainel.js` | 120 | A conta do Modo TV: os números de capa, "hoje na rua" (plano da manhã × carteira), a carteira partida por frente a frente da vez, e a frente quando alguém clica ou mexe o mouse. |
+| `mapaCamera.js` | 150 | A câmera do mapa em canvas (o do Modo TV): aproximar em volta do mouse, arrastar, em qual ponto o mouse está, e quais nomes de rua cabem na tela. As duas peças de recorte de rua vieram do Mapa.jsx, que as importa daqui. |
 | `reincidencias.js` | 369 | A conta das ruas que mais pedem vazamento. |
 | `itinerarioDistribuir.js` | 316 | A divisão dos serviços entre os logins (Sugerir). |
 | `itinerarioRede.js` | 100 | A distância pela rua (malha do OpenStreetMap). |

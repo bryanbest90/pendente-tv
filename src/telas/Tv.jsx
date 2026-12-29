@@ -11,14 +11,24 @@
    TRÊS COLUNAS:
    · AGORA  — a carteira (os números de capa da Pendente), o que vence
      hoje e quantos estão sem equipe (a conta do alerta do dia), e o
-     IDG do mês (só para a conta que tem a aba IDG; sem ela, as
-     famílias com mais fora do prazo).
+     que está fora do prazo na frente que o mapa mostra.
+     O IDG NÃO APARECE NA TV (Bryan, 29/12/2026, 13:38: "Idg do mês não
+     acho interessante mostrar"). Não trazer de volta.
    · O MAPA — a carteira de AGORA (verde, âmbar o que vence hoje,
      vermelho fora), girando por FRENTE de minuto em minuto. (Bryan,
      29/12/2026, 11:12: "deve mostrar como está o mapa na hora, e ele
      vai trocando de frente, não de família, de minuto em minuto, não
      mostrar o replay".) O replay é só da aba Produção — NÃO trazer de
      volta para cá. A frente da vez sai do relógio (src/tvPainel.js).
+     QUEM ESCOLHE A FRENTE CLICA NO QUADRINHO DELA, embaixo do mapa
+     (Bryan, 13:38: "ao invés de ter aquele dropbox... é melhor as
+     frentes serem clicáveis nos cards ali embaixo"): clicou, o mapa
+     para nela; clicou de novo, volta a trocar sozinho.
+     E O MAPA APROXIMA, ARRASTA E RESPONDE AO MOUSE ("aproximar dos
+     endereços igual é na aba mapa e passar o mouse e saber do que se
+     trata"). Aproximado e esquecido, volta sozinho ao mapa inteiro
+     depois de 3 minutos sem mouse: TV de parede parada num bairro não
+     serve para nada.
    · A RUA  — "hoje na rua": o plano da manhã de cada equipe e quantos
      já saíram da carteira; e as equipes que mais executaram ONTEM
      (só para quem tem a Produção).
@@ -29,33 +39,34 @@
 
    A conta é do src/tvPainel.js. As peças do mapa são do Replay.jsx.
    ════════════════════════════════════════════════════════════ */
-import { useState, useRef, useMemo, useEffect } from "react";
+import { useState, useRef, useMemo, useEffect, useCallback } from "react";
 import { PROJ } from "../data/mapaSetores";
-import { norm, dataBR, REGUA_ISAP, acharNota, fmtISO, fmtDiaShort, fetchDiarioOS, lerEmRuaDeHoje, lerIdgDoMes, VALID_ATCS, FRENTE_ORDER, FRENTE_REGRA } from "../nucleo.jsx";
+import { norm, dataBR, REGUA_ISAP, acharNota, fmtISO, fmtDiaShort, fetchDiarioOS, lerEmRuaDeHoje, VALID_ATCS, FRENTE_ORDER, FRENTE_REGRA } from "../nucleo.jsx";
 import { fetchCoordenadas } from "./Mapa.jsx";
 import { P, FONTE_TELA, CAIXA, MapaDoDia, Corrida, useFundo, lerBaixas, dataPorExtensoDoDia } from "./Replay.jsx";
 import { montarReplay, estadoEm, enquadrar, projetarNoDesenho } from "../replayDia.js";
-import { resumoDaCarteira, servicosFora, equipesDeHoje, pontosDaCarteira, frentesDaCarteira, frenteDaVez, idadeDaCarga, diasParaTentar, chaveDoPonto } from "../tvPainel.js";
+import { resumoDaCarteira, servicosFora, equipesDeHoje, pontosDaCarteira, frentesDaCarteira, frenteNoMapa, idadeDaCarga, diasParaTentar, chaveDoPonto } from "../tvPainel.js";
 import { alertaDeHoje } from "../alertaPrazo.js";
-import { indiceDasLinhas } from "../idgPrevisao.js";
+import { pontoPerto } from "../mapaCamera.js";
 import { contar as contarVistorias } from "../vistoria.js";
 import { parados } from "../robos.js";
 
 const NUM={fontVariantNumeric:"tabular-nums"};
 const UNIDADE_DA_FOTO={923:"Interlagos",929:"Grajau",299:"Embu-Guacu"};
-/* "girar" = troca de frente sozinho; ou o id de uma frente, para a TV
-   de uma sala ficar parada nela. Fica guardado neste navegador. */
+/* "girar" = troca de frente sozinho; ou o id da frente em que alguém
+   clicou, e o mapa fica parado nela. Fica guardado neste navegador. */
 const ALT_FRENTES=140;   // as duas fileiras de frentes embaixo do mapa
 const nomeCurto=f=>f.id==="TODAS"?"Todas":f.id==="OUTROS"?"Outros":f.nome.charAt(0)+f.nome.slice(1).toLowerCase();
 const lerModo=()=>{ try{ return localStorage.getItem("pt-tv-frente")||"girar"; }catch{ return "girar"; } };
 // De quanto em quanto tempo troca de frente. Um minuto; o ajuste escondido é para o teste.
 const lerSeg=()=>{ try{ const v=Number(localStorage.getItem("pt-tv-seg")); return Number.isFinite(v)&&v>=1&&v<=600?v:60; }catch{ return 60; } };
-const lerMeta=()=>{ try{ const v=Number(localStorage.getItem("idg-meta")); return Number.isFinite(v)&&v>0&&v<=100?v:85; }catch{ return 85; } };
-const pct=v=>v==null?"—":v.toFixed(1).replace(".",",")+"%";
+// Mapa aproximado e esquecido volta sozinho ao inteiro depois deste tempo sem mouse. Três minutos; o ajuste escondido é para o teste.
+const lerVolta=()=>{ try{ const v=Number(localStorage.getItem("pt-tv-volta")); return Number.isFinite(v)&&v>=1&&v<=3600?v:180; }catch{ return 180; } };
+const ORDEM_SIT={fora:0,hoje:1,prazo:2};
 
 export function TvTela({rows,rawRows,updatedAt,unidadeLabel,atc=null,sess,robos,vistorias,aoSair}){
   const perfil=sess?.perfil||{};
-  const veOntem=!!(perfil.pode_producao||perfil.admin), veIdg=!!perfil.pode_idg;
+  const veOntem=!!(perfil.pode_producao||perfil.admin);
   const [agora,setAgora]=useState(()=>Date.now());
   useEffect(()=>{ const id=setInterval(()=>setAgora(Date.now()),1000); return()=>clearInterval(id); },[]);
   const d=new Date(agora), hoje=fmtISO(d), minuto=Math.floor(agora/60000), hora2=Math.floor(agora/7200000);
@@ -76,10 +87,6 @@ export function TvTela({rows,rawRows,updatedAt,unidadeLabel,atc=null,sess,robos,
   const [coords,setCoords]=useState(null);
   useEffect(()=>{ let vivo=true; fetchCoordenadas().then(m=>{ if(vivo) setCoords(m); }).catch(()=>{ /* fica com as de antes */ });
     return()=>{ vivo=false; }; },[updatedAt]);
-  const [idg,setIdg]=useState(null);           // null = lendo; {media,frentes} ou {erro}
-  useEffect(()=>{ if(!veIdg) return; let vivo=true;
-    lerIdgDoMes(sess?.access_token,hoje).then(l=>{ if(vivo) setIdg(indiceDasLinhas(l)); }).catch(()=>{ if(vivo) setIdg(s=>s&&!s.erro?s:{erro:true}); });
-    return()=>{ vivo=false; }; },[veIdg,hoje,hora2,sess?.access_token]);
   /* As baixas de ONTEM, para o quadro "quem mais executou": o último dia
      antes de hoje que teve baixa (numa segunda, o sábado ou a sexta).
      Só as baixas, sem ponto nenhum — o mapa da TV não as desenha.
@@ -113,24 +120,52 @@ export function TvTela({rows,rawRows,updatedAt,unidadeLabel,atc=null,sess,robos,
   const estRep=useMemo(()=>rep?estadoEm(rep,rep.t1,{top:5}):null,[rep]);
 
   // ── a frente da vez, desenhada fora do React ──
-  const ruas=useFundo(), mapa=useRef(null);
+  const ruas=useFundo(), mapa=useRef(null), caixaMapa=useRef(null);
   const [modo,setModo]=useState(lerModo);
   const trocarModo=v=>{ setModo(v); try{ localStorage.setItem("pt-tv-frente",v); }catch{} };
-  const [vez,setVez]=useState({id:"TODAS",frac:0});
-  const vivos=useRef({}); vivos.current={frentes,modo};
-  useEffect(()=>{ let id, ultima="", seg=lerSeg();
+  const [vez,setVez]=useState({id:"TODAS",frac:0,parado:null});
+  const mouse=useRef({geral:Date.now(),mapa:0});     // a última vez que o mouse mexeu: em qualquer lugar, e em cima do mapa
+  const destaque=useRef(null), dicaChave=useRef("");
+  const [dica,setDica]=useState(null);               // o que está embaixo do mouse: {x,y,w,h,itens}
+  const [perto,setPerto]=useState(false);            // o mapa está aproximado?
+  const vivos=useRef({}); vivos.current={frentes,modo,vezId:vez.id};
+  useEffect(()=>{ let id, ultima="", seg=lerSeg(), atual=null, frac=0;
     const passo=()=>{ const {frentes,modo}=vivos.current, agora=Date.now();
-      const fixa=modo!=="girar"&&frentes.find(f=>f.id===modo);
-      const v=fixa?{id:fixa.id,frac:0}:frenteDaVez(agora,frentes,seg);
-      const f=frentes.find(x=>x.id===v.id)||frentes[0];
-      mapa.current?.desenharPontos(f.pontos,(agora/1000)%1e6);
-      const chave=f.id+"|"+Math.floor(v.frac*100); if(chave!==ultima){ ultima=chave; setVez({id:f.id,frac:fixa?0:v.frac}); }
+      const v=frenteNoMapa({agoraMs:agora,frentes,seg,modo,atual,mouseMs:mouse.current.mapa});
+      const f=frentes.find(x=>x.id===v.id)||frentes[0]; atual=f.id; if(v.frac!=null) frac=v.frac;
+      mapa.current?.desenharPontos(f.pontos,(agora/1000)%1e6,destaque.current);
+      const chave=f.id+"|"+(v.parado||"")+"|"+Math.floor(frac*100); if(chave!==ultima){ ultima=chave; setVez({id:f.id,frac,parado:v.parado}); }
       id=requestAnimationFrame(passo); };
     id=requestAnimationFrame(passo); return()=>cancelAnimationFrame(id); },[]);
   const daVez=frentes.find(f=>f.id===vez.id)||frentes[0];
-  const girando=modo==="girar"||!frentes.some(f=>f.id===modo);
+  const fixa=vez.parado==="fixa";
+
+  /* ── o mouse no mapa: a dica do ponto ──
+     Quem responde é o ponto mais perto do mouse (11 px). A dica fica
+     presa ao PONTO, não ao mouse, e some quando a câmera mexe ou a
+     frente troca — o ponto pode não estar mais ali. */
+  const limparDica=useCallback(()=>{ if(dicaChave.current){ dicaChave.current=""; destaque.current=null; setDica(null); } },[]);
+  const aoPassar=e=>{ mouse.current.mapa=Date.now();
+    if(e.buttons&1){ limparDica(); return; }             // arrastando: sem dica
+    const m=mapa.current?.onde(e.clientX,e.clientY), el=caixaMapa.current; if(!m||!el) return;
+    const {frentes,vezId}=vivos.current, f=frentes.find(x=>x.id===vezId)||frentes[0];
+    const h=pontoPerto(f.pontos,m.x,m.y,11*m.porPx);
+    if(!h){ limparDica(); return; }
+    const chave=f.id+"|"+h.ponto.x+"|"+h.ponto.y; if(chave===dicaChave.current) return;
+    const t=mapa.current.naTela(h.ponto.x,h.ponto.y), r=el.getBoundingClientRect(), k=r.width/(el.offsetWidth||1);
+    dicaChave.current=chave; destaque.current=h.ponto;
+    setDica({x:(t[0]-r.left)/k,y:(t[1]-r.top)/k,w:el.offsetWidth,h:el.offsetHeight,
+      itens:[...h.juntos].sort((a,b)=>ORDEM_SIT[a.sit]-ORDEM_SIT[b.sit])}); };
+  const aoMexer=useCallback(p=>{ mouse.current.geral=mouse.current.mapa=Date.now(); setPerto(p); limparDica(); },[limparDica]);
+  useEffect(()=>{ limparDica(); },[vez.id,limparDica]);
+  // aproximado e esquecido: volta ao mapa inteiro
+  useEffect(()=>{ if(!perto) return; const seg=lerVolta();
+    const id=setInterval(()=>{ if(Date.now()-mouse.current.geral>seg*1000) mapa.current?.voltar(); },1000);
+    return()=>clearInterval(id); },[perto]);
+  // de quem vence hoje, com quem está (só quando o Resumo do Dia deixa saber)
+  const equipeDe=useMemo(()=>new Map(sabeEquipe?al.vencem.map(x=>[chaveDoPonto(x.r),x]):[]),[al,sabeEquipe]);
   const foraLista=daVez.id==="TODAS"?resumo.familiasFora:daVez.servFora;
-  const foraMostra=foraLista.slice(0,veIdg?3:6);
+  const foraMostra=foraLista.slice(0,6);
   const foraResto=Math.max(0,(daVez.id==="TODAS"?resumo.fora:daVez.fora)-foraMostra.reduce((n,f)=>n+f.fora,0));
 
   // ── a tela não dorme, e os controles só aparecem com o mouse ──
@@ -140,7 +175,7 @@ export function TvTela({rows,rawRows,updatedAt,unidadeLabel,atc=null,sess,robos,
     return()=>{ vivo=false; document.removeEventListener("visibilitychange",pedir); if(trava) trava.release().catch(()=>{}); }; },[]);
   const [controles,setControles]=useState(true);
   useEffect(()=>{ let id=setTimeout(()=>setControles(false),6000);
-    const f=()=>{ setControles(true); clearTimeout(id); id=setTimeout(()=>setControles(false),4000); };
+    const f=()=>{ mouse.current.geral=Date.now(); setControles(true); clearTimeout(id); id=setTimeout(()=>setControles(false),4000); };
     window.addEventListener("mousemove",f); window.addEventListener("touchstart",f);
     return()=>{ clearTimeout(id); window.removeEventListener("mousemove",f); window.removeEventListener("touchstart",f); }; },[]);
   useEffect(()=>{ const f=e=>{ if(e.key==="Escape"&&!document.fullscreenElement) aoSair(); };
@@ -155,7 +190,6 @@ export function TvTela({rows,rawRows,updatedAt,unidadeLabel,atc=null,sess,robos,
     <i style={{width:14,height:14,borderRadius:"50%",background:cor,boxShadow:`0 0 12px ${cor}`,flexShrink:0}}/>{txt}</span>;
 
   const semEq=sabeEquipe?al.semEquipe.length:null, nVence=al.vencem.length;
-  const meta=lerMeta();
   const cx={background:P.card,border:`1px solid ${P.bd}`,borderRadius:20,padding:"22px 26px",minHeight:0,overflow:"hidden",position:"relative"};
   const h3={margin:"0 0 12px",fontSize:19,letterSpacing:".16em",textTransform:"uppercase",color:P.dim,fontWeight:600,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"};
   const par={background:P.card2,border:`1px solid ${P.bd}`,borderRadius:16,padding:"14px 18px"};
@@ -196,20 +230,10 @@ export function TvTela({rows,rawRows,updatedAt,unidadeLabel,atc=null,sess,robos,
                 {semEq===null?<div style={{fontSize:19,color:P.mu,whiteSpace:"normal"}}>{emRua.falha?"não consegui ler quem saiu com equipe":al.estado==="cedo"?"quem saiu com equipe chega às 08:30":al.estado==="lendo"?"lendo quem saiu com equipe…":"o Resumo do Dia não chegou: não sei quem está com equipe"}</div>
                   :semEq>0?<> · <b style={{color:P.vm,fontSize:38,...NUM}}>{semEq}</b> sem equipe</>:<span style={{color:P.mu}}> · todos com equipe</span>}</>}
           </div>
-          {veIdg&&<div data-tv-idg style={{marginTop:22}}>
-              <h3 style={{...h3,marginBottom:2}}>IDG do mês</h3>
-              {idg===null?<div style={{fontSize:24,color:P.dim}}>lendo…</div>
-                :idg.erro?<div style={{fontSize:22,color:P.mu}}>não consegui ler o IDG agora</div>
-                :<><div style={{fontSize:66,fontWeight:700,...NUM}}>{pct(idg.media)}</div>
-                  <div style={{height:16,borderRadius:8,background:"#1b2940",position:"relative",marginTop:6}}>
-                    <i style={{position:"absolute",left:0,top:0,bottom:0,borderRadius:8,background:idg.media!=null&&idg.media>=meta?P.vd:P.az,width:Math.max(0,Math.min(100,idg.media||0))+"%"}}/>
-                    <u style={{position:"absolute",top:-7,bottom:-7,width:3,background:P.am,left:meta+"%"}}/></div>
-                  <div style={{marginTop:8,fontSize:18,color:P.dim}}>o que já foi executado no mês · a marca é a meta de {String(meta).replace(".",",")}%</div></>}
-            </div>}
           {/* A lista acompanha a FRENTE que está no mapa (Bryan, 29/12/2026, 13:00: "o painel ao lado deve mostrar
               também os fora do prazo de acordo com a frente"). Em "Todas" é a carteira inteira, por família; numa
               frente, os SERVIÇOS dela com mais fora do prazo. Os três números grandes de cima continuam sendo a
-              carteira inteira — o da frente está no título do mapa. */}
+              carteira inteira — o da frente está no título do mapa. Cabem seis linhas: o IDG saiu daqui. */}
           <div data-tv-familias data-frente={daVez.id} style={{marginTop:16}}>
               {/* o nome da frente vai sem a caixa alta espaçada do título: "MANUTENÇÃO ESGOTO" assim não cabe na largura do quadro */}
               <h3 style={{...h3,whiteSpace:"nowrap"}}>{daVez.id==="TODAS"?"Mais fora do prazo":<>Fora do prazo · <span style={{color:P.az,letterSpacing:0,textTransform:"none",fontSize:20,fontWeight:700}}>{nomeCurto(daVez)}</span></>}</h3>
@@ -230,22 +254,59 @@ export function TvTela({rows,rawRows,updatedAt,unidadeLabel,atc=null,sess,robos,
             <span style={{fontSize:32,fontWeight:700,letterSpacing:"-.01em"}}>{daVez.id==="TODAS"||daVez.id==="OUTROS"?daVez.nome:daVez.nome.charAt(0)+daVez.nome.slice(1).toLowerCase()}</span>
             <span style={{fontSize:20,color:P.mu}}><b style={{color:P.tx,...NUM}}>{daVez.total}</b> serviço{daVez.total===1?"":"s"} · <b style={{color:daVez.fora?P.vm:P.mu,...NUM}}>{daVez.fora}</b> fora{daVez.vencem?<> · <b style={{color:P.am,...NUM}}>{daVez.vencem}</b> vence{daVez.vencem===1?"":"m"} hoje</>:null}</span>
           </div>
-          <div style={{position:"absolute",inset:`104px 14px ${ALT_FRENTES+24}px 14px`}}><MapaDoDia ref={mapa} rep={null} ruas={ruas} quadro={quadro} gordo={1.5}/></div>
-          <div style={{position:"absolute",right:26,top:108,fontSize:17,color:P.mu,background:"#070c16cc",border:`1px solid ${P.bd}`,borderRadius:12,padding:"7px 13px",lineHeight:1.6}}>
+          <div ref={caixaMapa} data-tv-mapa onPointerMove={aoPassar} onPointerLeave={limparDica}
+            style={{position:"absolute",inset:`104px 14px ${ALT_FRENTES+24}px 14px`,cursor:!controles?"none":dica?"pointer":perto?"grab":"default"}}>
+            <MapaDoDia ref={mapa} rep={null} ruas={ruas} quadro={quadro} gordo={1.5} mexe nomes aoMexer={aoMexer}/>
+            {/* o que está embaixo do mouse: o serviço, o endereço e o prazo — como na aba Mapa. Sem nome nem telefone de cliente. */}
+            {dica&&<div data-tv-dica style={{position:"absolute",zIndex:6,pointerEvents:"none",width:340,boxSizing:"border-box",
+                ...(dica.x<dica.w/2?{left:dica.x+18}:{right:dica.w-dica.x+18}),...(dica.y<dica.h/2?{top:dica.y+18}:{bottom:dica.h-dica.y+18}),
+                background:"#0b1220f4",border:`1px solid ${P.bd}`,borderRadius:14,padding:"12px 15px",fontSize:18,lineHeight:1.3,boxShadow:"0 10px 34px #000b"}}>
+              {dica.itens.length>1&&<div style={{fontSize:15,color:P.mu,marginBottom:7}}>{dica.itens.length} serviços neste mesmo ponto</div>}
+              {dica.itens.slice(0,3).map((p,i)=>{ const r=p.lin, so=dica.itens.length===1, eq=equipeDe.get(chaveDoPonto(r));
+                const end=[String(r["Endereço"]||"").trim(),String(r["Número"]||"").trim()].filter(Boolean).join(", "), resid=String(r["Tempo Residual"]||"").trim();
+                return <div key={chaveDoPonto(r)} data-tv-dica-item style={i?{marginTop:9,paddingTop:9,borderTop:`1px solid ${P.bd}`}:undefined}>
+                  <b style={{display:"block"}}>{String(r["TSS"]||"").trim()||"(sem serviço)"}</b>
+                  {so&&<span style={{display:"block",color:P.dim,fontSize:15}}>{String(r["Família"]||"").trim()}</span>}
+                  <span style={{display:"block"}}>{end||"sem endereço"}</span>
+                  {so&&<span style={{display:"block",color:P.dim,fontSize:15}}>{[String(r["Bairro"]||"").trim(),r["SF"]?"setor "+String(r["SF"]).trim():"","OS "+r["Número OS"]].filter(Boolean).join(" · ")}</span>}
+                  <span style={{display:"inline-block",marginTop:6,padding:"1px 11px",borderRadius:99,fontSize:15,fontWeight:700,color:"#0b1220",background:p.cor,...NUM}}>
+                    {p.sit==="fora"?"fora do prazo":p.sit==="hoje"?"vence hoje":"no prazo"}{resid?" · "+resid:""}</span>
+                  {p.sit==="hoje"&&eq&&<span style={{marginLeft:9,fontSize:15,color:eq.com?P.mu:P.vm}}>{eq.com?(eq.quem?"com "+eq.quem:"com equipe"):"sem equipe"}</span>}
+                </div>; })}
+              {dica.itens.length>3&&<div style={{marginTop:8,fontSize:15,color:P.mu}}>e mais {dica.itens.length-3}</div>}
+            </div>}
+          </div>
+          {/* ＋ e － (para quem não tem roda no mouse) e a volta ao mapa inteiro. Só aparecem com o mouse, ou enquanto o mapa está aproximado. */}
+          <div data-tv-zoom style={{position:"absolute",left:26,top:112,display:"flex",flexDirection:"column",gap:7,zIndex:4,opacity:controles||perto?1:0,pointerEvents:controles||perto?"auto":"none",transition:"opacity .4s"}}>
+            {[["＋",1.5,"aproximar"],["－",1/1.5,"afastar"]].map(([t,fz,tit])=><button key={t} type="button" title={tit} data-tv-zoom-botao={tit} onClick={()=>mapa.current?.zoom(fz)}
+              style={{width:42,height:42,font:"inherit",fontSize:22,fontWeight:700,color:P.tx,background:"#0b1220e6",border:`1px solid ${P.bd}`,borderRadius:10,cursor:"pointer",padding:0}}>{t}</button>)}
+            {perto&&<button type="button" data-tv-inteiro onClick={()=>mapa.current?.voltar()} title="voltar ao mapa inteiro (ou dois cliques no mapa)"
+              style={{height:42,font:"inherit",fontSize:16,fontWeight:700,color:"#0b1220",background:P.az,border:"none",borderRadius:10,cursor:"pointer",padding:"0 13px",whiteSpace:"nowrap"}}>⤢ Mapa inteiro</button>}
+          </div>
+          {/* a legenda não segura o mouse: o ponto que está embaixo dela também responde */}
+          <div style={{position:"absolute",right:26,top:108,pointerEvents:"none",fontSize:17,color:P.mu,background:"#070c16cc",border:`1px solid ${P.bd}`,borderRadius:12,padding:"7px 13px",lineHeight:1.6}}>
             {[[P.vd,"no prazo"],[P.am,"vence hoje"],[P.vm,"fora do prazo"]].map(([c,t])=>
               <div key={t}><i style={{display:"inline-block",width:12,height:12,borderRadius:"50%",marginRight:8,background:c}}/>{t}</div>)}
             {coords&&daVez.total>daVez.pontos.length?<div data-tv-sem-ponto style={{color:P.tx}}>{daVez.total-daVez.pontos.length} sem ponto no mapa</div>:null}
             <div style={{color:P.dim,fontSize:14}}>ruas © OpenStreetMap</div>
           </div>
-          {/* as frentes, em duas fileiras, com o nome inteiro: a da vez acesa, com a barra do minuto andando */}
+          {/* parado numa frente fica ESCRITO (ninguém pode achar que a TV travou); a dica de uso só aparece com o mouse */}
+          {(fixa||controles)&&<div data-tv-aviso-mapa data-parado={fixa?"1":"0"} style={{position:"absolute",left:26,bottom:ALT_FRENTES+34,zIndex:4,pointerEvents:"none",fontSize:16,lineHeight:1.3,
+              color:fixa?P.am:P.mu,background:"#070c16dd",border:`1px solid ${fixa?P.am:P.bd}`,borderRadius:10,padding:"6px 12px",whiteSpace:"nowrap"}}>
+            {fixa?<>📌 Parado em <b>{nomeCurto(daVez)}</b> · clique nela de novo para voltar a trocar</>
+              :"clique numa frente · a roda do mouse aproxima · passe o mouse num ponto"}</div>}
+          {/* as frentes, em duas fileiras, com o nome inteiro: a da vez acesa, com a barra do minuto andando.
+              CLICAR numa para o mapa nela; clicar de novo volta a trocar sozinho. Frente sem serviço não se clica. */}
           <div data-tv-frentes style={{position:"absolute",left:14,right:14,bottom:14,height:ALT_FRENTES,display:"grid",gridTemplateColumns:`repeat(${Math.ceil(frentes.length/2)},1fr)`,gridTemplateRows:"1fr 1fr",gap:8}}>
-            {frentes.map(f=>{ const on=f.id===daVez.id;
-              return <div key={f.id} data-tv-frente-chip={f.id} data-on={on?"1":"0"} style={{minWidth:0,position:"relative",overflow:"hidden",borderRadius:12,padding:"7px 10px",
-                  background:on?"#16263f":P.card2,border:`1px solid ${on?P.az:P.bd}`,opacity:f.rows.length?1:.45}}>
-                <div style={{fontSize:14,color:on?P.az:P.mu,fontWeight:600,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{f.id==="TODAS"?"Todas":f.id==="OUTROS"?"Outros":f.nome.charAt(0)+f.nome.slice(1).toLowerCase()}</div>
+            {frentes.map(f=>{ const on=f.id===daVez.id, tem=f.rows.length>0, presa=on&&fixa;
+              return <button key={f.id} type="button" disabled={!tem} data-tv-frente-chip={f.id} data-on={on?"1":"0"} data-presa={presa?"1":"0"}
+                  onClick={()=>trocarModo(modo===f.id?"girar":f.id)} title={!tem?"sem serviço nesta frente":presa?"clique para voltar a trocar de frente sozinho":"clique para o mapa parar nesta frente"}
+                  style={{font:"inherit",color:"inherit",textAlign:"left",display:"block",minWidth:0,position:"relative",overflow:"hidden",borderRadius:12,padding:"7px 10px",
+                  background:on?"#16263f":P.card2,border:`1px solid ${presa?P.am:on?P.az:P.bd}`,boxShadow:presa?`inset 0 0 0 1px ${P.am}`:undefined,opacity:tem?1:.45,cursor:tem&&controles?"pointer":"inherit"}}>
+                <div style={{fontSize:14,lineHeight:"17px",height:17,color:presa?P.am:on?P.az:P.mu,fontWeight:600,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{presa?"📌 ":""}{nomeCurto(f)}</div>
                 <div style={{fontSize:27,fontWeight:700,lineHeight:1.2,whiteSpace:"nowrap",...NUM}}>{f.total} <span style={{fontSize:17,fontWeight:600,color:f.fora?P.vm:P.dim}}>· {f.fora} fora</span></div>
-                {on&&girando&&<i style={{position:"absolute",left:0,bottom:0,height:4,width:(vez.frac*100)+"%",background:P.az}}/>}
-              </div>; })}
+                {on&&!fixa&&<i style={{position:"absolute",left:0,bottom:0,height:4,width:(vez.frac*100)+"%",background:P.az}}/>}
+              </button>; })}
           </div>
         </div>
 
@@ -287,10 +348,6 @@ export function TvTela({rows,rawRows,updatedAt,unidadeLabel,atc=null,sess,robos,
 
     <div data-tv-controles style={{position:"fixed",right:18,bottom:18,display:"flex",gap:10,alignItems:"center",opacity:controles?1:0,pointerEvents:controles?"auto":"none",transition:"opacity .4s",
       background:"#0b1220ee",border:`1px solid ${P.bd}`,borderRadius:12,padding:"8px 10px",fontSize:14}}>
-      <label style={{color:P.mu}}>mapa:{" "}
-        <select data-tv-modo value={girando?"girar":modo} onChange={e=>trocarModo(e.target.value)} style={{font:"inherit",color:P.tx,background:P.card,border:`1px solid ${P.bd}`,borderRadius:8,padding:"5px 8px",colorScheme:"dark"}}>
-          <option value="girar">trocando de frente</option>
-          {frentes.map(f=><option key={f.id} value={f.id}>só {f.id==="TODAS"?"todas":f.id==="OUTROS"?"outros":f.nome}</option>)}</select></label>
       <button data-tv-cheia onClick={telaCheia} style={{font:"inherit",fontWeight:700,color:P.tx,background:P.card,border:`1px solid ${P.bd}`,borderRadius:8,padding:"6px 12px",cursor:"pointer"}}>⛶ Tela cheia</button>
       <button data-tv-sair onClick={aoSair} style={{font:"inherit",fontWeight:700,color:P.tx,background:P.card,border:`1px solid ${P.bd}`,borderRadius:8,padding:"6px 12px",cursor:"pointer"}}>✕ Sair do modo TV</button>
     </div>

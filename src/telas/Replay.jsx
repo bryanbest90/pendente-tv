@@ -29,6 +29,7 @@ import { MAPA_SETORES, PROJ } from "../data/mapaSetores";
 import { SUPABASE_URL, HEADERS } from "../supabase.js";
 import { fetch, carregarRuas, acharCoord, ruaKey, coordCache, VALID_ATCS, UNITS, fmtISO, diasAtras, fmtDiaFull } from "../nucleo.jsx";
 import { montarReplay, estadoEm, histograma, enquadrar, fazerPontoDe, partirEndereco, nomeCurto, horaDoMinuto, corDaEquipe, TIPO } from "../replayDia.js";
+import { escalaDa, emCasa, aproximarEm, arrastar, nomesDasRuas } from "../mapaCamera.js";
 
 export const P={bg:"#0b1220",fundo:"#070c16",card:"#131c2e",card2:"#0f1727",bd:"#22304a",tx:"#e8eef8",mu:"#93a4bd",dim:"#64748b",
   az:"#4aa8ff",vd:"#34d399",vm:"#ff7a7a",am:"#fbbf24",cz:"#8a97ab"};
@@ -50,8 +51,11 @@ export function useFundo(){
   const [ruas,setRuas]=useState(_ruas);
   useEffect(()=>{ if(_ruas) return; let vivo=true;
     import("../data/ruasMapa.json").then(m=>{ const j=m.default||m, casas=j.casas||10;
-      _ruas=(j.r||[]).map(([c,,d])=>{ const p=new Float32Array(d.length); let x=0,y=0;
-        for(let q=0;q+1<d.length;q+=2){ x+=d[q]; y+=d[q+1]; p[q]=x/casas; p[q+1]=y/casas; } return {c,p}; });
+      // `nome` e `b` (a caixa da rua) servem ao mapa que aproxima: o nome é escrito de perto, e a caixa poupa desenhar a rua que está fora da tela
+      _ruas=(j.r||[]).map(([c,ni,d])=>{ const p=new Float32Array(d.length); let x=0,y=0,x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
+        for(let q=0;q+1<d.length;q+=2){ x+=d[q]; y+=d[q+1]; const ux=x/casas, uy=y/casas; p[q]=ux; p[q+1]=uy;
+          if(ux<x0)x0=ux; if(ux>x1)x1=ux; if(uy<y0)y0=uy; if(uy>y1)y1=uy; }
+        return {c,p,nome:(j.n&&j.n[ni])||"",b:[x0,y0,x1,y1]}; });
       if(vivo) setRuas(_ruas); }).catch(()=>{ /* sem as ruas o mapa fica só com os setores */ });
     return()=>{ vivo=false; }; },[]);
   return ruas;
@@ -59,33 +63,66 @@ export function useFundo(){
 
 /* ── o mapa ───────────────────────────────────────────────
    `desenhar(t)`        o dia até o minuto t (replay)
-   `desenharPontos(l,s)` uma lista parada de pontos {x,y,cor,r,pulsa}
+   `desenharPontos(l,s,d)` uma lista parada de pontos {x,y,cor,r,pulsa}
                         (a carteira de agora, no Modo TV); s = segundos,
-                        para o pulso.
+                        para o pulso; d = o ponto em destaque (o que
+                        está embaixo do mouse), se houver.
    O que foi desenhado fica escrito no próprio <canvas> (data-…), para
-   o teste conferir sem ler pixel. */
-export const MapaDoDia=forwardRef(function MapaDoDia({rep,ruas,quadro,gordo=1},ref){
-  const cvRef=useRef(null), st=useRef({W:0,H:0,base:null,chave:"",k:1,ox:0,oy:0});
+   o teste conferir sem ler pixel.
+
+   COM `mexe`, O MAPA APROXIMA E ARRASTA (Bryan, 29/12/2026, 13:38, sobre
+   o Modo TV: "ser possível aproximar dos endereços igual é na aba mapa
+   e passar o mouse e saber do que se trata"). Roda do mouse aproxima em
+   volta do ponteiro, arrastar move, dois cliques voltam ao mapa
+   inteiro. A câmera mora aqui dentro, fora do React (arrastar não pode
+   refazer a tela); a conta é do src/mapaCamera.js. Com `nomes`, as
+   ruas ganham o nome quando a câmera para — só os que cabem.
+   `quadro` é a "casa": o que o mapa mostra quando ninguém mexeu. */
+const LIMITE=[0,0,MAPA_SETORES.viewBox_w,MAPA_SETORES.viewBox_h];
+export const MapaDoDia=forwardRef(function MapaDoDia({rep,ruas,quadro,gordo=1,mexe=false,nomes=false,aoMexer},ref){
+  const cvRef=useRef(null), st=useRef({W:0,H:0,base:null,chave:"",k:1,ox:0,oy:0,cam:null,mudou:0,comNomes:true});
   const q=quadro||[0,0,CAIXA[0],CAIXA[1]];
+  const vivo=useRef({}); vivo.current={q,aoMexer};
   const medir=useCallback(()=>{
     const cv=cvRef.current; if(!cv) return false;
     const r=cv.getBoundingClientRect(), dpr=Math.min(2,window.devicePixelRatio||1);
     if(!r.width||!r.height) return false;
-    const W=Math.round(r.width*dpr), H=Math.round(r.height*dpr), chave=W+"x"+H+"|"+q.join(",")+"|"+(ruas?ruas.length:0);
-    const s=st.current; if(chave===s.chave&&s.base) return true;
-    cv.width=W; cv.height=H;
-    const k=Math.min(W/q[2],H/q[3])*0.97, ox=(W-q[2]*k)/2-q[0]*k, oy=(H-q[3]*k)/2-q[1]*k;
-    const base=document.createElement("canvas"); base.width=W; base.height=H; const b=base.getContext("2d");
+    const s=st.current, cam=s.cam;
+    const W=Math.round(r.width*dpr), H=Math.round(r.height*dpr),
+      chave=W+"x"+H+"|"+q.join(",")+"|"+(ruas?ruas.length:0)+"|"+(cam?cam.cx.toFixed(3)+","+cam.cy.toFixed(3)+","+cam.z.toFixed(4):"casa");
+    if(chave===s.chave&&s.base) return true;
+    if(cv.width!==W||cv.height!==H){ cv.width=W; cv.height=H; }
+    const {k,ox,oy}=escalaDa(cam,q,W,H), v=[-ox/k,-oy/k,(W-ox)/k,(H-oy)/k], zoom=cam?cam.z:1;
+    const base=s.base&&s.base.width===W&&s.base.height===H?s.base:document.createElement("canvas");
+    if(base.width!==W||base.height!==H){ base.width=W; base.height=H; }
+    const b=base.getContext("2d"); b.clearRect(0,0,W,H);
     b.fillStyle="#111b2e"; b.strokeStyle="#3a4f78"; b.lineWidth=Math.max(1,Math.min(3,k*1.2)); b.lineJoin="round";
     for(const se of MAPA_SETORES.setores){ b.beginPath(); se.pontos.forEach((p,i)=>i?b.lineTo(ox+p[0]*k,oy+p[1]*k):b.moveTo(ox+p[0]*k,oy+p[1]*k)); b.closePath(); b.fill(); b.stroke(); }
-    if(ruas){ const perto=q[2]*q[3]<0.5*CAIXA[0]*CAIXA[1];
+    // de perto as ruas ficam mais claras e mais largas: é nelas que se lê o endereço
+    if(ruas){ const perto=(W/k)*(H/k)<0.5*CAIXA[0]*CAIXA[1], claro=zoom>=2;
       for(const c of [3,2,1,0]){ if(c===3&&!perto) continue;
-        b.strokeStyle=c>=2?"#1d2a47":c===1?"#27375a":"#34496f"; b.lineWidth=Math.max(.5,Math.min(c>=2?2:c===1?3:4,k*(c>=2?.5:c===1?1:1.6))); b.beginPath();
-        for(const l of ruas){ if(l.c!==c) continue; const v=l.p; b.moveTo(ox+v[0]*k,oy+v[1]*k); for(let i=2;i<v.length;i+=2) b.lineTo(ox+v[i]*k,oy+v[i+1]*k); }
+        b.strokeStyle=claro?(c>=2?"#2c3d62":c===1?"#3c5482":"#4e6a9b"):(c>=2?"#1d2a47":c===1?"#27375a":"#34496f");
+        b.lineWidth=Math.max(.5,Math.min((c>=2?2:c===1?3:4)*(claro?1.8:1),k*(c>=2?.5:c===1?1:1.6))); b.beginPath();
+        for(const l of ruas){ if(l.c!==c) continue; if(l.b&&(l.b[2]<v[0]||l.b[0]>v[2]||l.b[3]<v[1]||l.b[1]>v[3])) continue;
+          const p=l.p; b.moveTo(ox+p[0]*k,oy+p[1]*k); for(let i=2;i<p.length;i+=2) b.lineTo(ox+p[i]*k,oy+p[i+1]*k); }
         b.stroke(); } }
-    Object.assign(s,{W,H,base,chave,k,ox,oy});
+    Object.assign(s,{W,H,base,chave,k,ox,oy,v,mudou:performance.now(),comNomes:!(nomes&&ruas)});
+    cv.dataset.zoom=zoom.toFixed(2); cv.dataset.nomes="0";
     return true;
-  },[ruas,q[0],q[1],q[2],q[3]]);   // eslint-disable-line react-hooks/exhaustive-deps
+  },[ruas,nomes,q[0],q[1],q[2],q[3]]);   // eslint-disable-line react-hooks/exhaustive-deps
+
+  /* Os nomes esperam a câmera parar (140 ms): recalcular a cada quadro
+     do arrasto faria a letra pular. São escritos na base, uma vez. */
+  const porNomes=useCallback(()=>{
+    const s=st.current; if(s.comNomes||!s.base||performance.now()-s.mudou<140) return;
+    s.comNomes=true;
+    const b=s.base.getContext("2d"), f=Math.max(1.2,s.W/600); let fonte=0;      // a letra acompanha o tamanho do painel: de longe, 13 px não se lê
+    const lista=nomesDasRuas({ruas,vista:s.v,k:s.k,f,largura:(nome,px)=>{ if(px!==fonte){ fonte=px; b.font=`600 ${px}px ${FONTE_TELA}`; } return b.measureText(nome).width; }});
+    b.textAlign="center"; b.textBaseline="middle"; b.lineJoin="round"; b.strokeStyle="#0b1220"; b.fillStyle="#dbe6f5";
+    for(const n of lista){ b.save(); b.translate(s.ox+n.x*s.k,s.oy+n.y*s.k); b.rotate(n.ang); b.font=`600 ${n.px}px ${FONTE_TELA}`; b.lineWidth=n.px*0.34;
+      b.strokeText(n.nome,0,0); b.fillText(n.nome,0,0); b.restore(); }
+    if(cvRef.current) cvRef.current.dataset.nomes=String(lista.length);
+  },[ruas]);
 
   const desenhar=useCallback(t=>{
     if(!medir()) return; const cv=cvRef.current, ctx=cv.getContext("2d"), {W,H,base,k,ox,oy}=st.current;
@@ -110,19 +147,53 @@ export const MapaDoDia=forwardRef(function MapaDoDia({rep,ruas,quadro,gordo=1},r
     cv.dataset.modo="replay"; cv.dataset.baixas=String(n); cv.dataset.pontos=String(pontos); cv.dataset.minuto=String(Math.floor(t));
   },[rep,medir,gordo]);
 
-  const desenharPontos=useCallback((lista,seg=0)=>{
-    if(!medir()) return; const cv=cvRef.current, ctx=cv.getContext("2d"), {W,H,base,k,ox,oy}=st.current;
+  const desenharPontos=useCallback((lista,seg=0,destaque=null)=>{
+    if(!medir()) return; porNomes();
+    const cv=cvRef.current, ctx=cv.getContext("2d"), {W,H,base,k,ox,oy,cam}=st.current;
     ctx.clearRect(0,0,W,H); ctx.drawImage(base,0,0);
-    const esc=Math.max(1,W/900)*gordo, f=(seg%2.4)/2.4;
+    // de perto o ponto cresce um pouco (até 80%): é nele que o mouse tem de acertar
+    const esc=Math.max(1,W/900)*gordo*(1+Math.min(.8,Math.log2(cam?cam.z:1)*.16)), f=(seg%2.4)/2.4;
     for(const p of lista||[]){ const x=ox+p.x*k, y=oy+p.y*k;
+      if(x<-40||y<-40||x>W+40||y>H+40) continue;
       if(p.pulsa){ ctx.globalAlpha=(1-f)*.7; ctx.strokeStyle=p.cor; ctx.lineWidth=1.5*esc; ctx.beginPath(); ctx.arc(x,y,(4+f*13)*esc,0,7); ctx.stroke(); }
       ctx.globalAlpha=.95; ctx.fillStyle=p.cor; ctx.beginPath(); ctx.arc(x,y,(p.r||2.8)*esc,0,7); ctx.fill(); }
     ctx.globalAlpha=1;
+    if(destaque){ ctx.strokeStyle="#fff"; ctx.lineWidth=1.7*esc; ctx.beginPath(); ctx.arc(ox+destaque.x*k,oy+destaque.y*k,((destaque.r||2.8)+2.6)*esc,0,7); ctx.stroke(); }
     cv.dataset.modo="pontos"; cv.dataset.pontos=String((lista||[]).length);
-  },[medir,gordo]);
+  },[medir,porNomes,gordo]);
 
-  useImperativeHandle(ref,()=>({desenhar,desenharPontos}),[desenhar,desenharPontos]);
-  return <canvas ref={cvRef} data-replay-mapa style={{width:"100%",height:"100%",display:"block"}}/>;
+  // ── a câmera: quem mexe é o mouse, direto no canvas ──
+  const por=useCallback(cam=>{ const s=st.current, antes=s.cam; s.cam=emCasa(cam,vivo.current.q)?null:cam;
+    if(antes!==s.cam) vivo.current.aoMexer?.(!!s.cam); },[]);
+  useEffect(()=>{ if(!mexe) return; const cv=cvRef.current; if(!cv) return;
+    const s=st.current; let arr=null;
+    const no=e=>{ const r=cv.getBoundingClientRect(), f=s.W/(r.width||1); return [(e.clientX-r.left)*f,(e.clientY-r.top)*f]; };
+    const roda=e=>{ e.preventDefault(); if(!s.W) return; const [px,py]=no(e); por(aproximarEm(s.cam,vivo.current.q,s.W,s.H,px,py,e.deltaY<0?1.3:1/1.3,LIMITE)); };
+    const desce=e=>{ if(e.button!==0||!s.W) return; const [px,py]=no(e); arr={px,py,cam:s.cam,mexeu:false}; };
+    // NÃO usar setPointerCapture (regra do Mapa, 17/11/2026): o arrasto ouve na janela
+    const move=e=>{ if(!arr) return; const [px,py]=no(e); if(Math.abs(px-arr.px)>3||Math.abs(py-arr.py)>3) arr.mexeu=true;
+      if(arr.mexeu) por(arrastar(arr.cam,vivo.current.q,s.W,s.H,px-arr.px,py-arr.py,LIMITE)); };
+    const sobe=()=>{ arr=null; };
+    const duplo=()=>por(null);
+    cv.addEventListener("wheel",roda,{passive:false}); cv.addEventListener("pointerdown",desce); cv.addEventListener("dblclick",duplo);
+    window.addEventListener("pointermove",move); window.addEventListener("pointerup",sobe); window.addEventListener("pointercancel",sobe);
+    return()=>{ cv.removeEventListener("wheel",roda); cv.removeEventListener("pointerdown",desce); cv.removeEventListener("dblclick",duplo);
+      window.removeEventListener("pointermove",move); window.removeEventListener("pointerup",sobe); window.removeEventListener("pointercancel",sobe); };
+  },[mexe,por]);
+
+  useImperativeHandle(ref,()=>({desenhar,desenharPontos,
+    voltar:()=>por(null),
+    // aproximar (fator > 1) ou afastar em volta do meio do mapa: os botões ＋ e －
+    zoom:fator=>{ const s=st.current; if(s.W) por(aproximarEm(s.cam,vivo.current.q,s.W,s.H,s.W/2,s.H/2,fator,LIMITE)); },
+    // onde o mouse está, em unidades do desenho; `raio(px)` = quantas unidades valem px da tela
+    onde:(clientX,clientY)=>{ const cv=cvRef.current, s=st.current; if(!cv||!s.W) return null;
+      const r=cv.getBoundingClientRect(), f=s.W/(r.width||1);
+      return {x:((clientX-r.left)*f-s.ox)/s.k,y:((clientY-r.top)*f-s.oy)/s.k,porPx:f/s.k}; },
+    // e o contrário: onde um ponto do desenho está na tela
+    naTela:(x,y)=>{ const cv=cvRef.current, s=st.current; if(!cv||!s.W) return null;
+      const r=cv.getBoundingClientRect(), f=s.W/(r.width||1); return [r.left+(s.ox+x*s.k)/f,r.top+(s.oy+y*s.k)/f]; },
+  }),[desenhar,desenharPontos,por]);
+  return <canvas ref={cvRef} data-replay-mapa style={{width:"100%",height:"100%",display:"block",touchAction:mexe?"none":undefined}}/>;
 });
 
 /* A corrida das equipes. As linhas ficam sempre na mesma ordem no

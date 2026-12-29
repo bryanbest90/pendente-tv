@@ -1,5 +1,5 @@
 /* O painel do Modo TV (src/tvPainel.js), sem navegador.   node scripts/teste_tv.mjs */
-import { resumoDaCarteira, servicosFora, equipesDeHoje, pontosDaCarteira, frentesDaCarteira, frenteDaVez, idadeDaCarga, diasParaTentar, chaveDoPonto } from "../src/tvPainel.js";
+import { resumoDaCarteira, servicosFora, equipesDeHoje, pontosDaCarteira, frentesDaCarteira, frenteDaVez, frenteNoMapa, idadeDaCarga, diasParaTentar, chaveDoPonto } from "../src/tvPainel.js";
 
 let falhas = 0, n = 0;
 const ok = (c, m) => { n++; if (!c) { falhas++; console.log("  ✗ " + m); } };
@@ -52,6 +52,7 @@ console.log("3. os pontos da carteira");
   igual(p.map(x => x.cor), ["V", "A", "R"], "verde, depois o que vence hoje, o vermelho por último (fica por cima); sem ponto e sem prazo ficam de fora");
   ok(p.every(x => x.r === p[0].r), "todos do mesmo tamanho");
   igual(p.map(x => !!x.pulsa), [false, true, false], "só o que vence hoje pulsa");
+  igual(p.map(x => [x.lin["Número OS"], x.sit]), [["1", "prazo"], ["3", "hoje"], ["2", "fora"]], "cada ponto leva a linha da carteira e a situação dele: é o que a dica do mouse mostra");
   igual(pontosDaCarteira({ rows, coords: null, projetar: () => [0, 0], cores: {} }), [], "sem coordenadas: nenhum ponto, sem erro"); }
 
 console.log("4. as frentes, e a frente da vez");
@@ -74,7 +75,19 @@ console.log("4. as frentes, e a frente da vez");
   igual(frenteDaVez(90_000, fr).frac, 0.5, "90 s: metade do minuto da segunda frente");
   igual(frenteDaVez(1_000_000_000_000, fr).id, frenteDaVez(1_000_000_000_000 + 5 * 60_000 * 7, fr).id, "sai do relógio: sete voltas depois, a mesma frente");
   igual(frenteDaVez(20_000, fr, 10).id, "LIGAÇÃO ÁGUA", "o tempo de cada frente é ajustável (10 s: aos 20 s está na terceira)");
-  igual(frenteDaVez(5000, frentesDaCarteira([], regras, ordem)).id, "TODAS", "carteira vazia: fica em TODAS, sem erro"); }
+  igual(frenteDaVez(5000, frentesDaCarteira([], regras, ordem)).id, "TODAS", "carteira vazia: fica em TODAS, sem erro");
+  // quem mexe: clicou numa frente, o mapa para nela; mouse em cima do mapa segura a frente por um tempo
+  const T = 65_000;   // pelo relógio: VAZAMENTO
+  igual(frenteNoMapa({ agoraMs: T, frentes: fr }), { id: "VAZAMENTO", frac: frenteDaVez(T, fr).frac, parado: null }, "ninguém mexendo: é a frente do relógio");
+  igual(frenteNoMapa({ agoraMs: T, frentes: fr, modo: "REPOSIÇÃO" }), { id: "REPOSIÇÃO", frac: 0, parado: "fixa" }, "clicou numa frente: o mapa para nela");
+  igual(frenteNoMapa({ agoraMs: T + 30 * 60_000, frentes: fr, modo: "REPOSIÇÃO" }).id, "REPOSIÇÃO", "e continua nela meia hora depois, até clicarem de novo");
+  igual(frenteNoMapa({ agoraMs: T, frentes: fr, modo: "CAVALETE" }).parado, null, "frente parada que ficou SEM serviço não prende o mapa num quadro vazio: volta a girar");
+  igual(frenteNoMapa({ agoraMs: T, frentes: fr, modo: "NAO EXISTE" }).id, "VAZAMENTO", "nem frente que não existe mais");
+  igual(frenteNoMapa({ agoraMs: T, frentes: fr, atual: "TODAS", mouseMs: T - 5000 }), { id: "TODAS", frac: null, parado: "mouse" }, "mouse mexendo em cima do mapa há 5 s: a frente que está na tela fica");
+  igual(frenteNoMapa({ agoraMs: T, frentes: fr, atual: "TODAS", mouseMs: T - 20_000 }).id, "VAZAMENTO", "20 s sem mexer: solta, e vale o relógio de novo (mouse esquecido em cima do mapa não segura)");
+  igual(frenteNoMapa({ agoraMs: T, frentes: fr, atual: "CAVALETE", mouseMs: T - 1000 }).id, "VAZAMENTO", "o mouse não segura frente que ficou vazia");
+  igual(frenteNoMapa({ agoraMs: T, frentes: fr, atual: null, mouseMs: T - 1000 }).id, "VAZAMENTO", "nem segura antes de haver frente na tela");
+  igual(frenteNoMapa({ agoraMs: T, frentes: fr, modo: "REPOSIÇÃO", atual: "TODAS", mouseMs: T - 1000 }).id, "REPOSIÇÃO", "o clique vence o mouse"); }
 
 console.log("5. a idade da carga e o dia de ontem");
 { const agora = Date.parse("2026-12-29T15:00:00Z");

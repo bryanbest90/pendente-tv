@@ -2468,7 +2468,8 @@ foto diária e no histórico, que é o que alimenta o gráfico.
     frente, são os SERVIÇOS dela com mais fora do prazo
     (`servicosFora`, no `src/tvPainel.js`) — dentro de "Vazamento" a
     família é quase sempre uma só, e quem diz onde está o atraso é o
-    serviço. Cabem três linhas com o IDG na tela (seis sem ele); o que
+    serviço. Cabem seis linhas (eram três enquanto o IDG dividia o
+    quadro); o que
     não coube é dito embaixo ("e mais N fora em outros serviços"),
     para a soma das linhas não parecer menor que o número do mapa.
     **Escolhas minhas:** por serviço (e não por família) dentro da
@@ -2480,9 +2481,11 @@ foto diária e no histórico, que é o que alimenta o gráfico.
     e avisado das duas escolhas: "pode publicar...")*. Ele não comentou
     nenhuma das duas; "pode publicar" não as decide. Voltar atrás é
     desfazer o commit (o anterior é o `8746320`); não há SQL.
-  - **IDG do mês:** só para a conta que tem a aba IDG; para as outras o
-    quadro não existe e o painel NEM PERGUNTA ao banco. A marca é a
-    meta guardada no navegador (`idg-meta`, 85 se não houver).
+  - **O IDG NÃO APARECE NA TV.** *(Bryan, 29/12/2026, 13:38: "Idg do
+    mês não acho interessante mostrar".)* O quadro "IDG do mês" existiu
+    por três horas, só para a conta com a aba IDG. Saiu para todos, e o
+    painel nem pergunta ao banco. **Não trazer de volta** — é um número
+    restrito numa tela que qualquer um vê ao passar.
   - **O MAPA É SEMPRE A CARTEIRA DE AGORA, E GIRA POR FRENTE, DE MINUTO
     EM MINUTO. O REPLAY NÃO APARECE NA TV.** *(Bryan, 29/12/2026, 11:12:
     "o modo-tv deve mostrar como está o mapa na hora, e ele vai trocando
@@ -2501,8 +2504,80 @@ foto diária e no histórico, que é o que alimenta o gráfico.
     mesmo tamanho**. O enquadramento é o da carteira inteira: o mapa não
     pula de lugar a cada troca. Embaixo, as frentes em duas fileiras,
     com o total e o fora de cada uma e a barra do minuto andando na da
-    vez. Com o mouse aparece o seletor: "trocando de frente" ou parar
-    numa (`pt-tv-frente`, guardado no navegador).
+    vez.
+
+    **QUEM ESCOLHE A FRENTE CLICA NO QUADRINHO DELA.** *(Bryan,
+    29/12/2026, 13:38: "ao invés de ter aquele dropbox para selecionar
+    a frente, é melhor as frentes serem clicáveis nos cards ali
+    embaixo".)* A caixinha de escolher (escondida no canto, só com o
+    mouse) saiu. Clicou, o mapa PARA naquela frente; clicou nela de
+    novo, volta a trocar sozinho (`pt-tv-frente`, guardado no
+    navegador — a TV de uma sala pode ficar parada numa frente).
+    **Parado fica ESCRITO na tela** ("📌 Parado em Vazamento · clique
+    nela de novo…", e o quadrinho em âmbar), mesmo sem mouse: ninguém
+    pode achar que a TV travou. Frente sem serviço não se clica, e
+    frente parada que ficou sem serviço volta a girar em vez de mostrar
+    um mapa vazio (`frenteNoMapa`, no `src/tvPainel.js`).
+
+    **O MAPA DA TV APROXIMA, ARRASTA E RESPONDE AO MOUSE.** *(Bryan, no
+    mesmo recado: "ser possível aproximar dos endereços igual é na aba
+    mapa e passar o mouse e saber do que se trata, também igual ao
+    mapa".)* A roda do mouse aproxima em volta do ponteiro (há os
+    botões ＋ e － para quem não tem roda), arrastar move, dois cliques
+    ou o botão "⤢ Mapa inteiro" voltam. De perto as ruas clareiam e
+    ganham o NOME; passando o mouse num ponto aparece o serviço, a
+    família, o endereço, bairro · setor · OS e o prazo — e, de quem
+    vence hoje, se está sem equipe ou com quem (a conta do alerta do
+    dia; sem o Resumo do Dia não diz nada). Serviços no mesmo ponto
+    aparecem juntos (até três, "e mais N"). **Sem nome nem telefone de
+    cliente.** O ponto continua vindo da nossa base (`v_pendente_mapa`).
+
+    A câmera é do `MapaDoDia` (`mexe`, `nomes`, no `Replay.jsx`), fora
+    do React; a conta é o `src/mapaCamera.js` (roda sozinha:
+    `node scripts/teste_mapa_camera.mjs`). O Replay da Produção usa o
+    mesmo mapa SEM a câmera — não mudou. `maiorTrechoVisivel` e
+    `mioloDoTrecho` saíram do `Mapa.jsx` para lá sem mudar uma linha.
+    **No canvas o nome da rua é escrito RETO** (na aba Mapa ele segue a
+    rua): por isso a curva aceita é menor (0,45 rad) e rua sinuosa fica
+    sem nome. A regra é a mesma: nome que não cabe, que cai em cima de
+    outro ou que dobraria esquina NÃO é escrito. O zoom vai até a tela
+    mostrar uns 350 m de largura.
+
+    **TRÊS ESCOLHAS MINHAS, ditas a ele antes de fazer (a primeira) ou
+    só feitas (as outras duas):**
+    1. **aproximado e esquecido, o mapa volta sozinho ao inteiro depois
+       de 3 minutos sem mouse** — TV de parede parada num bairro não
+       serve para nada (o ajuste escondido `pt-tv-volta` é do teste);
+    2. **com o mouse mexendo em cima do mapa, a frente não troca por
+       20 segundos** — quem está lendo um ponto não o vê sumir. Vale o
+       MOVIMENTO: mouse esquecido em cima do mapa não segura nada;
+    3. de perto o ponto cresce até 80% (é nele que o mouse acerta), e a
+       letra dos nomes acompanha o tamanho do painel.
+
+    **O que eu NÃO fiz:** pinça de dois dedos (tela de toque), o anel
+    que abre serviços empilhados (a dica os lista) e o clique no ponto
+    (não abre nada). E o número dos setores não aparece neste mapa.
+
+    **O que eu vi e o que não vi.** Vi: a conta da câmera (38
+    verificações) e a da frente com clique e mouse (dentro das 45 do
+    `teste_tv.mjs`); a tela num navegador (cenário B do `teste_tv.js`:
+    clicar e soltar a frente, a dica nos três tipos de ponto, a roda,
+    o arrasto, os dois cliques, o ＋, a volta sozinho e a frente que
+    não troca com o mouse em cima). Sabotado antes de mostrar: onze
+    vezes na conta e seis na tela, todas acusadas — uma, "zoom sem
+    teto", passou na primeira vez porque havia DUAS travas no caminho,
+    e só acusou depois da verificação "no teto, girar mais a roda não
+    desloca o mapa". E o teste achou um defeito de verdade antes de
+    ele ver: a legenda do canto barrava o mouse, e o ponto embaixo dela
+    não respondia. **Não vi: nada disso numa TV nem com a carteira de
+    verdade**, nem o arrasto num computador fraco (o fundo do mapa é
+    redesenhado a cada movimento da câmera; no meu, sem engasgo).
+
+    **PUBLICADO EM 29/12/2026, 14:33** *(Bryan, vistas as três imagens
+    e avisado das duas escolhas — a volta sozinho em 3 minutos e a
+    frente que espera 20 segundos: "pode")*. Ele não comentou nenhuma
+    das duas; "pode" não as decide. Voltar atrás é desfazer o commit
+    (o anterior é o `85e29d2`); não há SQL.
 
     **DUAS PARADAS A MAIS NO GIRO SÃO ESCOLHA MINHA, ele não pediu:**
     "Todas as frentes" (a carteira inteira, no começo da volta) e
@@ -2540,8 +2615,10 @@ foto diária e no histórico, que é o que alimenta o gráfico.
     vira robô parado" vale aqui: sem resposta, o chip não aparece.
 
   **FICA DEPOIS DE UM F5** (`pt-tv` no navegador), sai pelo Esc ou pelo
-  botão, pede à tela para não dormir (wake lock, quando o navegador
-  deixa) e é um palco de 1920×1080 esticado até caber. **Só no polo** e
+  botão — "Tela cheia" e "Sair" são os únicos dois do canto, e só
+  aparecem com o mouse —, pede à tela para não dormir (wake lock,
+  quando o navegador deixa) e é um palco de 1920×1080 esticado até
+  caber. **Só no polo** e
   não para o login que só tem a Vistoria. **A sessão do site morre com
   o navegador** (regra de 04/12): TV que reinicia volta no login.
   **O site não se atualiza sozinho:** TV ligada dias a fio fica na
