@@ -12,6 +12,7 @@ import {
 } from "../nucleo.jsx";
 import { NotaModal, FotosDaVistoria } from "./Notas.jsx";
 import { montarRaioX, porDia } from "../raioX.js";
+import { textoDaEquipe, notaDaEquipe } from "../alertaPrazo.js";
 import { lerFotos as lerFotosDaVistoria } from "../vistoria.js";
 
 /* ── HISTÓRICO DO PONTO (PDE) ──────────────────────────────────
@@ -416,7 +417,12 @@ function RaioXDaOS({os,abertos}){
     </div>}
   </div>;
 }
-export function OSModal({rows,familia,tssName,tipo,unidadeLabel,onClose,exec,aviso,onBuscarOS}){
+/* `titulo`, `comFamilia` e `equipes` são da lista aberta pelo cartão
+   "Fora do prazo" da capa (29/12/2026): ela junta todas as famílias, por
+   isso ganha a coluna Família, e diz com qual equipe está cada serviço
+   (`equipes` = o que o `equipesDosServicos` devolve, mais `falha`). Sem
+   essas três o modal é o de sempre. */
+export function OSModal({rows,familia,tssName,tipo,unidadeLabel,onClose,exec,aviso,onBuscarOS,titulo,comFamilia,equipes}){
   /* O raio-x só quando a busca é de UMA OS: a que está aberta, ou —
      sem nada aberto — o número inteiro que foi digitado (9+ dígitos;
      um pedaço do número pode casar com várias). */
@@ -432,14 +438,27 @@ export function OSModal({rows,familia,tssName,tipo,unidadeLabel,onClose,exec,avi
     :tipo==="endereco"?"Busca por endereço":"Busca por OS";
   const color=tipo==="prazo"?C.green:tipo==="fora"?C.red:tipo==="total"?C.textMuted:C.accent;
   const [modalSort,setModalSort]=useState({col:null,asc:true});
+  const sabeEquipe=!!equipes?.sabe&&!equipes?.falha;
+  /* Com duas colunas a mais a tabela não cabia (o endereço não quebra de
+     linha e empurrava a equipe para fora da janela). Nesta lista a janela
+     é mais larga, o endereço e a equipe quebram de linha, e o município
+     vai embaixo do bairro em vez de ter coluna. */
+  const larga=!!(comFamilia||equipes);
+  const equipeDe=r=>equipes?.info.get(r)||null;
   const cols=[
-    {key:"os",label:"Nº OS",get:r=>r["Número OS"]},{key:"tss",label:"TSS",get:r=>r["TSS"]},{key:"sf",label:"SF",get:r=>r["SF"]},
+    {key:"os",label:"Nº OS",get:r=>r["Número OS"]},{key:"tss",label:"TSS",get:r=>r["TSS"]},
+    ...(comFamilia?[{key:"fam",label:"Família",get:r=>r["Família"]}]:[]),
+    {key:"sf",label:"SF",get:r=>r["SF"]},
     {key:"end",label:"Endereço",get:r=>String(r["Endereço"]).trim()+", "+r["Número"]+(r["Complemento"]?" - "+String(r["Complemento"]).trim():"")},
-    {key:"bairro",label:"Bairro",get:r=>r["Bairro"]},{key:"mun",label:"Município",get:r=>r["Município"]},
-    {key:"tempo",label:"Tempo Residual",get:r=>r["Tempo Residual"],sort:r=>minutosResiduais(r["Tempo Residual"])},{key:"status",label:"Status",get:r=>r["Status da OS"]},
+    {key:"bairro",label:"Bairro",get:r=>r["Bairro"]},...(larga?[]:[{key:"mun",label:"Município",get:r=>r["Município"]}]),
+    {key:"tempo",label:"Tempo Residual",get:r=>r["Tempo Residual"],sort:r=>minutosResiduais(r["Tempo Residual"])},
+    // Quem tem equipe vem primeiro, pelo nome; depois a admitida sem nome; no fim, quem não tem.
+    ...(equipes?[{key:"equipe",label:"Equipe hoje",get:r=>{const q=equipeDe(r);return q?textoDaEquipe(q,sabeEquipe):"";},
+      sort:r=>{const q=equipeDe(r);return q?.quem?"0"+q.quem.toLowerCase():q?.admitida?"1":"2";}}]:[]),
+    {key:"status",label:"Status",get:r=>r["Status da OS"]},
   ];
   const sorted=useMemo(()=>{if(!modalSort.col)return rows;const def=cols.find(c=>c.key===modalSort.col);if(!def)return rows;const fn=def.sort||def.get;
-    return[...rows].sort((a,b)=>{let va=fn(a),vb=fn(b);if(typeof va==="string")va=va.toLowerCase();if(typeof vb==="string")vb=vb.toLowerCase();const cmp=va<vb?-1:va>vb?1:0;return modalSort.asc?cmp:-cmp;});},[rows,modalSort]);
+    return[...rows].sort((a,b)=>{let va=fn(a),vb=fn(b);if(typeof va==="string")va=va.toLowerCase();if(typeof vb==="string")vb=vb.toLowerCase();const cmp=va<vb?-1:va>vb?1:0;return modalSort.asc?cmp:-cmp;});},[rows,modalSort,equipes]);
   const toggleSort=(key)=>setModalSort(prev=>prev.col===key?{col:key,asc:!prev.asc}:{col:key,asc:true});
   // Rua com rede de gas da Comgas. So marca — nao reordena nem filtra nada.
   const gasPorLinha=useMemo(()=>sorted.map(r=>
@@ -545,7 +564,8 @@ export function OSModal({rows,familia,tssName,tipo,unidadeLabel,onClose,exec,avi
     try{
       const {gerarPlanilhaCarteira}=await import("../relatorioCarteira.js");
       const blob=await gerarPlanilhaCarteira({rows:sorted,familia,tssName,tipo,unidadeLabel,
-        usuario:sess?.perfil?.nome||sess?.perfil?.email||""});
+        usuario:sess?.perfil?.nome||sess?.perfil?.email||"",
+        equipeDe:equipes?r=>{const q=equipeDe(r);return q?{texto:textoDaEquipe(q,sabeEquipe),nota:notaDaEquipe(q)}:null;}:undefined});
       const pedaco=(t)=>String(t||"").normalize("NFD").replace(/[̀-ͯ]/g,"")
         .replace(/[^A-Za-z0-9]+/g,"_").replace(/^_|_$/g,"").toLowerCase();
       const a=document.createElement("a");
@@ -559,10 +579,23 @@ export function OSModal({rows,familia,tssName,tipo,unidadeLabel,onClose,exec,avi
     setBaixandoXls(false);
   };
   return <div onClick={onClose} style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.7)",zIndex:1000,display:"flex",alignItems:"center",justifyContent:"center",padding:16,backdropFilter:"blur(4px)"}}>
-    <div onClick={e=>e.stopPropagation()} style={{background:C.card,borderRadius:16,border:`1px solid ${C.border}`,width:"100%",maxWidth:1400,maxHeight:"80vh",display:"flex",flexDirection:"column",overflow:"hidden",animation:"modalIn 0.2s ease"}}>
+    <div onClick={e=>e.stopPropagation()} style={{background:C.card,borderRadius:16,border:`1px solid ${C.border}`,width:"100%",maxWidth:larga?1680:1400,maxHeight:larga?"88vh":"80vh",display:"flex",flexDirection:"column",overflow:"hidden",animation:"modalIn 0.2s ease"}}>
       <div style={{padding:"16px 20px",borderBottom:`1px solid ${C.border}`,display:"flex",alignItems:"center",justifyContent:"space-between",flexShrink:0}}>
-        <div><div style={{fontSize:16,fontWeight:700,color:C.text}}>{familia}</div><div style={{fontSize:13,color:C.textDim,marginTop:2}}>{tssName?tssName+" · ":""}<span style={{color}}>{label}</span> · {rows.length} {exec?(rows.length===1?"serviço aberto":"serviços abertos"):"OS"}
+        <div><div style={{fontSize:16,fontWeight:700,color:C.text}}>{titulo||familia}</div><div style={{fontSize:13,color:C.textDim,marginTop:2}}>{tssName?tssName+" · ":""}<span style={{color}}>{label}</span> · {rows.length} {exec?(rows.length===1?"serviço aberto":"serviços abertos"):"OS"}
           {totalGas>0&&<span style={{marginLeft:8,fontSize:12,color:C.amber,fontWeight:700,padding:"2px 9px",borderRadius:6,border:"1px solid rgba(245,158,11,0.4)",background:C.amberBg}}>🔥 {totalGas} com rede de gás</span>}
+          {/* COM QUEM ESTÁ. Sem o Resumo do Dia a lista não chama ninguém de
+              "sem equipe" — diz que não sabe, e por quê. */}
+          {equipes&&(sabeEquipe
+            ? <span data-os-equipes="ok" title="Quem saiu com o serviço no Resumo do Dia das 08:30 de hoje, ou já foi admitido por uma equipe no GEOCALL (pela carteira, relida de hora em hora). Serviço entregue a uma equipe depois das 08:30 e ainda não admitido aparece como sem equipe."
+                style={{marginLeft:8,fontSize:12,color:C.green,fontWeight:700,padding:"2px 9px",borderRadius:6,border:`1px solid ${C.greenBorder}`,background:C.greenBg,cursor:"help"}}>
+                👷 {equipes.com} com equipe hoje</span>
+            : <span data-os-equipes={equipes.falha?"falha":equipes.estado}
+                style={{marginLeft:8,fontSize:12,color:C.amber,fontWeight:700,padding:"2px 9px",borderRadius:6,border:"1px solid rgba(245,158,11,0.4)",background:C.amberBg}}>
+                {equipes.falha?"⚠ não consegui ler o Resumo do Dia"
+                  :equipes.estado==="lendo"?"lendo quem saiu com equipe…"
+                  :equipes.estado==="cedo"?"o Resumo do Dia sai às 08:30"
+                  :"⚠ o Resumo do Dia de hoje não chegou"}
+                {equipes.estado!=="lendo"||equipes.falha?<> — só sei das admitidas no GEOCALL{equipes.com?` (${equipes.com})`:""}</>:null}</span>)}
           {nNotas>0&&<span title="Serviços com observação registrada por alguém da equipe"
             style={{marginLeft:8,fontSize:12,color:"#e9b949",fontWeight:700,padding:"2px 9px",borderRadius:6,border:"1px solid rgba(233,185,73,0.35)",background:"rgba(233,185,73,0.08)"}}>
             📝 {nNotas} com observação</span>}
@@ -643,10 +676,11 @@ export function OSModal({rows,familia,tssName,tipo,unidadeLabel,onClose,exec,avi
                     {h.n}</span>;})()}
               </td>
               <td style={{padding:"8px 12px",borderBottom:nt?"none":`1px solid ${C.border}`,fontVariantNumeric:"tabular-nums",fontWeight:600,color:C.accent}}>{r["Número OS"]}</td>
-              <td style={{padding:"8px 12px",borderBottom:nt?"none":`1px solid ${C.border}`,maxWidth:200,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{r["TSS"]}</td>
+              <td title={larga?r["TSS"]:undefined} style={{padding:"8px 12px",borderBottom:nt?"none":`1px solid ${C.border}`,maxWidth:larga?180:200,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{r["TSS"]}</td>
+              {comFamilia&&<td data-os-familia style={{padding:"8px 12px",borderBottom:nt?"none":`1px solid ${C.border}`,color:C.textMuted,maxWidth:175,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}} title={r["Família"]}>{r["Família"]}</td>}
               <td style={{padding:"8px 12px",borderBottom:nt?"none":`1px solid ${C.border}`,fontWeight:600,color:C.textMuted}}>{r["SF"]}</td>
               <td title={gasPorLinha[i]?"Rua com rede de gás Comgás: "+gasPorLinha[i]:undefined}
-                style={{padding:"8px 12px",borderBottom:nt?"none":`1px solid ${C.border}`,whiteSpace:"nowrap",
+                style={{padding:"8px 12px",borderBottom:nt?"none":`1px solid ${C.border}`,...(larga?{minWidth:200}:{whiteSpace:"nowrap"}),
                   ...(gasPorLinha[i]?{color:C.amber,fontWeight:700,background:C.amberBg,boxShadow:"inset 3px 0 0 "+C.amber}:{})}}>
                 {gasPorLinha[i]&&<span style={{marginRight:6}}>🔥</span>}
                 {mostraMapa?(()=>{const c=coordPorLinha[i];
@@ -678,9 +712,10 @@ export function OSModal({rows,familia,tssName,tipo,unidadeLabel,onClose,exec,avi
                       onMouseLeave={e=>(e.currentTarget.style.opacity=c?0.35:0.85)}>✏️</span>}
                   </>;})()
                  :<>{String(r["Endereço"]).trim()}, {r["Número"]}{r["Complemento"]?" - "+String(r["Complemento"]).trim():""}</>}</td>
-              <td style={{padding:"8px 12px",borderBottom:nt?"none":`1px solid ${C.border}`}}>{r["Bairro"]}</td>
-              <td style={{padding:"8px 12px",borderBottom:nt?"none":`1px solid ${C.border}`}}>{r["Município"]}</td>
-              <td style={{padding:"8px 12px",borderBottom:nt?"none":`1px solid ${C.border}`,fontWeight:600,color:tempo(r["Tempo Residual"])==="fora"?C.red:C.green}}>
+              <td style={{padding:"8px 12px",borderBottom:nt?"none":`1px solid ${C.border}`}}>{r["Bairro"]}
+                {larga&&r["Município"]&&<div data-os-municipio style={{fontSize:10.5,color:C.textDim,marginTop:1}}>{r["Município"]}</div>}</td>
+              {!larga&&<td style={{padding:"8px 12px",borderBottom:nt?"none":`1px solid ${C.border}`}}>{r["Município"]}</td>}
+              <td style={{padding:"8px 12px",borderBottom:nt?"none":`1px solid ${C.border}`,fontWeight:600,whiteSpace:larga?"nowrap":undefined,color:tempo(r["Tempo Residual"])==="fora"?C.red:C.green}}>
                 {r["Tempo Residual"]}
                 {/* de qual régua veio o prazo. Só a sigla, sem tooltip:
                     o Bryan pediu assim em 15/10 — a marca basta, a
@@ -689,6 +724,12 @@ export function OSModal({rows,familia,tssName,tipo,unidadeLabel,onClose,exec,avi
                   ? <span style={{marginLeft:5,fontSize:9,color:C.textDim,verticalAlign:"super",letterSpacing:0.3}}>IDG</span>
                   : <span style={{marginLeft:5,fontSize:9,color:C.textDim,opacity:.5,verticalAlign:"super"}}>G</span>}
               </td>
+              {equipes&&(()=>{const q=equipeDe(r); if(!q) return <td style={{borderBottom:nt?"none":`1px solid ${C.border}`}}/>;
+                const nota=notaDaEquipe(q), certo=q.com;
+                return <td data-os-equipe={certo?"com":sabeEquipe?"sem":"nao-sei"} style={{padding:"8px 12px",borderBottom:nt?"none":`1px solid ${C.border}`,minWidth:150,maxWidth:250,lineHeight:1.3}}>
+                  <span style={{fontWeight:certo?700:500,color:certo?C.green:C.textDim}}>{textoDaEquipe(q,sabeEquipe)}</span>
+                  {nota&&<div data-os-equipe-nota style={{fontSize:10.5,color:C.textDim,marginTop:2,lineHeight:1.35}}>{nota}</div>}
+                </td>;})()}
               <td style={{padding:"8px 12px",borderBottom:nt?"none":`1px solid ${C.border}`}}>{r["Status da OS"]}</td>
             </tr>
             {/* A nota ocupa uma linha inteira, com faixa ambar na borda.

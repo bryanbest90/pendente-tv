@@ -1294,13 +1294,13 @@ export function conferirCoord(c){
   if(dentro({lat:c.lon,lon:c.lat})) return "trocado";
   return `Essa coordenada cai fora da regiao de trabalho (${c.lat}, ${c.lon}). Confira se copiou do lugar certo.`;
 }
-export function SummaryCard({label,value,color,icon,onClick}){
+export function SummaryCard({label,value,color,icon,onClick,ver,nome,title}){
   // No painel o cartão não fecha: só dois colchetes de canto em fio
   // de 1px. E o brilho sai do próprio número, e só do vermelho —
   // moldura brilhando em todo bloco é enfeite, e enfeite em tela de
   // trabalho vira ruído.
   const alerta=color===C.red;
-  return <div onClick={onClick} style={{flex:1,minWidth:120,background:C.card,
+  return <div onClick={onClick} data-cartao={nome} title={title} role={onClick?"button":undefined} style={{flex:1,minWidth:120,background:C.card,
     borderRadius:RAIO,padding:"14px 16px",border:`1px solid ${C.border}`,
     display:"flex",flexDirection:"column",gap:2,cursor:onClick?"pointer":"default",
     position:"relative",overflow:"hidden"}}>
@@ -1309,6 +1309,9 @@ export function SummaryCard({label,value,color,icon,onClick}){
               <span style={{position:"absolute",bottom:0,right:0,width:11,height:1,background:C.border}}/>
               <span style={{position:"absolute",bottom:0,right:0,width:1,height:11,background:C.border}}/></>
     <span style={{fontSize:9.5,color:C.textDim,letterSpacing:"0.2em",textTransform:"uppercase"}}>{label}</span>
+    {/* `ver`: o cartão abre uma lista, e diz isso — número que parece só
+        número ninguém clica. */}
+    {ver&&onClick&&<span data-cartao-ver style={{position:"absolute",top:10,right:12,fontSize:11,color:C.textMuted}}>ver ›</span>}
     <div style={{display:"flex",alignItems:"baseline",gap:6}}>
       <span style={{fontSize:30,fontWeight:500,color,...numStyle,
         textShadow:alerta?`0 0 18px ${A(C.red,"55")}`:undefined}}>{value.toLocaleString("pt-BR")}</span>

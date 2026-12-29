@@ -6,7 +6,7 @@ import React, { useState, useCallback, useRef, useMemo, useEffect } from "react"
 import { createPortal } from "react-dom";
 import { tempo } from "../prazo.js";
 import { projetar, dataHoraBR, paraCampo } from "../projecao.js";
-import { alertaDeHoje } from "../alertaPrazo.js";
+import { alertaDeHoje, equipesDosServicos, textoDaEquipe, notaDaEquipe } from "../alertaPrazo.js";
 import { XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Area, ComposedChart, Bar as RBar, Line as RLine } from "recharts";
 import { SUPABASE_URL, HEADERS, authHeaders } from "../supabase.js";
 import {
@@ -1438,12 +1438,19 @@ function Inicial({perfil,tam=30}){
 export function Dashboard({rows,excludedTSS,sortBy,onToggleTSS,onToggleAll,onSort,unitLabel,historico,entradaSerie,activeUnit,
                     diaEntrada,setDiaEntrada,entradaInfo,entradaMin,abrirPlanilhaEntradas,semSaidas}){
   const totalEntradas=entradaInfo?.total??0;
-  const {familyMap,totalPrazo,totalFora,total}=useMemo(()=>{
-    const fm={};let tp=0,tf=0;
+  /* `foraRows` são as MESMAS linhas que o cartão "Fora do prazo" conta:
+     a lista que ele abre sai daqui, então o número do cartão e o tamanho
+     da lista são iguais por construção. */
+  const {familyMap,totalPrazo,totalFora,total,foraRows}=useMemo(()=>{
+    const fm={};let tp=0;const fr=[];
     rows.forEach(r=>{const fam=String(r["Família"]||"").trim();if(!fam)return;if(!fm[fam])fm[fam]=[];fm[fam].push(r);
-      if(!excludedTSS.has(String(r["TSS"]||"").trim())){const st=tempo(r["Tempo Residual"]);if(st==="prazo")tp++;else if(st==="fora")tf++;}});
-    return{familyMap:fm,totalPrazo:tp,totalFora:tf,total:tp+tf};
+      if(!excludedTSS.has(String(r["TSS"]||"").trim())){const st=tempo(r["Tempo Residual"]);if(st==="prazo")tp++;else if(st==="fora")fr.push(r);}});
+    return{familyMap:fm,totalPrazo:tp,totalFora:fr.length,total:tp+fr.length,foraRows:fr};
   },[rows,excludedTSS]);
+  // A lista aberta é um retrato do clique (como a das famílias): não se refaz a cada minuto.
+  const [foraAberto,setForaAberto]=useState(null);
+  const abrirFora=()=>{ if(!foraRows.length) return;
+    setForaAberto([...foraRows].sort((a,b)=>minutosResiduais(a["Tempo Residual"])-minutosResiduais(b["Tempo Residual"]))); };
   const sortedFams=useMemo(()=>{
     return Object.entries(familyMap).map(([name,rs])=>{const active=rs.filter(r=>!excludedTSS.has(String(r["TSS"]||"").trim()));const p=active.filter(r=>tempo(r["Tempo Residual"])==="prazo").length,f=active.filter(r=>tempo(r["Tempo Residual"])==="fora").length;
       const ent=entradaInfo?.porFam.get(name)||0;
@@ -1454,8 +1461,11 @@ export function Dashboard({rows,excludedTSS,sortBy,onToggleTSS,onToggleAll,onSor
     <div style={{display:"flex",gap:12,marginBottom:16,flexWrap:"wrap"}}>
       <SummaryCard label="Total" value={total} color={C.accent} icon="📋"/>
       <SummaryCard label="No prazo" value={totalPrazo} color={C.green} icon="✅"/>
-      <SummaryCard label="Fora do prazo" value={totalFora} color={C.red} icon="⚠️"/>
+      <SummaryCard label="Fora do prazo" value={totalFora} color={C.red} icon="⚠️" nome="fora" ver
+        onClick={totalFora?abrirFora:undefined}
+        title={totalFora?"Clique para ver os serviços fora do prazo, do mais atrasado para o menos, e com qual equipe está cada um":undefined}/>
     </div>
+    {foraAberto&&<ForaDoPrazoModal rows={foraAberto} unidadeLabel={unitLabel} semResumo={!!semSaidas} onClose={()=>setForaAberto(null)}/>}
     <div style={{background:C.card,borderRadius:RAIO,padding:"12px 18px",marginBottom:16,border:`1px solid ${C.border}`}}>
       <div style={{display:"flex",justifyContent:"space-between",marginBottom:6}}>
         <span style={{fontSize:12,color:C.textDim}}>Distribuição — {unitLabel}</span>
@@ -1535,6 +1545,35 @@ export function Dashboard({rows,excludedTSS,sortBy,onToggleTSS,onToggleAll,onSor
     </div>
   </>;
 }
+/* ══════════════════════════════════════════════════════════
+   A LISTA DO CARTÃO "FORA DO PRAZO"                  (29/12/2026)
+   (Bryan: "faça o card de fora do prazo da aba pendente ser clicável,
+    com as informações, se possível coloca com qual equipe está".)
+
+   É o MESMO modal dos números das famílias (observação, histórico do
+   ponto, mapa, planilha), com todas as famílias juntas — por isso a
+   coluna Família — e com a coluna "Equipe hoje".
+
+   A equipe é a conta do alerta do dia (src/alertaPrazo.js), sem regra
+   nova: quem saiu com o serviço no Resumo do Dia das 08:30, ou quem já
+   o admitiu no GEOCALL. O resumo é lido quando a lista abre. Sem ele
+   (cedo, não chegou, falhou) NINGUÉM vira "sem equipe": a coluna diz
+   "não sei", e só as admitidas aparecem — essas vêm da carteira.
+
+   Na vista de uma regional não há Resumo do Dia (`semResumo`): a lista
+   abre sem a coluna. */
+function ForaDoPrazoModal({rows,unidadeLabel,semResumo,onClose}){
+  const [emRua,setEmRua]=useState(null);
+  const [falha,setFalha]=useState(false);
+  useEffect(()=>{ if(semResumo) return; let vivo=true;
+    lerEmRuaDeHoje().then(d=>{if(vivo)setEmRua(d);}).catch(()=>{if(vivo)setFalha(true);});
+    return()=>{vivo=false;};
+  },[semResumo]);
+  const equipes=useMemo(()=>semResumo?null:{...equipesDosServicos({rows,emRua,agoraMs:Date.now(),norm}),falha},[rows,emRua,falha,semResumo]);
+  return <OSModal rows={rows} titulo={`Todas as famílias — ${unidadeLabel}`} familia="" tipo="fora" unidadeLabel={unidadeLabel}
+    comFamilia equipes={equipes} onClose={onClose}/>;
+}
+
 const GAS_EXCLUDED_FAMILIES = ["OUTROS SERVIÇOS DE CAVALETE","REPOSIÇÃO","OUTROS SERVIÇOS DE REPOSIÇÃO","HIDRÔMETRO","CAVALETE"];
 function loadIgnoredGas(){try{const d=localStorage.getItem("gas-ignored-v1");return d?new Set(JSON.parse(d)):new Set();}catch{return new Set();}}
 function saveIgnoredGas(s){try{localStorage.setItem("gas-ignored-v1",JSON.stringify([...s]));}catch{}}
@@ -1847,11 +1886,9 @@ export function AlertaPrazo({rows,updatedAt,unidadeLabel}){
   const unidadeDe=r=>UNITS.find(u=>u.atc===Number(r["ATC"]))?.label||String(r["ATC"]||"");
   const enderecoDe=r=>`${String(r["Endereço"]||"").trim()}, ${r["Número"]??""}${r["Complemento"]?" - "+String(r["Complemento"]).trim():""}`;
   // O nome que vai na coluna Equipe. A admitida sem nome conhecido não ganha nome inventado.
-  const equipeTxt=x=>x.quem||(x.admitida?"equipe não identificada":!sabe?"não sei":"sem equipe");
+  const equipeTxt=x=>textoDaEquipe(x,sabe);
   // A linha miúda embaixo: por que está com equipe, ou com quem a OS saiu.
-  const notaDe=x=>[x.admitida?"admitida por equipe no GEOCALL":"",
-    x.baixa?`${x.admitida?"já tem baixa":"última baixa"}: ${x.baixa.resultado}${x.baixa.quando?" · "+x.baixa.quando:""}`:"",
-    !x.com&&x.daOS?`a OS saiu com ${x.daOS.equipe} por outro serviço${x.daOS.tss?" ("+x.daOS.tss+")":""}`:""].filter(Boolean).join(" · ");
+  const notaDe=notaDaEquipe;
   const baixar=async()=>{
     const XLSX=await lerXLSX();
     const linhas=lista.map(x=>({"Vence às":dataHoraBR(x.viraMs),"Equipe":equipeTxt(x),"Situação no GEOCALL":x.situacao,"Observação":notaDe(x),"Impedimento":x.travas.join(", "),

@@ -39,7 +39,7 @@ grep -rn "function NomeDaPeca\|const NomeDaPeca" src/
 | `telas/Convias.jsx` | 1091 | A aba CONVIAS: casos, linha do tempo, fotos, relatório. |
 | `telas/Carteira.jsx` | 1019 | A aba Carteira (Na Rua 8h30 e agora). |
 | `telas/Mapa.jsx` | 693 | A aba Mapa de ocorrências (setores, pinos, ruas). |
-| `telas/OSModal.jsx` | 668 | A janela que lista os serviços de uma família ou de uma busca, com a busca nos executados. |
+| `telas/OSModal.jsx` | 812 | A janela que lista os serviços de uma família, de uma busca ou do cartão "Fora do prazo" (aí com a família e a equipe de hoje), com a busca nos executados. |
 | `telas/Cadastro.jsx` | 595 | A aba Cadastro de ligações. |
 | `telas/Idg.jsx` | 529 | A aba IDG. |
 | `telas/Etiquetas.jsx` | 504 | A aba Etiquetas. |
@@ -63,7 +63,7 @@ grep -rn "function NomeDaPeca\|const NomeDaPeca" src/
 | `convias.js` | 700 | As leituras e gravações da aba CONVIAS. |
 | `prazo.js` | 40 | Ler o "Tempo Residual" (dias, horas, minutos). |
 | `projecao.js` | 115 | A conta da projeção de vencidos. |
-| `alertaPrazo.js` | 70 | O alerta do dia: o que vence hoje e não saiu com equipe. |
+| `alertaPrazo.js` | 138 | O alerta do dia (o que vence hoje e não saiu com equipe) e a regra de "com qual equipe está" um serviço, usada também pela lista dos fora do prazo. |
 | `idgPrevisao.js` | 110 | A previsão do fechamento do IDG (cenários por frente, falta para a meta). |
 | `fechamentoDia.js` | 190 | O cartão "Fechamento do dia": junta o que a Produção já lê e desenha a imagem (SVG). |
 | `dossieRua.js` | 170 | O dossiê da rua (Reincidências): a folha A4 com a régua da rua, para levar à Sabesp. |
@@ -75,7 +75,7 @@ grep -rn "function NomeDaPeca\|const NomeDaPeca" src/
 | `itinerarioDistribuir.js` | 316 | A divisão dos serviços entre os logins (Sugerir). |
 | `itinerarioRede.js` | 100 | A distância pela rua (malha do OpenStreetMap). |
 | `relatorioAnalise.js` | 448 | O PDF e a planilha do pedido julgado. |
-| `relatorioCarteira.js` | 142 | A planilha da carteira. |
+| `relatorioCarteira.js` | 156 | A planilha da carteira (com a equipe de hoje, quando a lista a tem). |
 | `relatorioEntradas.js` | 165 | A planilha de entradas. |
 | `relatorioProducao.js` | 592 | As planilhas da Produção. |
 | `planilhaEstilo.js` | 73 | O estilo comum das planilhas. |

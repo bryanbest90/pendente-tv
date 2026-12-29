@@ -2265,6 +2265,89 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   Resumo do Dia, o outro do pendente; a comparação é sem acento e sem
   caixa, e só isso).
 
+## Pendente — o cartão "Fora do prazo" abre a lista, com a equipe
+
+- **O CARTÃO "FORA DO PRAZO" DA CAPA DA PENDENTE É CLICÁVEL** (29/12/2026).
+  *(Bryan, 15:09: "faça o card de fora do prazo da aba pendente ser
+  clicável, com as informações, se possível coloca com qual equipe
+  está".)* Abre a lista dos serviços fora do prazo, do mais atrasado
+  para o menos. O cartão ganhou um "ver ›" no canto; com zero ele não
+  clica. **Só esse cartão**: Total e No prazo ficaram como estavam (ele
+  não pediu).
+
+  **É O MESMO MODAL DOS NÚMEROS DAS FAMÍLIAS** (`OSModal`: observação,
+  histórico do ponto, mapa, planilha), aberto pela `ForaDoPrazoModal` do
+  `Pendente.jsx`, com três coisas a mais que só valem nesta lista
+  (`titulo`, `comFamilia`, `equipes`): a coluna **Família** (a lista
+  junta todas), a coluna **Equipe hoje**, e a janela mais larga. **Não
+  fazer uma segunda lista**: quem abre pelo cartão tem de achar o "+" da
+  observação no mesmo lugar.
+
+  **O NÚMERO DO CARTÃO E O TAMANHO DA LISTA SÃO IGUAIS POR CONSTRUÇÃO**:
+  a lista é feita das MESMAS linhas que o cartão conta (`foraRows`, no
+  `Dashboard`) — unidade da lateral, filtro "entrou a partir de" e
+  serviços desmarcados inclusive. A lista aberta é um retrato do clique,
+  como a das famílias.
+
+  **"COM QUAL EQUIPE ESTÁ" É A CONTA DO ALERTA DO DIA, sem regra nova**
+  (`fazerQuemEsta`, no `src/alertaPrazo.js` — saiu de dentro do
+  `alertaDeHoje` e hoje serve aos dois): quem saiu com o serviço no
+  Resumo do Dia das 08:30 de HOJE (par OS + serviço; resumo sem o
+  serviço casa pela OS), ou quem já o admitiu no GEOCALL ("OS
+  Admitida"). Vale tudo o que está escrito no alerta: "Despachada" e
+  "Planejada" não contam sozinhas; admitida sem nome conhecido é "equipe
+  não identificada"; equipe que saiu com OUTRO serviço da mesma OS não
+  conta, mas a linha diz com quem; e a última baixa (`Causa Resultado`)
+  vai escrita embaixo. Os dois textos (`textoDaEquipe`, `notaDaEquipe`)
+  são os mesmos na janelinha, nesta lista e na planilha.
+
+  **SEM O RESUMO DO DIA, NINGUÉM VIRA "SEM EQUIPE"**: a coluna diz "não
+  sei" e o cabeçalho diz o motivo (sai às 08:30 / não chegou / não
+  consegui ler). Só as admitidas aparecem — vêm da carteira. O resumo é
+  lido quando a lista abre.
+
+  **É A EQUIPE DE HOJE, e a coluna se chama "Equipe hoje" por isso.**
+  Serviço fora do prazo há dias que não saiu hoje aparece como "sem
+  equipe", mesmo que tenha saído ontem — o Resumo do Dia de ontem não é
+  lido. Serviço entregue a uma equipe depois das 08:30 fica "sem equipe"
+  até ser admitido.
+
+  **A LISTA TEM DE CABER NA JANELA.** Na primeira versão as duas colunas
+  a mais empurravam a equipe para fora (o endereço não quebrava de
+  linha) — vi no retrato, antes de mostrar a ele. Nesta lista (`larga`)
+  o endereço e a equipe quebram de linha e o município vai embaixo do
+  bairro, sem coluna própria. O teste mede numa tela de 1600 e numa de
+  1366.
+
+  **A planilha da lista leva duas colunas a mais** ("Equipe (hoje)" e
+  "Sobre a equipe") e uma frase no Resumo dizendo de onde elas saem.
+
+  **Na vista de uma regional** o cartão abre a lista SEM a coluna da
+  equipe e sem pedir o Resumo do Dia (o `em_rua` é do polo).
+
+  **Escolhas minhas, ele ainda não viu:** "sem equipe" em cinza (em
+  vermelho a coluna inteira gritaria: a maioria dos atrasados não sai no
+  dia) e o nome da equipe em verde; a ordem (mais atrasado primeiro;
+  clicar em "Equipe hoje" põe quem tem equipe em cima); o município
+  embaixo do bairro; e o título "Todas as famílias — <unidade>".
+
+  **O que eu vi e o que não vi.** Vi: a conta (38 verificações no
+  `teste_alerta_prazo.mjs`, 14 delas novas; cinco sabotagens, todas
+  acusadas) e a tela num navegador (`teste_fora_prazo.js`, cinco
+  cenários, mais três verificações no `teste_regional.js`). Sabotado
+  antes de mostrar: lista que ignora os serviços desmarcados, ordem
+  invertida, regional pedindo o resumo, falha de leitura virando "resumo
+  vazio" e a janela sem o ajuste de largura — todas acusadas. **Não vi:
+  a carteira e o `em_rua` de verdade** — quantos fora do prazo aparecem
+  com equipe num dia comum, e se o nome do serviço do resumo casa com o
+  da carteira (a mesma dúvida do alerta do dia).
+
+  **PUBLICADO EM 29/12/2026, 16:00** *(Bryan, vistas as duas imagens e
+  avisado das escolhas: "pode")*. Ele não comentou nenhuma das escolhas
+  nem respondeu de novo à pergunta de "Despachada" e "Planejada";
+  "pode" não as decide. Voltar atrás é desfazer o commit (o anterior é
+  o `d59de9e`); não há SQL.
+
 ## Fechamento do dia, dossiê da rua e raio-x da OS (29/12/2026)
 
 - **AS TRÊS FORAM PUBLICADAS EM 29/12/2026, 09:20, POR ORDEM DELE,

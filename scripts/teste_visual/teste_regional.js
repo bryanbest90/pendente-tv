@@ -141,6 +141,13 @@ const nums=async(page,sel)=>(await page.locator(sel).innerText()).replace(/\s+/g
   ok(await page.locator('.recharts-wrapper').count()>0||await page.locator('svg.recharts-surface').count()>0,'o gráfico aparece, com o histórico da regional');
   ok(await page.locator('button',{hasText:'OS que saíram do pendente'}).count()===0,'sem o botão de saídas (lê a foto do polo)');
   ok(est.pedidos.some(p=>p.n==='regional_historico'&&/regional=eq\.santo_amaro/.test(p.q)),'o histórico vem da regional_historico');
+  { // o cartão "Fora do prazo" abre também aqui — sem a equipe, que sai do Resumo do Dia do polo
+    const emRuaAntes=est.pedidos.filter(p=>p.n==='em_rua').length;
+    await page.locator('[data-cartao="fora"]').click(); await page.waitForTimeout(700);
+    ok(await page.locator('[data-os-familia]').count()===2,'o cartão "Fora do prazo" abre a lista da regional (2 serviços)');
+    ok(await page.locator('[data-os-equipe]').count()===0&&await page.locator('[data-os-equipes]').count()===0&&await page.locator('th',{hasText:'Equipe hoje'}).count()===0,'sem a coluna da equipe: o Resumo do Dia é do polo');
+    ok(est.pedidos.filter(p=>p.n==='em_rua').length===emRuaAntes,'e sem pedir o Resumo do Dia');
+    await page.locator('button',{hasText:'✕'}).last().click(); await page.waitForTimeout(250); }
   const antes=est.pedidos.length;
   await page.waitForTimeout(300);
   ok(est.pedidos.slice(0).some(p=>p.n==='regional_nota'&&/regional=eq\.santo_amaro/.test(p.q)),'as notas são lidas da regional_nota, só da regional');

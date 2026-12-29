@@ -65,34 +65,70 @@ export function fimDoDia(ms) {
   return new Date(d.getFullYear(), d.getMonth(), d.getDate(), 23, 59, 59, 999).getTime();
 }
 
-export function alertaDeHoje({ rows, emRua, agoraMs, ctx, tagsDe }) {
-  const p = projetar(rows, fimDoDia(agoraMs), ctx);
-  const estado = emRua === null || emRua === undefined ? "lendo"
+// O que se sabe do Resumo do Dia de hoje: "lendo" | "cedo" | "semResumo" | "ok".
+export function estadoDoResumo(emRua, agoraMs) {
+  return emRua === null || emRua === undefined ? "lendo"
     : emRua.length ? "ok"
     : new Date(agoraMs).getHours() < HORA_DO_RESUMO ? "cedo" : "semResumo";
+}
 
+/* COM QUEM ESTÁ um serviço da carteira. É a regra das duas fontes do
+   cabeçalho deste arquivo, escrita UMA vez: usam-na o alerta do dia e a
+   lista dos fora do prazo (29/12/2026). Devolve uma função da linha. */
+export function fazerQuemEsta(emRua, norm) {
   const porPar = new Map(), porOS = new Map();
   for (const e of emRua || []) {
     const os = String(e.numero_os ?? "").trim(); if (!os) continue;
-    const tss = ctx.norm(String(e.tss ?? ""));
+    const tss = norm(String(e.tss ?? ""));
     if (tss) porPar.set(os + "|" + tss, e.equipe || "equipe");
     else porOS.set(os, e.equipe || "equipe");
   }
   const daOS = new Map();     // a OS no plano, com qualquer serviço: só para DIZER, não para contar
   for (const e of emRua || []) { const os = String(e.numero_os ?? "").trim();
     if (os && !daOS.has(os)) daOS.set(os, { equipe: e.equipe || "equipe", tss: String(e.tss ?? "").trim() }); }
-  const vencem = p.vencem.map(x => {
-    const os = String(x.r["Número OS"] ?? "").trim();
-    const equipe = porPar.get(os + "|" + ctx.norm(String(x.r["TSS"] ?? ""))) ?? porOS.get(os) ?? null;
-    const travas = (tagsDe ? tagsDe(x.r) || [] : []).filter(t => TRAVAS.includes(t));
-    const situacao = String(x.r["Status da OS"] ?? "").trim();
-    const admitida = ctx.norm(situacao) === ADMITIDA;
+  return r => {
+    const os = String(r["Número OS"] ?? "").trim();
+    const equipe = porPar.get(os + "|" + norm(String(r["TSS"] ?? ""))) ?? porOS.get(os) ?? null;
+    const situacao = String(r["Status da OS"] ?? "").trim();
+    const admitida = norm(situacao) === ADMITIDA;
     const outro = equipe ? null : daOS.get(os) ?? null;
-    const resultado = String(x.r["Causa Resultado"] ?? "").trim();
-    const m = String(x.r["Data Fim Execução"] ?? "").match(/(\d{2})\/(\d{2})\/\d{4}(?:\s+(\d{2}:\d{2}))?/);
+    const resultado = String(r["Causa Resultado"] ?? "").trim();
+    const m = String(r["Data Fim Execução"] ?? "").match(/(\d{2})\/(\d{2})\/\d{4}(?:\s+(\d{2}:\d{2}))?/);
     const baixa = resultado ? { resultado, quando: m ? `${m[1]}/${m[2]}${m[3] ? " " + m[3] : ""}` : "" } : null;
-    return { ...x, equipe, travas, situacao, admitida, baixa, daOS: outro,
+    return { equipe, situacao, admitida, baixa, daOS: outro,
       quem: equipe ?? (admitida ? outro?.equipe ?? null : null), com: !!(equipe || admitida) };
+  };
+}
+
+// O nome que vai na coluna Equipe. A admitida sem nome conhecido não ganha
+// nome inventado; sem o Resumo do Dia ninguém é dado como "sem equipe".
+export function textoDaEquipe(x, sabe) {
+  return x.quem || (x.admitida ? "equipe não identificada" : !sabe ? "não sei" : "sem equipe");
+}
+// A linha miúda embaixo: por que está com equipe, ou com quem a OS saiu.
+export function notaDaEquipe(x) {
+  return [x.admitida ? "admitida por equipe no GEOCALL" : "",
+    x.baixa ? `${x.admitida ? "já tem baixa" : "última baixa"}: ${x.baixa.resultado}${x.baixa.quando ? " · " + x.baixa.quando : ""}` : "",
+    !x.com && x.daOS ? `a OS saiu com ${x.daOS.equipe} por outro serviço${x.daOS.tss ? " (" + x.daOS.tss + ")" : ""}` : ""].filter(Boolean).join(" · ");
+}
+
+/* Com quem está cada linha de uma lista qualquer da carteira (a dos fora
+   do prazo, aberta pelo cartão da capa). A resposta fica guardada pela
+   PRÓPRIA linha. Sem o Resumo do Dia (`sabe` falso) só as admitidas
+   aparecem como "com equipe" — vêm da carteira, não do resumo. */
+export function equipesDosServicos({ rows, emRua, agoraMs, norm }) {
+  const estado = estadoDoResumo(emRua, agoraMs), de = fazerQuemEsta(emRua, norm);
+  const info = new Map(); let com = 0;
+  for (const r of rows || []) { const q = de(r); info.set(r, q); if (q.com) com++; }
+  return { estado, sabe: estado === "ok", info, com };
+}
+
+export function alertaDeHoje({ rows, emRua, agoraMs, ctx, tagsDe }) {
+  const p = projetar(rows, fimDoDia(agoraMs), ctx);
+  const estado = estadoDoResumo(emRua, agoraMs), quemEsta = fazerQuemEsta(emRua, ctx.norm);
+  const vencem = p.vencem.map(x => {
+    const travas = (tagsDe ? tagsDe(x.r) || [] : []).filter(t => TRAVAS.includes(t));
+    return { ...x, ...quemEsta(x.r), travas };
   });
   if (estado !== "ok") return { estado, vencem, semEquipe: null, comEquipe: null, travados: 0, aproximados: p.aproximados };
   const semEquipe = vencem.filter(x => !x.com), comEquipe = vencem.filter(x => x.com);

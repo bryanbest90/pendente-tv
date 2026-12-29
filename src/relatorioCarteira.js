@@ -46,7 +46,7 @@ function enderecoCheio(r){
  * @param unidadeLabel a unidade da lateral, por extenso
  * @param usuario     quem gerou — a planilha costuma virar anexo
  */
-export async function gerarPlanilhaCarteira({rows, familia, tssName, tipo, unidadeLabel, usuario}){
+export async function gerarPlanilhaCarteira({rows, familia, tssName, tipo, unidadeLabel, usuario, equipeDe}){
   const {default:ExcelJS} = await import("exceljs");
   const wb = new ExcelJS.Workbook();
   wb.creator = "Pendente-TV";
@@ -91,6 +91,17 @@ export async function gerarPlanilhaCarteira({rows, familia, tssName, tipo, unida
   nota.font = {size:10, italic:true, name:"Calibri", color:{argb:"FF64748B"}};
   nota.alignment = {wrapText:true, vertical:"top"};
   rs.mergeCells("A14:C16");
+  /* `equipeDe` (linha → {texto, nota}) só vem da lista aberta pelo cartão
+     "Fora do prazo" da capa. A planilha diz de onde sai a coluna. */
+  if(equipeDe){
+    const ne = rs.getCell("A18");
+    ne.value = "A coluna Equipe é de HOJE: quem saiu com o serviço no Resumo do Dia das 08:30, ou quem já o "
+             + "admitiu no GEOCALL (pela carteira, relida de hora em hora). Serviço entregue a uma equipe depois "
+             + "das 08:30 e ainda não admitido aparece como sem equipe.";
+    ne.font = {size:10, italic:true, name:"Calibri", color:{argb:"FF64748B"}};
+    ne.alignment = {wrapText:true, vertical:"top"};
+    rs.mergeCells("A18:C21");
+  }
 
   /* ─────────────── 2. Serviços ─────────────── */
   const col = [
@@ -99,6 +110,8 @@ export async function gerarPlanilhaCarteira({rows, familia, tssName, tipo, unida
     {key:"familia",   header:"Família",           width:28},
     {key:"situacao",  header:"Prazo",             width:16, align:"center"},
     {key:"residual",  header:"Tempo Residual",    width:18, align:"center"},
+    ...(equipeDe?[{key:"equipe", header:"Equipe (hoje)", width:34},
+                  {key:"equipeNota", header:"Sobre a equipe", width:52}]:[]),
     {key:"competencia",header:"Data de Competência", width:20, align:"center"},
     {key:"sf",        header:"SF",                width:10, align:"center"},
     {key:"endereco",  header:"Endereço",          width:46},
@@ -110,7 +123,8 @@ export async function gerarPlanilhaCarteira({rows, familia, tssName, tipo, unida
   ];
   const ws = wb.addWorksheet("Serviços", {properties:{tabColor:{argb:AZUL}}});
   montarCabecalho(ws, col);
-  dados.forEach(r=>ws.addRow({
+  dados.forEach(r=>{ const eq = equipeDe ? equipeDe(r) : null; ws.addRow({
+    equipe: texto(eq?.texto), equipeNota: texto(eq?.nota),
     os: texto(r["Número OS"]),
     tss: texto(r["TSS"]),
     familia: texto(r["Família"]),
@@ -124,7 +138,7 @@ export async function gerarPlanilhaCarteira({rows, familia, tssName, tipo, unida
     atc: texto(r["ATC"]),
     status: texto(r["Status da OS"]),
     geocall: texto(r["Tempo Residual GEOCALL"]),
-  }));
+  }); });
   vestirCorpo(ws, col, 2, ws.rowCount);
 
   /* A coluna do prazo pintada, porque é por ela que se lê a planilha.

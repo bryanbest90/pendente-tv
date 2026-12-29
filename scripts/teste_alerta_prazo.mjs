@@ -1,5 +1,5 @@
 // O alerta "vence hoje e ninguém saiu com ele", sozinho.   node scripts/teste_alerta_prazo.mjs
-import { alertaDeHoje, fimDoDia } from "../src/alertaPrazo.js";
+import { alertaDeHoje, fimDoDia, equipesDosServicos, textoDaEquipe, notaDaEquipe } from "../src/alertaPrazo.js";
 let falhas = 0;
 const ok = (c, m, v) => { console.log((c ? "  ok  " : "  FALHOU  ") + m + (c || v === undefined ? "" : "  -> " + JSON.stringify(v))); if (!c) falhas++; };
 const norm = s => String(s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toUpperCase();
@@ -92,6 +92,41 @@ console.log("\n4. o que a própria carteira diz (28/12: OS 26119862301, acusada 
   ok(semDataFim.vencem[0].baixa === null, "Data Fim sem resultado não é baixa (no relatório ela vem cheia de 23:59 de planejamento)", semDataFim.vencem[0].baixa);
   const s = alertaDeHoje({ rows: rows2, emRua: [], agoraMs: AGORA, ctx: c2 });
   ok(s.estado === "semResumo" && s.semEquipe === null && s.vencem.find(x => x.r["Número OS"] === "8").admitida === true, "sem o resumo continua sem acusar ninguém, e a admitida continua marcada"); }
+
+console.log("\n5. com quem está cada serviço FORA do prazo (o cartão da capa, 29/12)");
+{ // a lista é qualquer: aqui não há régua nem prazo, só "com quem está"
+  const f = (os, tss, extra) => ({ "Número OS": os, TSS: tss, "Família": "F", "Tempo Residual": "-2d,3h,0m", ...extra });
+  const fora = [
+    f("20", "VAZAMENTO DE ÁGUA"),                                                  // saiu hoje com a EQ A (par)
+    f("21", "REPOR ASFALTO"),                                                      // a OS saiu com OUTRO serviço
+    f("22", "REPOR ASFALTO", { "Status da OS": "OS Admitida" }),                   // admitida, fora do plano
+    f("23", "VAZAMENTO DE ÁGUA", { "Status da OS": "Despachada" }),                // ninguém
+    f("24", "VAZAMENTO DE ÁGUA", { "Status da OS": "Reprogramável", "Causa Resultado": "FIM DO DIA", "Data Fim Execução": "27/12/2026 16:40" }),
+    f("25", "VAZAMENTO DE ÁGUA"),                                                  // o resumo veio sem o serviço: casa pela OS
+  ];
+  const er = [ { numero_os: "20", tss: "VAZAMENTO DE AGUA", equipe: "EQ A" }, { numero_os: "21", tss: "VAZAMENTO DE AGUA", equipe: "EQ B" },
+               { numero_os: "25", tss: "", equipe: "EQ C" } ];
+  const e = equipesDosServicos({ rows: fora, emRua: er, agoraMs: AGORA, norm });
+  const q = os => e.info.get(fora.find(r => r["Número OS"] === os));
+  ok(e.estado === "ok" && e.sabe === true, "com o resumo: sabe", e.estado);
+  ok(e.info.size === 6, "uma resposta por linha, guardada pela própria linha", e.info.size);
+  ok(e.com === 3, "3 com equipe: a 20 (par), a 22 (admitida) e a 25 (pela OS)", e.com);
+  ok(textoDaEquipe(q("20"), e.sabe) === "EQ A" && textoDaEquipe(q("25"), e.sabe) === "EQ C", "o nome da equipe que saiu com o serviço", [textoDaEquipe(q("20"), e.sabe), textoDaEquipe(q("25"), e.sabe)]);
+  ok(textoDaEquipe(q("22"), e.sabe) === "equipe não identificada" && /admitida/.test(notaDaEquipe(q("22"))), "admitida sem nome conhecido: não invento nome, e a nota diz que foi admitida", [textoDaEquipe(q("22"), e.sabe), notaDaEquipe(q("22"))]);
+  ok(textoDaEquipe(q("23"), e.sabe) === "sem equipe" && notaDaEquipe(q("23")) === "", "ninguém: 'sem equipe', sem nota", [textoDaEquipe(q("23"), e.sabe), notaDaEquipe(q("23"))]);
+  ok(q("21").com === false && /EQ B/.test(notaDaEquipe(q("21"))) && /outro serviço/.test(notaDaEquipe(q("21"))), "a OS saiu com outro serviço: continua sem equipe, e a nota diz com quem", notaDaEquipe(q("21")));
+  ok(/FIM DO DIA/.test(notaDaEquipe(q("24"))) && /27\/12 16:40/.test(notaDaEquipe(q("24"))), "a última baixa aparece na nota, com a data", notaDaEquipe(q("24")));
+  const s = equipesDosServicos({ rows: fora, emRua: [], agoraMs: AGORA, norm });
+  const qs = os => s.info.get(fora.find(r => r["Número OS"] === os));
+  ok(s.estado === "semResumo" && s.sabe === false, "sem o resumo depois das 9h: não sabe", s.estado);
+  ok(textoDaEquipe(qs("23"), s.sabe) === "não sei" && textoDaEquipe(qs("20"), s.sabe) === "não sei", "sem o resumo NÃO diz 'sem equipe' de ninguém: 'não sei'", [textoDaEquipe(qs("23"), s.sabe), textoDaEquipe(qs("20"), s.sabe)]);
+  ok(textoDaEquipe(qs("22"), s.sabe) === "equipe não identificada" && s.com === 1, "mas a admitida continua aparecendo (vem da carteira, não do resumo)", [textoDaEquipe(qs("22"), s.sabe), s.com]);
+  const c = equipesDosServicos({ rows: fora, emRua: [], agoraMs: L(28, 8, 0), norm });
+  ok(c.estado === "cedo" && c.sabe === false, "antes das 9h é 'cedo', não defeito", c.estado);
+  const n = equipesDosServicos({ rows: fora, emRua: null, agoraMs: AGORA, norm });
+  ok(n.estado === "lendo" && n.sabe === false && n.info.size === 6, "resumo ainda não lido: 'lendo', e já devolve as linhas", n.estado);
+  const v = equipesDosServicos({ rows: [], emRua: er, agoraMs: AGORA, norm });
+  ok(v.info.size === 0 && v.com === 0, "lista vazia não quebra"); }
 
 console.log(falhas ? `\n❌ ${falhas} FALHA(S)` : "\n✅ PASSOU");
 process.exit(falhas ? 1 : 0);
