@@ -2461,6 +2461,25 @@ foto diária e no histórico, que é o que alimenta o gráfico.
     prazo + fora), pela unidade escolhida na lateral, mais o alerta do
     dia (a MESMA conta do `alertaDeHoje`: sem o Resumo do Dia não acusa
     ninguém) e as famílias com mais fora do prazo.
+    **A LISTA "FORA DO PRAZO" DESSE QUADRO ACOMPANHA A FRENTE QUE ESTÁ
+    NO MAPA.** *(Bryan, 29/12/2026, 13:00: "o painel ao lado deve
+    mostrar também os fora do prazo de acordo com a frente".)* Com o
+    mapa em "Todas" é a carteira inteira, por FAMÍLIA, como era; numa
+    frente, são os SERVIÇOS dela com mais fora do prazo
+    (`servicosFora`, no `src/tvPainel.js`) — dentro de "Vazamento" a
+    família é quase sempre uma só, e quem diz onde está o atraso é o
+    serviço. Cabem três linhas com o IDG na tela (seis sem ele); o que
+    não coube é dito embaixo ("e mais N fora em outros serviços"),
+    para a soma das linhas não parecer menor que o número do mapa.
+    **Escolhas minhas:** por serviço (e não por família) dentro da
+    frente; e **os três números grandes de cima continuam sendo a
+    carteira inteira** — o número da frente está no título do mapa. Se
+    ele quiser os números grandes trocando junto, é outro pedido: o
+    quadro deixaria de dizer "Carteira agora".
+    **PUBLICADO EM 29/12/2026, 13:27** *(Bryan, vistas as duas imagens
+    e avisado das duas escolhas: "pode publicar...")*. Ele não comentou
+    nenhuma das duas; "pode publicar" não as decide. Voltar atrás é
+    desfazer o commit (o anterior é o `8746320`); não há SQL.
   - **IDG do mês:** só para a conta que tem a aba IDG; para as outras o
     quadro não existe e o painel NEM PERGUNTA ao banco. A marca é a
     meta guardada no navegador (`idg-meta`, 85 se não houver).

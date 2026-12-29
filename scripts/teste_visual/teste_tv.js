@@ -95,7 +95,7 @@ const mapa=page=>page.evaluate(()=>({...document.querySelector('[data-tv] [data-
     const al=await txt(page,'[data-tv-alerta]');
     ok(await page.locator('[data-tv-alerta]').getAttribute('data-estado')==='sem-equipe'&&/2 vencem hoje/.test(al)&&/1 sem equipe/.test(al),'o alerta: 2 vencem hoje, 1 sem equipe — '+al);
     ok(/85,0%/.test(await txt(page,'[data-tv-idg]'))&&est.idg>=1,'o IDG do mês (média de 80 e 90): '+await txt(page,'[data-tv-idg]'));
-    ok(/REPOSIÇÃO 1 de 1/.test(await txt(page,'[data-tv-familias]')),'e, embaixo, as famílias com mais fora do prazo');
+    ok(/^Mais fora do prazo REPOSIÇÃO 1 de 1/i.test(await txt(page,'[data-tv-familias]')),'e, embaixo, com o mapa em "todas", as famílias com mais fora do prazo: '+await txt(page,'[data-tv-familias]'));
     ok(await page.locator('[data-tv-frente]').getAttribute('data-tv-frente')==='TODAS','parado em "todas", o mapa é a carteira inteira');
     const m=await mapa(page);
     ok(m.modo==='pontos'&&m.pontos==='3','e desenha os 3 serviços que têm coordenada: '+JSON.stringify(m));
@@ -128,13 +128,15 @@ const mapa=page=>page.evaluate(()=>({...document.querySelector('[data-tv] [data-
 
   console.log('\nB) o mapa gira por frente, e a entrada por ?tv=1');
   { const DES=mk("D1",-120,5,{"TSS":"DESOBSTRUIR REDE DE ESGOTO","Família":"DESOBSTRUÇÃO","Tempo Residual":"-2h,0m"});   // não é de frente nenhuma
-    const {page,erros,est}=await abrir(b,{inicio:{'pt-tv-seg':'2'},url:'http://localhost:4173/?tv=1',mais:[DES]});
+    // mais três serviços de reposição fora do prazo: com o IDG na tela a lista só tem três linhas, e sobra um
+    const MAIS_REP=["REPOR GUIA","REPOR PASSEIO","REPOR SARJETA"].map((n,k)=>mk("R"+k,0,6+k,{"TSS":n,"Família":"REPOSIÇÃO","Tempo Residual":"-3h,0m"}));
+    const {page,erros,est}=await abrir(b,{inicio:{'pt-tv-seg':'2'},url:'http://localhost:4173/?tv=1',mais:[DES,...MAIS_REP]});
     await page.locator('[data-tv]').waitFor({timeout:8000});
     ok(!/tv=1/.test(page.url()),'?tv=1 entra direto no painel e o endereço é limpo: '+page.url());
     // 2 s por frente no teste (no site é 1 minuto): em 11 s dá para ver a volta inteira
     const visto=[]; const t0=Date.now();
     while(Date.now()-t0<11000){ const f=await page.locator('[data-tv-frente]').getAttribute('data-tv-frente'); const m=await mapa(page);
-      if(!visto.length||visto[visto.length-1].f!==f){ await page.waitForTimeout(250); const m2=await mapa(page); visto.push({f,pontos:m2.pontos,modo:m2.modo,h3:await txt(page,'[data-tv-frente-titulo]')}); }
+      if(!visto.length||visto[visto.length-1].f!==f){ await page.waitForTimeout(250); const m2=await mapa(page); visto.push({f,pontos:m2.pontos,modo:m2.modo,h3:await txt(page,'[data-tv-frente-titulo]'),fora:await txt(page,'[data-tv-familias]'),foraDe:await page.locator('[data-tv-familias]').getAttribute('data-frente')}); }
       await page.waitForTimeout(150); }
     const ordem=visto.map(v=>v.f), unicos=[...new Set(ordem)];
     ok(unicos.length===4&&['TODAS','VAZAMENTO','REPOSIÇÃO','OUTROS'].every(x=>unicos.includes(x)),'sozinho, o mapa passa por todas, vazamento, reposição e outros: '+ordem.join(' → '));
@@ -145,7 +147,11 @@ const mapa=page=>page.evaluate(()=>({...document.querySelector('[data-tv] [data-
     ok(de('VAZAMENTO').pontos==='3'&&de('REPOSIÇÃO').pontos==='0'&&de('TODAS').pontos==='3','em cada frente o mapa desenha só os serviços dela (vazamento 3, reposição 0): '+JSON.stringify(visto.map(v=>v.f+':'+v.pontos)));
     ok(/^Outros serviços 1 serviço · 1 fora$/.test(de('OUTROS').h3||''),'a desobstrução, que não é de frente nenhuma, aparece em "Outros": '+de('OUTROS').h3);
     ok(visto.every(v=>v.modo==='pontos')&&await page.locator('[data-tv-replay-hora]').count()===0&&est.pontos===0&&est.ruas===0,'e o replay NÃO aparece na TV: nem a cena, nem o pedido dos pontos');
-    ok(await txt(page,'[data-tv-total]')==='6','a carteira ao lado continua sendo a inteira');
+    ok(await txt(page,'[data-tv-total]')==='9','os números grandes da carteira ao lado continuam sendo os da carteira inteira');
+    ok(visto.every(v=>v.foraDe===v.f),'a lista "fora do prazo" do quadro ao lado troca junto com o mapa');
+    ok(/^Fora do prazo · Vazamento VAZAMENTO DE ÁGUA NO PASSEIO 1 de 4$/i.test(de('VAZAMENTO').fora||''),'no Vazamento ela mostra os serviços DESSA frente que estão fora: '+de('VAZAMENTO').fora);
+    ok(/^Fora do prazo · Reposição REPOR ASFALTO 1 de 1 REPOR GUIA 1 de 1 REPOR PASSEIO 1 de 1 e mais 1 fora em outro serviço$/i.test(de('REPOSIÇÃO').fora||'')&&/^Fora do prazo · Outros DESOBSTRUIR REDE DE ESGOTO 1 de 1$/i.test(de('OUTROS').fora||''),'na Reposição e em Outros, os delas — e o que não coube nas três linhas é dito: '+de('REPOSIÇÃO').fora+' / '+de('OUTROS').fora);
+    ok(/^Mais fora do prazo /i.test(de('TODAS').fora||'')&&/REPOSIÇÃO 4 de 4/.test(de('TODAS').fora)&&/DESOBSTRUÇÃO 1 de 1/.test(de('TODAS').fora)&&/VAZAMENTO DE ÁGUA 1 de 4/.test(de('TODAS').fora)&&!/e mais/.test(de('TODAS').fora),'e em "todas" volta a ser a carteira inteira, por família: '+de('TODAS').fora);
     // o seletor aparece com o mouse: parar numa frente
     await page.mouse.move(400,400); await page.waitForTimeout(300);
     const ops=await page.locator('[data-tv-modo] option').evaluateAll(l=>l.map(o=>o.value));
@@ -161,7 +167,7 @@ const mapa=page=>page.evaluate(()=>({...document.querySelector('[data-tv] [data-
     await page.context().close(); }
 
   console.log('\nC) conta sem Produção e sem IDG');
-  { const {page,erros,est}=await abrir(b,{perfil:{email:"x@x.com",nome:"Tv",pode_mapa:true}});
+  { const {page,erros,est}=await abrir(b,{perfil:{email:"x@x.com",nome:"Tv",pode_mapa:true},inicio:{'pt-tv-frente':'TODAS'}});
     await page.locator('[data-tv-abrir]').click(); await page.locator('[data-tv]').waitFor({timeout:8000}); await page.waitForTimeout(2500);
     ok(await page.locator('[data-tv-ontem]').count()===0&&await page.locator('[data-tv-idg]').count()===0,'não há quadro de ontem nem IDG');
     ok(est.exec===0&&est.pontos===0&&est.idg===0,'e o painel nem pergunta ao banco pelas baixas, pelos pontos ou pelo IDG: '+JSON.stringify(est));

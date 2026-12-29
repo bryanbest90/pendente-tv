@@ -52,6 +52,21 @@ export function resumoDaCarteira(rows, top = 4) {
   return { total: noPrazo + fora, noPrazo, fora, semPrazo, familiasFora };
 }
 
+/* Os SERVIÇOS com mais fora do prazo dentro de um pedaço da carteira
+   (as linhas de uma frente). É o que a lista do quadro da esquerda
+   mostra quando o mapa está numa frente: dentro de "Vazamento" a
+   família é quase sempre uma só, e quem diz onde está o atraso é o
+   serviço. Mesma contagem do resumoDaCarteira (sem prazo não entra). */
+export function servicosFora(rows, top = 6) {
+  const m = new Map();
+  for (const r of rows || []) {
+    const t = tempo(r["Tempo Residual"]); if (t !== "prazo" && t !== "fora") continue;
+    const n = String(r["TSS"] ?? "").trim() || "(sem serviço)";
+    const o = m.get(n) || { nome: n, fora: 0, total: 0 }; o.total++; if (t === "fora") o.fora++; m.set(n, o);
+  }
+  return [...m.values()].filter(x => x.fora > 0).sort((a, b) => b.fora - a.fora || (a.nome < b.nome ? -1 : 1)).slice(0, top);
+}
+
 /* Hoje na rua. `emRua` = o Resumo do Dia de hoje (null = ainda lendo);
    `carteira` = TODAS as linhas da carteira de agora (sem filtro de
    família: com filtro, serviço escondido pareceria "saiu");

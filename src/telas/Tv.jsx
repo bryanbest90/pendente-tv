@@ -35,7 +35,7 @@ import { norm, dataBR, REGUA_ISAP, acharNota, fmtISO, fmtDiaShort, fetchDiarioOS
 import { fetchCoordenadas } from "./Mapa.jsx";
 import { P, FONTE_TELA, CAIXA, MapaDoDia, Corrida, useFundo, lerBaixas, dataPorExtensoDoDia } from "./Replay.jsx";
 import { montarReplay, estadoEm, enquadrar, projetarNoDesenho } from "../replayDia.js";
-import { resumoDaCarteira, equipesDeHoje, pontosDaCarteira, frentesDaCarteira, frenteDaVez, idadeDaCarga, diasParaTentar, chaveDoPonto } from "../tvPainel.js";
+import { resumoDaCarteira, servicosFora, equipesDeHoje, pontosDaCarteira, frentesDaCarteira, frenteDaVez, idadeDaCarga, diasParaTentar, chaveDoPonto } from "../tvPainel.js";
 import { alertaDeHoje } from "../alertaPrazo.js";
 import { indiceDasLinhas } from "../idgPrevisao.js";
 import { contar as contarVistorias } from "../vistoria.js";
@@ -46,6 +46,7 @@ const UNIDADE_DA_FOTO={923:"Interlagos",929:"Grajau",299:"Embu-Guacu"};
 /* "girar" = troca de frente sozinho; ou o id de uma frente, para a TV
    de uma sala ficar parada nela. Fica guardado neste navegador. */
 const ALT_FRENTES=140;   // as duas fileiras de frentes embaixo do mapa
+const nomeCurto=f=>f.id==="TODAS"?"Todas":f.id==="OUTROS"?"Outros":f.nome.charAt(0)+f.nome.slice(1).toLowerCase();
 const lerModo=()=>{ try{ return localStorage.getItem("pt-tv-frente")||"girar"; }catch{ return "girar"; } };
 // De quanto em quanto tempo troca de frente. Um minuto; o ajuste escondido é para o teste.
 const lerSeg=()=>{ try{ const v=Number(localStorage.getItem("pt-tv-seg")); return Number.isFinite(v)&&v>=1&&v<=600?v:60; }catch{ return 60; } };
@@ -105,7 +106,7 @@ export function TvTela({rows,rawRows,updatedAt,unidadeLabel,atc=null,sess,robos,
      enquadramento é o da carteira INTEIRA, para o mapa não pular de
      lugar a cada troca de frente. */
   const frentes=useMemo(()=>{ const vence=new Set(al.vencem.map(x=>chaveDoPonto(x.r)));
-    return frentesDaCarteira(rows,FRENTE_REGRA,FRENTE_ORDER).map(f=>({...f,vencem:f.rows.filter(r=>vence.has(chaveDoPonto(r))).length,
+    return frentesDaCarteira(rows,FRENTE_REGRA,FRENTE_ORDER).map(f=>({...f,servFora:servicosFora(f.rows,6),vencem:f.rows.filter(r=>vence.has(chaveDoPonto(r))).length,
       pontos:pontosDaCarteira({rows:f.rows,coords,projetar:(la,lo)=>projetarNoDesenho(la,lo,PROJ),vencemHoje:vence,cores:{prazo:P.vd,hoje:P.am,fora:P.vm}})})); },[rows,coords,al]);
   const quadro=useMemo(()=>enquadrar({ev:frentes[0].pontos},CAIXA),[frentes]);
   const rep=useMemo(()=>dia?.linhas?montarReplay({linhas:dia.linhas,pontoDe:null,atc,atcs:VALID_ATCS}):null,[dia,atc]);
@@ -128,6 +129,9 @@ export function TvTela({rows,rawRows,updatedAt,unidadeLabel,atc=null,sess,robos,
     id=requestAnimationFrame(passo); return()=>cancelAnimationFrame(id); },[]);
   const daVez=frentes.find(f=>f.id===vez.id)||frentes[0];
   const girando=modo==="girar"||!frentes.some(f=>f.id===modo);
+  const foraLista=daVez.id==="TODAS"?resumo.familiasFora:daVez.servFora;
+  const foraMostra=foraLista.slice(0,veIdg?3:6);
+  const foraResto=Math.max(0,(daVez.id==="TODAS"?resumo.fora:daVez.fora)-foraMostra.reduce((n,f)=>n+f.fora,0));
 
   // ── a tela não dorme, e os controles só aparecem com o mouse ──
   useEffect(()=>{ let trava=null, vivo=true;
@@ -202,12 +206,19 @@ export function TvTela({rows,rawRows,updatedAt,unidadeLabel,atc=null,sess,robos,
                     <u style={{position:"absolute",top:-7,bottom:-7,width:3,background:P.am,left:meta+"%"}}/></div>
                   <div style={{marginTop:8,fontSize:18,color:P.dim}}>o que já foi executado no mês · a marca é a meta de {String(meta).replace(".",",")}%</div></>}
             </div>}
-          <div data-tv-familias style={{marginTop:22}}>
-              <h3 style={h3}>Mais fora do prazo</h3>
-              {resumo.familiasFora.length?resumo.familiasFora.slice(0,veIdg?3:6).map(f=><div key={f.nome} style={{display:"flex",alignItems:"baseline",gap:12,fontSize:23,padding:"6px 0",borderBottom:`1px solid ${P.bd}`}}>
-                  <span style={{flex:1,minWidth:0,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{f.nome}</span>
-                  <b style={{color:P.vm,fontSize:28,...NUM}}>{f.fora}</b><span style={{color:P.dim,fontSize:18,...NUM}}>de {f.total}</span></div>)
-                :<div style={{fontSize:23,color:P.mu}}>Nenhum serviço fora do prazo.</div>}
+          {/* A lista acompanha a FRENTE que está no mapa (Bryan, 29/12/2026, 13:00: "o painel ao lado deve mostrar
+              também os fora do prazo de acordo com a frente"). Em "Todas" é a carteira inteira, por família; numa
+              frente, os SERVIÇOS dela com mais fora do prazo. Os três números grandes de cima continuam sendo a
+              carteira inteira — o da frente está no título do mapa. */}
+          <div data-tv-familias data-frente={daVez.id} style={{marginTop:16}}>
+              {/* o nome da frente vai sem a caixa alta espaçada do título: "MANUTENÇÃO ESGOTO" assim não cabe na largura do quadro */}
+              <h3 style={{...h3,whiteSpace:"nowrap"}}>{daVez.id==="TODAS"?"Mais fora do prazo":<>Fora do prazo · <span style={{color:P.az,letterSpacing:0,textTransform:"none",fontSize:20,fontWeight:700}}>{nomeCurto(daVez)}</span></>}</h3>
+              {foraMostra.length?foraMostra.map(f=><div key={f.nome} data-tv-fora-linha style={{display:"flex",alignItems:"center",gap:12,fontSize:daVez.id==="TODAS"?23:21,padding:"5px 0",borderBottom:`1px solid ${P.bd}`,minHeight:35}}>
+                  <span style={{flex:1,minWidth:0,lineHeight:1.15,display:"-webkit-box",WebkitLineClamp:2,WebkitBoxOrient:"vertical",overflow:"hidden"}}>{f.nome}</span>
+                  <b style={{color:P.vm,fontSize:28,...NUM}}>{f.fora}</b><span style={{color:P.dim,fontSize:18,whiteSpace:"nowrap",...NUM}}>de {f.total}</span></div>)
+                :<div style={{fontSize:23,color:P.mu}}>{daVez.id==="TODAS"?"Nenhum serviço fora do prazo.":"Nada fora do prazo nesta frente."}</div>}
+              {/* a lista é curta; o que não coube é dito, para a soma das linhas não parecer menor que o número do mapa */}
+              {foraResto>0&&<div data-tv-fora-resto style={{fontSize:17,color:P.dim,marginTop:5}}>e mais <b style={{color:P.vm,...NUM}}>{foraResto}</b> fora em {daVez.id==="TODAS"?(foraResto===1?"outra família":"outras famílias"):(foraResto===1?"outro serviço":"outros serviços")}</div>}
             </div>
         </div>
 

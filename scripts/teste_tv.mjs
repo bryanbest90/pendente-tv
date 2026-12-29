@@ -1,5 +1,5 @@
 /* O painel do Modo TV (src/tvPainel.js), sem navegador.   node scripts/teste_tv.mjs */
-import { resumoDaCarteira, equipesDeHoje, pontosDaCarteira, frentesDaCarteira, frenteDaVez, idadeDaCarga, diasParaTentar, chaveDoPonto } from "../src/tvPainel.js";
+import { resumoDaCarteira, servicosFora, equipesDeHoje, pontosDaCarteira, frentesDaCarteira, frenteDaVez, idadeDaCarga, diasParaTentar, chaveDoPonto } from "../src/tvPainel.js";
 
 let falhas = 0, n = 0;
 const ok = (c, m) => { n++; if (!c) { falhas++; console.log("  ✗ " + m); } };
@@ -12,7 +12,12 @@ console.log("1. os números de capa");
   igual([r.total, r.noPrazo, r.fora, r.semPrazo], [5, 2, 3, 2], "total = no prazo + fora; sem prazo nenhum não entra em nenhum dos dois");
   igual(r.familiasFora, [{ nome: "REPOSIÇÃO", fora: 2, total: 3 }, { nome: "VAZAMENTO DE ÁGUA", fora: 1, total: 2 }], "as famílias com mais fora do prazo, da maior para a menor");
   igual(resumoDaCarteira([]).total, 0, "carteira vazia não quebra");
-  igual(resumoDaCarteira(null).familiasFora, [], "nem carteira que não chegou"); }
+  igual(resumoDaCarteira(null).familiasFora, [], "nem carteira que não chegou");
+  // a lista do quadro quando o mapa está numa frente: por SERVIÇO, só das linhas daquela frente
+  const fr = [C("1", "VAZ PASSEIO", "-1h"), C("2", "VAZ PASSEIO", "3h"), C("3", "VAZ LEITO", "-2d"), C("4", "VAZ LEITO", "-1d"), C("5", "VAZ INFILTRAÇÃO", "9h"), C("6", "VAZ LEITO", "")];
+  igual(servicosFora(fr), [{ nome: "VAZ LEITO", fora: 2, total: 2 }, { nome: "VAZ PASSEIO", fora: 1, total: 2 }], "por serviço: o de mais fora primeiro; serviço sem nenhum fora não aparece, e sem prazo não conta");
+  igual(servicosFora(fr, 1).length, 1, "respeita o teto de linhas");
+  igual(servicosFora(null), [], "sem linha nenhuma não quebra"); }
 
 console.log("2. hoje na rua");
 const manha = h => new Date(2026, 11, 29, h, 0).getTime();
