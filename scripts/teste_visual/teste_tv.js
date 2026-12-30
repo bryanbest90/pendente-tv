@@ -254,10 +254,11 @@ const mapa=page=>page.evaluate(()=>({...document.querySelector('[data-tv] [data-
     await page.context().close(); }
 
   console.log('\nE) robô parado e carteira velha');
-  { const {page,erros}=await abrir(b,{idadeMin:200,robos:[{robo:'pendente',nome:'Carteira',atrasado:true,ultima_ok:new Date(Date.now()-200*60000).toISOString(),minutos_sem_ok:200,tolerancia_min:150},
+  { const {page,erros}=await abrir(b,{idadeMin:200,robos:[{robo:'copia',nome:'CÓPIA DE SEGURANÇA',atrasado:true,minutos_sem_ok:5000,tolerancia_min:4320},
+      {robo:'pendente',nome:'Carteira',atrasado:true,ultima_ok:new Date(Date.now()-200*60000).toISOString(),minutos_sem_ok:200,tolerancia_min:150},
       {robo:'vistoria',nome:'Vistoria',atrasado:true,minutos_sem_ok:40,tolerancia_min:20}]});
     await page.locator('[data-tv-abrir]').click(); await page.locator('[data-tv]').waitFor({timeout:8000}); await page.waitForTimeout(1500);
-    ok(/Carteira parado \(\+1\)/.test(await txt(page,'[data-tv-robos]')),'o cabeçalho diz qual robô parou: '+await txt(page,'[data-tv-robos]'));
+    ok(/Carteira parado \(\+1\)/.test(await txt(page,'[data-tv-robos]')),'o cabeçalho diz qual robô parou, e a cópia de segurança parada NÃO entra na conta da TV: '+await txt(page,'[data-tv-robos]'));
     const cor=await page.locator('[data-tv-idade] i').evaluate(e=>getComputedStyle(e).backgroundColor);
     ok(/há 3h20/.test(await txt(page,'[data-tv-idade]'))&&/251, 191, 36/.test(cor),'e a carteira de mais de 3 horas fica âmbar: '+await txt(page,'[data-tv-idade]')+' '+cor);
     ok(erros.length===0,'sem erro na página'+(erros.length?': '+erros[0]:''));

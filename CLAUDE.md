@@ -2740,6 +2740,218 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   300 nomes, em lotes de 80), quanto pesa esse pedido, **e o painel
   numa TV de verdade.**
 
+## O site avisa quando sai versão nova
+
+- **A PÁGINA ABERTA DESCOBRE SOZINHA QUE SAIU VERSÃO NOVA** (30/12/2026;
+  ideia minha que ele mandou fazer: "pode fazer a 5"). O site não se
+  atualiza sozinho — quem estava com a página aberta ficava na versão
+  antiga até dar F5, a TV ficava dias assim, e mais de uma reclamação
+  dele logo depois de uma publicação era só isso.
+
+  **Como funciona:** cada montagem do site ganha um número, a hora em
+  que foi feita (`vite.config.js`), gravado em dois lugares: dentro do
+  site (`__VERSAO__`) e no arquivo `/versao.json`. A página relê o
+  arquivo 1 minuto depois de abrir, de 5 em 5 minutos e quando a aba
+  volta a ficar à vista. Número de lá MAIOR que o dela = versão nova.
+  A conta é o `src/versao.js` (roda sozinha: `node
+  scripts/teste_versao.mjs`); a tela é o `src/AvisoVersao.jsx`, montado
+  no `main.jsx` AO LADO do App, para valer no login, nas abas, na
+  vistoria e na TV.
+
+  - **Tela comum: só AVISA.** Uma faixa pequena embaixo, no meio
+    ("Saiu uma versão nova do site"), com "Atualizar agora" e "Depois"
+    (cala por uma hora, só naquela aba). Em cima ela tapava o título da
+    página — vi no retrato, antes de mostrar a ele. **Não recarregar sozinho fora da TV:** a
+    pessoa pode estar no meio de uma observação.
+  - **TV (`pt-tv`): conta 8 segundos na tela e recarrega sozinha.**
+    Uma vez por versão: se depois de recarregar a página continua
+    velha, ela só mostra o aviso — sem isso a TV ficaria piscando para
+    sempre (`pt-versao-recarregada`).
+  - **Falha de leitura não vira aviso.** Arquivo que não veio, veio com
+    erro ou veio uma página no lugar é "não sei". E número MENOR que o
+    da página também é nada.
+
+  **O `/versao.json` não existe no `npm run dev`** (só na montagem), e
+  lá o aviso fica calado. **Não apagar o plugin `versao-do-site` do
+  `vite.config.js`:** sem o arquivo o aviso some para todo mundo, sem
+  erro nenhum.
+
+  **O que isto NÃO resolve:** quem abriu a página ANTES desta
+  publicação não tem o aviso — a primeira vez ainda é no F5. E a página
+  velha continua podendo falhar ao buscar um pedaço que só carrega
+  depois (o desenho das ruas do Mapa, a malha do Sugerir) se o nome do
+  arquivo mudou na versão nova; o aviso encurta esse tempo, não o zera.
+
+  **Escolhas minhas:** a faixa embaixo, no meio; os
+  5 minutos; a hora do "Depois"; os 8 segundos da TV.
+
+  **PUBLICADO EM 30/12/2026, 17:31** *(Bryan, vista a imagem: "pode")*.
+  Não há SQL. Quem já estava com a página aberta só ganha o aviso
+  depois do primeiro F5; daí em diante é sozinho. Voltar atrás é
+  desfazer o commit (o anterior é o `fddc080`).
+
+  **O que eu vi e o que não vi.** Vi: a conta (22 verificações) e a
+  tela num navegador (`teste_versao.js`, cinco cenários: mesma versão,
+  versão nova, TV, arquivo com falha, versão mais velha). Sabotado de
+  quatro jeitos de uma vez (TV sempre recarrega, "diferente" em vez de
+  "maior", falha virando versão nova, "Depois" sem guardar): acusou 3
+  na conta e 5 na tela. **Não vi: a Vercel.** Se ela entregar o
+  `/versao.json` guardado de antes (cache), o aviso atrasa; o pedido
+  vai com `no-store` e um número na ponta para evitar isso, mas eu não
+  medi lá.
+
+## Saúde do banco e cópia de segurança
+
+- **O RETRATO DE 30/12/2026, 16:53** (consulta rodada por ele; **plano
+  Pro**): o banco ocupa **715,6 MB** (Postgres 17.6) e as fotos **1,84 GB
+  em 22 mil arquivos**. O Pro inclui 8 GB de banco e 100 GB de arquivos
+  por projeto, e passar disso é cobrado, não trava (página de preços do
+  Supabase, lida no mesmo dia). **No plano gratuito (500 MB) o banco já
+  não caberia.** As maiores: `execucao` 220 MB (os índices pesam mais que
+  o dado: 117 contra 103 — são os de busca por pedaço de texto),
+  `exec_coordenada` 146, `ligacao` 97, `pendente_diario_os` 55,
+  `exec_recurso` 46. Fotos: `analise-fotos` 858 MB, `convias-fotos` 626,
+  `fotos` (o sistema que dorme) 196, `vistoria-fotos` 164.
+
+  **Quem cresce depressa são as FOTOS, não o banco.** O banco ganha umas
+  dezenas de MB por mês (conta de padaria minha: ~14 mil baixas e ~30 mil
+  linhas de foto da carteira por mês); as fotos passaram de 1,5 GB em
+  cerca de um mês de análise, CONVIAS e vistoria. O número de verdade
+  sai do `historico.csv` da cópia (abaixo) depois de algumas semanas.
+
+- **O SUPABASE FAZ CÓPIA DO BANCO, NÃO DAS FOTOS.** No Pro: uma cópia do
+  banco por dia, guardada 7 dias, dentro do próprio Supabase. **As fotos
+  não entram** — o banco só guarda a lista (`storage.objects`); os
+  arquivos moram em outro lugar e nenhuma cópia deles os traz de volta
+  (documentação deles, "Database Backups", lida em 30/12/2026). As
+  fotos da vistoria saem do celular do vistoriador e não existem em
+  mais lugar nenhum.
+
+- **A CÓPIA NOSSA RODA NA NUVEM, TODA NOITE ÀS 03:05** (30/12/2026;
+  *Bryan: "pode fazer a 5 e a 6"*). Mora no repositório dos robôs:
+  `comum/copia.js` (o trabalho), `nuvem/copia_cron.sh` (a rodada) e
+  `nuvem/copia_agendar.sh` (prepara, liga, `ver`, `testar`, `banco`,
+  `senha`, `parar`). Guarda em `~/copias-pendente`, FORA da pasta dos
+  robôs. Cada rodada:
+  1. baixa as **fotos** que ainda não tem — toda noite, só as novas;
+     nunca apaga foto guardada (a que sumiu do Supabase continua na
+     cópia; a que mudou de tamanho é baixada de novo e a antiga fica
+     com outro nome);
+  2. faz a cópia do **banco** quando a última boa tem 7 dias ou mais
+     (`pg_dump`, formato próprio do Postgres). Ficam as 5 mais novas e
+     a primeira de cada mês, por 12 meses;
+  3. escreve uma linha no `historico.csv` (tamanho do banco, das fotos,
+     disco livre) — é de onde sai o "quanto cresce por mês"
+     (`copia_agendar.sh ver`).
+
+  **A CÓPIA É CONFERIDA, e cópia que não passa NÃO apaga as antigas.**
+  Ela é aberta inteira e as linhas de cada tabela são contadas de
+  dentro do arquivo. Não serve se: não abre até o fim; falta ou veio
+  vazia uma tabela essencial (`execucao`, `os_entrada`, `perfis`,
+  `auth.users`); ou uma tabela que só cresce caiu para menos da metade
+  da cópia anterior. Aí ela fica guardada como `.suspeita`, a rodada
+  sai com problema e nenhuma cópia boa é apagada — o caso de alguém
+  apagar dado no banco é justamente o que a cópia existe para cobrir.
+
+  **A SENHA QUE FICA NA NUVEM É DE UMA CONTA QUE SÓ LÊ** (`copia_leitor`:
+  lê tudo passando por cima das regras de leitura, e as transações dela
+  nascem só-leitura; é a receita da documentação do Supabase para
+  `pg_dump`). A senha é sorteada na nuvem, vai para o `nuvem/copia.env`
+  (fora do Git, só o dono lê) e para o comando que ele cola no SQL
+  Editor. **Não é a senha do banco.** O que eu sei que fica frouxo: a
+  conta lê TUDO, inclusive a tabela de logins (senhas embaralhadas), e a
+  senha dela aparece na tela da nuvem e no histórico do SQL Editor.
+  Para aposentar: `REVOKE pg_read_all_data FROM copia_leitor; DROP ROLE
+  copia_leitor;`.
+
+  **A conexão é pelo "Session pooler"** (porta 5432). A conexão direta
+  só funciona por IPv6 e a de porta 6543 não serve para `pg_dump` — o
+  preparo recusa as duas e diz qual escolher. **O `pg_dump` tem de ser
+  da versão do banco ou mais novo** (17): o `copia_agendar.sh` instala só
+  o programa de cópia, pelo repositório oficial do Postgres.
+
+  **O DISCO DA NUVEM É O DOS ROBÔS.** Abaixo de 5 GB livres
+  (`COPIA_RESERVA_GB`) a cópia para e avisa, em vez de encher o disco.
+  Como as fotos crescem mais de 1 GB por mês, **um dia esse aviso chega**
+  — e a saída é disco maior, apagar foto antiga da cópia ou mandar a
+  cópia para outro lugar. Decisão dele quando chegar.
+
+  **SE A CÓPIA PARAR, SÓ O ADMINISTRADOR É AVISADO.** Ela bate o ponto
+  como os robôs (`robo_batida`, robô `copia`, 3 dias de tolerância). No
+  site (`SO_ADMIN` e `paradosPara`, no `src/robos.js`): quem não é admin
+  não vê faixa nenhuma por causa dela, o admin vê uma linha à parte
+  dizendo que o site funciona normalmente, e a TV não a conta. **Robô
+  novo que não deixa nada desatualizado na tela entra no `SO_ADMIN`.**
+
+  **Por que 03:05:** longe das 00:30 (execuções), dos :50 (pendente) e
+  das 08:30 (resumo). O `pg_dump` só segura quem quer TRUNCATE ou mudar
+  tabela; as rotinas de hoje usam DELETE (`pendente_trocar`,
+  `producao_dia_refazer`, `reincidencias_refazer`), então nenhuma espera
+  por ele. Só o caminho antigo de três passos (`limpar_pendente`, que é
+  TRUNCATE) esperaria.
+
+  **PUBLICADO EM 30/12/2026, 17:31** *(Bryan, visto o resumo e avisado
+  das escolhas: "pode")* — os arquivos nos robôs e o aviso só para
+  admin no site. **PUBLICADO NÃO É LIGADO:** a cópia só começa quando
+  ele rodar `bash nuvem/copia_agendar.sh` na nuvem e colar o SQL da
+  conta que só lê. Enquanto o `copia_agendar.sh ver` não mostrar uma
+  rodada boa, as fotos continuam sem cópia. "Pode" não decide nenhuma
+  das escolhas abaixo. Voltar atrás no site é desfazer o commit (o
+  anterior é o `fddc080`); nos robôs, `copia_agendar.sh parar`.
+
+  **Escolhas minhas, ele ainda não viu:** fotos toda noite e banco por
+  semana; quantas cópias ficam; os 5 GB de reserva; os 3 dias antes do
+  aviso; e guardar só na nuvem (são dois lugares, Supabase e nuvem — um
+  terceiro, como o Google Drive, eu não fiz).
+
+  **O QUE EU VI E O QUE NÃO VI.** Vi: as contas (38 verificações) e o
+  ensaio inteiro num Postgres local (`node comum/teste_copia.js` com
+  `COPIA_TESTE_HOST`): copiar com a conta que só lê uma tabela com
+  regra de leitura por linha, conferir, baixar fotos de um servidor de
+  mentira (uma falhando uma vez, uma vindo com tamanho errado, uma com
+  nome `../../`), o banco perdendo dado e a cópia virando suspeita, o
+  disco abaixo da reserva, e **voltar a cópia num banco vazio com as
+  mesmas linhas, tabela por tabela**. Quinze sabotagens, todas acusadas.
+  O preparo e o `ligar` rodaram aqui com agenda de mentira; o SQL da
+  conta rodou duas vezes sem erro e a conta não conseguiu apagar.
+  No site: o filtro do aviso sabotado ("a cópia avisa todo mundo")
+  acusou 2 na conta, 2 na tela e 1 na TV; o teste inteiro passou (38
+  de 38).
+  **Não vi: nada disso no Supabase** — a instalação do `pg_dump` 17 na
+  nuvem (o endereço do repositório do Postgres é bloqueado daqui), a
+  conta `copia_leitor` entrando pelo pooler, o `pg_dump` do banco de
+  verdade (esquema interno do Supabase que a conta não consiga ler faz
+  a cópia falhar — o `COPIA_SEM_ESQUEMAS` do `copia.env` tira o esquema
+  sem mexer em código), quanto tempo leva, quanto disco a nuvem tem, e
+  **voltar uma cópia para dentro de um projeto do Supabase**, que nunca
+  foi ensaiado. O ensaio foi em Postgres 16; o banco dele é 17.
+
+## Equipes no mapa em tempo real (ideia dele, nada feito)
+
+- **ELE QUER VER AS EQUIPES NO MAPA, "COMO O LIFE360".** *(Bryan,
+  30/12/2026: "colocarmos no celular de todas as equipes o nosso
+  aplicativo, criarmos login para cada um e monitorarmos eles pelo
+  mapa... mostrar no mapa em tempo real onde estão"; e depois: "os
+  celulares são da empresa e são android".)* Nasceu da conferência das
+  baixas de "imóvel fechado" das motos no mesmo dia (134 de 736 baixas
+  medidas com o celular a 500 m ou mais do imóvel).
+
+  **PELO SITE NÃO DÁ:** página de navegador só recebe a localização com
+  a tela acesa e a aba aberta; com o celular no bolso, para. Quem
+  consegue é aplicativo instalado com permissão de localização "o tempo
+  todo". O caminho proposto é um aplicativo rastreador pronto mandando
+  a posição para o nosso banco (o Traccar Client, gratuito e de código
+  aberto, foi o que eu olhei), e do nosso lado um receptor pequeno e
+  uma camada no mapa. Aplicativo próprio só se o piloto provar.
+
+  **O que eu já sei que pesa:** Android fecha aplicativo em segundo
+  plano para poupar bateria (o mapa tem de dizer "sem sinal há N min");
+  uma posição por minuto de 40 celulares são ~700 mil linhas por mês,
+  então guarda-se pouco e apaga-se o antigo; e rastrear funcionário
+  pede regra escrita e ciência de cada um, só no horário de trabalho —
+  celular da empresa facilita, não dispensa. **Nada foi construído nem
+  testado num celular.**
+
 ## Robôs
 
 - **O `robo-geocall` roda com a conta de UM FUNCIONÁRIO DA SABESP, e

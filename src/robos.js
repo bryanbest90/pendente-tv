@@ -29,6 +29,13 @@ export const horaRobo = iso => {
 
 export const parados = robos => (robos || []).filter(r => r && r.atrasado);
 
+/* Robô que só interessa ao administrador. A cópia de segurança
+   (nuvem/copia_cron.sh, 30/12/2026) parada não deixa nada desatualizado
+   na tela de ninguém: quem tem de saber é quem cuida do sistema. Os
+   outros nem veem o aviso; o admin vê, numa linha à parte. */
+export const SO_ADMIN = new Set(["copia"]);
+export const paradosPara = (robos, admin) => parados(robos).filter(r => admin || !SO_ADMIN.has(r.robo));
+
 /* A frase da faixa, por robô. Diz o FATO (sem rodada boa desde
    quando), e separa os dois casos que pedem providências diferentes:
    o robô TENTA e falha (olhar o erro) ou nem tenta (o orquestrador ou

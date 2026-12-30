@@ -3,7 +3,7 @@
    O que é usado por mais de uma tela mora no src/nucleo.jsx.
    ════════════════════════════════════════════════════════════ */
 import { useState, useCallback, useEffect } from "react";
-import { lerRobos, parados as robosParados, fraseDoRobo, duracaoRobo, horaRobo } from "../robos.js";
+import { lerRobos, paradosPara, SO_ADMIN, fraseDoRobo, duracaoRobo, horaRobo } from "../robos.js";
 import { FONTE_UI, C } from "../nucleo.jsx";
 
 
@@ -30,13 +30,19 @@ export function useRobos(ativo){
   },[ativo,ler]);
   return {...est,recarregar:ler};
 }
-export function FaixaRobos({robos}){
-  const lista=robosParados(robos);
-  if(!lista.length) return null;
-  return <div data-robos-parados={lista.length} style={{margin:"0 0 12px",padding:"9px 14px",borderRadius:10,background:C.amberBg,
+export function FaixaRobos({robos,admin}){
+  const todos=paradosPara(robos,admin);
+  const lista=todos.filter(r=>!SO_ADMIN.has(r.robo));     // os que deixam a tela desatualizada
+  const reserva=todos.filter(r=>SO_ADMIN.has(r.robo));    // só o admin recebe estes
+  if(!todos.length) return null;
+  return <div data-robos-parados={todos.length} style={{margin:"0 0 12px",padding:"9px 14px",borderRadius:10,background:C.amberBg,
       border:"1px solid rgba(245,158,11,0.45)",color:C.amber,fontSize:13,fontWeight:600,lineHeight:1.5}}>
-    <div>⚠ {lista.length===1?"Um robô está parado":lista.length+" robôs estão parados"} — o que depende dele{lista.length===1?"":"s"} pode estar desatualizado na tela.</div>
+    {lista.length>0&&<div>⚠ {lista.length===1?"Um robô está parado":lista.length+" robôs estão parados"} — o que depende dele{lista.length===1?"":"s"} pode estar desatualizado na tela.</div>}
     {lista.map(r=><div key={r.robo} data-robo-parado={r.robo} style={{fontWeight:500,color:C.text,fontSize:12.5}}>• {fraseDoRobo(r)}</div>)}
+    {reserva.map(r=><div key={r.robo} data-robo-parado={r.robo} data-so-admin style={{marginTop:lista.length?6:0}}>
+      <div>⚠ A cópia de segurança não está sendo feita — o site funciona normalmente; o que parou é a cópia de reserva. Só o administrador vê este aviso.</div>
+      <div style={{fontWeight:500,color:C.text,fontSize:12.5}}>• {fraseDoRobo(r)}{r.ultimo_resultado==="erro"&&r.ultimo_erro?` — ${r.ultimo_erro}`:""}</div>
+    </div>)}
   </div>;
 }
 /* O quadro do Admin: todos os robôs, parados ou não, com o erro da

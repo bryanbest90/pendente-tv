@@ -74,5 +74,23 @@ async function abrir(b,{perfil,robos,viewport={width:1500,height:950}}){
   { const {page,fechar}=await abrir(b,{perfil:{pode_vistoria:true},robos:[PARADO,VIST_OK],viewport:{width:400,height:800}});
     ok(await page.locator('[data-vistoria-robo-parado]').count()===0,'outro robô parado não acende o aviso da vistoria'); await fechar(); }
 
+  console.log('\nF. a cópia de segurança parada: só o administrador é avisado');
+  const COPIA=robo({robo:'copia',nome:'CÓPIA DE SEGURANÇA',tolerancia_min:4320,atrasado:true,minutos_sem_ok:5000,ultimo_resultado:'erro',falhas_seguidas:3,ultimo_erro:'não consegui falar com o banco'});
+  { const {page,erros,fechar}=await abrir(b,{perfil:{pode_carteira:true},robos:[COPIA,VIST_OK]});
+    ok(await page.locator('[data-robos-parados]').count()===0,'quem não é admin não vê faixa nenhuma');
+    ok(erros.length===0,'sem erro de página',erros); await fechar(); }
+  { const {page,erros,fechar}=await abrir(b,{perfil:{pode_carteira:true},robos:[COPIA,PARADO]});
+    const txt=await page.locator('[data-robos-parados]').innerText().catch(()=>'');
+    ok(/Um robô está parado/.test(txt)&&/PENDENTE/.test(txt)&&!/CÓPIA/.test(txt),'com outro robô parado junto, quem não é admin vê só o outro',txt); await fechar(); }
+  { const {page,erros,fechar}=await abrir(b,{perfil:{admin:true,pode_carteira:true},robos:[COPIA,VIST_OK]});
+    const faixa=page.locator('[data-robos-parados]'); const txt=await faixa.innerText().catch(()=>'');
+    ok(await faixa.count()===1&&await faixa.locator('[data-so-admin]').count()===1,'o admin vê o aviso');
+    ok(/cópia de segurança não está sendo feita/.test(txt)&&/o site funciona normalmente/.test(txt)&&/CÓPIA DE SEGURANÇA: sem rodada boa há 3 dias/.test(txt)&&/não consegui falar com o banco/.test(txt),
+      'dizendo que o site segue normal, há quanto tempo e o motivo da última falha',txt);
+    ok(!/pode estar desatualizado na tela/.test(txt),'e sem a frase de "tela desatualizada", que aqui seria mentira');
+    await page.locator('button',{hasText:'Admin'}).first().click(); await page.waitForTimeout(1500);
+    ok(await page.locator('[data-quadro-robos] [data-robo="copia"]').count()===1,'e a cópia aparece no quadro de robôs do Admin');
+    ok(erros.length===0,'sem erro de página',erros); await fechar(); }
+
   await b.close(); console.log(falhas?'\nFALHOU: '+falhas:'\nPASSOU'); process.exit(falhas?1:0);
 })();

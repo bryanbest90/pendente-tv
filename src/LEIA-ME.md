@@ -71,6 +71,8 @@ grep -rn "function NomeDaPeca\|const NomeDaPeca" src/
 | `replayDia.js` | 190 | A conta do replay: o que é cada baixa, de onde sai o ponto (imóvel ou rua), e o que já tinha acontecido até um minuto. |
 | `tvPainel.js` | 120 | A conta do Modo TV: os números de capa, "hoje na rua" (plano da manhã × carteira), a carteira partida por frente a frente da vez, e a frente quando alguém clica ou mexe o mouse. |
 | `mapaCamera.js` | 150 | A câmera do mapa em canvas (o do Modo TV): aproximar em volta do mouse, arrastar, em qual ponto o mouse está, e quais nomes de rua cabem na tela. As duas peças de recorte de rua vieram do Mapa.jsx, que as importa daqui. |
+| `versao.js` | 55 | A conta do aviso de versão nova: ler o `/versao.json`, saber qual é mais nova e decidir entre avisar (tela comum) e recarregar sozinha (TV). |
+| `AvisoVersao.jsx` | 95 | A faixa "saiu uma versão nova do site" e a contagem da TV. Fica ao lado do App, no `main.jsx`, para valer em toda tela. O número da versão é gravado na montagem pelo `vite.config.js`. |
 | `reincidencias.js` | 369 | A conta das ruas que mais pedem vazamento. |
 | `itinerarioDistribuir.js` | 316 | A divisão dos serviços entre os logins (Sugerir). |
 | `itinerarioRede.js` | 100 | A distância pela rua (malha do OpenStreetMap). |

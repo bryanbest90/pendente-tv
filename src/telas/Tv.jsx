@@ -49,7 +49,7 @@ import { resumoDaCarteira, servicosFora, equipesDeHoje, pontosDaCarteira, frente
 import { alertaDeHoje } from "../alertaPrazo.js";
 import { pontoPerto } from "../mapaCamera.js";
 import { contar as contarVistorias } from "../vistoria.js";
-import { parados } from "../robos.js";
+import { paradosPara } from "../robos.js";
 
 const NUM={fontVariantNumeric:"tabular-nums"};
 const UNIDADE_DA_FOTO={923:"Interlagos",929:"Grajau",299:"Embu-Guacu"};
@@ -185,7 +185,7 @@ export function TvTela({rows,rawRows,updatedAt,unidadeLabel,atc=null,sess,robos,
   // ── o cabeçalho ──
   const idade=idadeDaCarga(updatedAt,agora);
   const vist=vistorias?contarVistorias(vistorias):null;
-  const robosParados=Array.isArray(robos)?parados(robos):null;
+  const robosParados=Array.isArray(robos)?paradosPara(robos,false):null;   // a cópia de segurança parada não vai para a TV
   const chip=(cor,txt,attr)=><span {...{[attr]:""}} style={{display:"inline-flex",alignItems:"center",gap:9,fontSize:21,color:P.mu,whiteSpace:"nowrap"}}>
     <i style={{width:14,height:14,borderRadius:"50%",background:cor,boxShadow:`0 0 12px ${cor}`,flexShrink:0}}/>{txt}</span>;
 
