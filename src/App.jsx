@@ -1432,7 +1432,7 @@ export default function App(){
   const gas = useGasAlerts(rawRows);
   // Janelinha de vazamento de água novo — lê a tabela do robô de vistoria.
   const vist = useVistorias(!!sess);
-  const robos = useRobos(!!sess);
+  const robos = useRobos(!!sess, tokenValido);
   /* O VISTORIADOR SÓ TEM A TELA DELE. (Bryan, 24/12/2026: "esse login
      do vistoriador terá acesso apenas a tela do celular".) "Só
      vistoriador" = tem a caixinha Vistoria e nenhuma outra de trabalho

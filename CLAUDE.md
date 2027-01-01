@@ -108,6 +108,19 @@ registro, volta a ser "corrigida" errado meses depois.
     para perceber quando é ele que morre): avisa no Telegram quando um
     robô para, repete de 6 em 6 horas e avisa quando volta.
 
+  **A LEITURA DOS ROBÔS RENOVA A SESSÃO ANTES** (`useRobos(ativo,
+  tokenValido)`, 01/01/2027 — publicado no mesmo dia, às 18h30,
+  por ordem dele: "Faz"). Na mesma
+  print o quadro do Admin dizia "Não consegui ler agora (401 … JWT
+  expired)": a leitura de 2 em 2 minutos ia com o token que estivesse
+  guardado, e só não falhava porque o vigia da carteira renova a sessão
+  de minuto em minuto — com a aba em segundo plano os relógios do
+  navegador atrasam e ela pode chegar depois do vencimento (leitura
+  minha, não medida). Enquanto falha, a faixa de robô parado fica cega.
+  Cenário G do `teste_robos.js` (falhou antes do conserto).
+  `useVistorias` e as outras leituras de tempo em tempo eu não conferi
+  uma a uma.
+
   **FALHA DE LEITURA NÃO VIRA "ROBÔ PARADO":** "não consegui perguntar
   ao banco" não acende a faixa. E **sem o SQL nada quebra**: os robôs
   escrevem uma linha no log e o site não mostra faixa nenhuma.
@@ -309,6 +322,160 @@ registro, volta a ser "corrigida" errado meses depois.
   num Postgres local. **Não vi: um e-mail de verdade chegando**, nem o
   link de verdade voltando ao site — dependem do SMTP, que é dele
   configurar.
+
+## Login — "Sem conexão com o servidor" pode ser o Supabase recusando
+
+- **A FRASE "SEM CONEXÃO COM O SERVIDOR. CONFIRA A INTERNET" APARECEU
+  COM A INTERNET BOA (31/12/2026, 12:44).** *(Bryan, com a print da
+  tela de login: "? o que houve?")* Medido do navegador do computador
+  dele, das 12:46 às 12:51: o site abre, o banco responde
+  (`pendente_meta` 200), o serviço de login responde
+  (`/auth/v1/settings` 200) e a RENOVAÇÃO de sessão passa
+  (`token?grant_type=refresh_token` devolve o 400 normal para um token
+  de mentira). **Só o pedido de ENTRAR COM SENHA
+  (`POST /auth/v1/token?grant_type=password`) é recusado**, em ~15 ms,
+  pela Cloudflare que fica na frente do Supabase, em São Paulo: HTTP
+  429, página "Error 1015 — You are being rate limited". É o limite de
+  tentativas de login, aplicado na porta, antes de chegar ao serviço de
+  login — por isso o corpo do pedido nem importa (vazio também é
+  recusado).
+
+  **Por que a tela diz "internet":** a página de recusa da Cloudflare
+  vem sem o cabeçalho que deixa o navegador entregar a resposta ao site
+  (`Access-Control-Allow-Origin`). Para o site é igual a não ter
+  resposta, e o `pedir` do `src/conta.js` traduz isso como falta de
+  conexão. **Mensagem que acusa a causa errada.** O conserto possível,
+  NÃO feito: quando o login "não tem resposta", perguntar ao
+  `/auth/v1/settings`; se ele responder, a internet está boa e a frase
+  certa é "muitas tentativas de entrar vindas desta rede; espere alguns
+  minutos".
+
+  **Quem continua trabalhando:** quem já estava dentro (a renovação usa
+  outro pedido, que passa) e os robôs (chave de serviço, não entram com
+  senha). Quem abre o navegador de novo, naquela rede, não entra.
+
+  **O QUE EU NÃO SEI:** quem fez as tentativas que encheram o limite (o
+  site não repete login sozinho — `entrarComSenha` só é chamado por
+  clique; nenhum robô entra com senha); se o bloqueio é só do endereço
+  de internet daquela rede ou do projeto inteiro (a prova é entrar pelo
+  celular no 4G); quanto dura e qual é o número — este limite da porta
+  não é o da documentação do Supabase (150 pedidos por 5 minutos por IP
+  no `/auth/v1/token`, que devolve JSON, não a página da Cloudflare).
+  **As minhas dez sondas com conta de mentira também bateram nessa
+  porta** (todas recusadas, a primeira já recusada); parei às 12:51
+  para não renovar o bloqueio.
+
+  **ERA SÓ DAQUELA REDE, E PASSOU SOZINHO EM MINUTOS.** *(Bryan, 12:58:
+  "no celular foi... então deve ser algo aqui nessa rede".)* Pelo 4G
+  ele entrou — o bloqueio é do endereço de internet da rede, não do
+  projeto. E às 12:58:20 uma sonda só, da rede bloqueada, já voltou com
+  o 400 normal (`invalid_credentials`, 211 ms): recusado às 12:44 (ele)
+  e até 12:51 (eu), liberado antes das 12:58. Quando começou eu não
+  sei. **Não há o que "arrumar" do nosso lado: o limite é da porta do
+  Supabase e some sozinho; insistir só o renova.** A saída para não
+  esperar é entrar por outra internet (o celular como roteador): depois
+  de dentro, a página continua funcionando na rede bloqueada, porque a
+  renovação da sessão não é barrada. **Quem encheu o limite continua
+  sem resposta** — se repetir, é olhar os registros de login no painel
+  do Supabase (Logs → Auth) para ver de onde vêm as tentativas.
+
+  **A prova que separa "internet" de "recusa", para a próxima vez:**
+  abrir no navegador o endereço do projeto + `/auth/v1/health`. Se vier
+  qualquer resposta (até "No API key found"), o servidor está no ar e o
+  problema é a recusa do login.
+
+- **NO MESMO DIA A CARTEIRA PAROU ÀS 08:53, E QUEM A SEGUROU FOI A
+  NOSSA CONFERÊNCIA, NÃO O GEOCALL** (31/12/2026; nada a ver com o
+  login). *(Bryan: "ele não está atualizando o pendente desde 8h... e
+  eu olhei no geocall, o pendente foi gerado".)* O log da nuvem: 09:50
+  falhou de verdade (arquivo pela metade, código 1); 10:50, 11:50 e
+  12:50 terminaram com **"✗ RELATÓRIO RECUSADO: 105 / 100 / 99 serviços
+  que nunca apareceram antes (31% / 30% / 30% do arquivo)"**.
+
+  **"NUNCA APARECERAM" NÃO É OS NOVA: é linha cujo NOME DE SERVIÇO não
+  está na `tss_familia`** (`conferir_lote`: recusa com 50 linhas ou
+  mais E 30% do arquivo). E a `tss_familia` só aprende das FOTOS
+  (`atualizar_tss_familia()` lê a `pendente_diario_os`), que não levam
+  as famílias escondidas (`familiaEntra`) — enquanto o arquivo
+  conferido leva (`linhaVale` é só ATC + serviço). **E ninguém chama a
+  `atualizar_tss_familia()`**: nem site, nem robô; eu a fechei em 09/12
+  justamente por isso, sem ver que a referência ficava parada. Leitura
+  minha, pela conta e não pelo dado: essas ~100 linhas sempre
+  estiveram no arquivo (100 de 373 às 08:53 = 27%, passa); a carteira
+  encolheu para ~339 e a mesma centena virou 31%. O 105 → 100 → 99
+  caindo de hora em hora é cara de serviço de verdade sendo baixado,
+  não de arquivo torto. **Quais serviços são eu não vi** — o resultado
+  do SQL abaixo lista.
+
+  **A IMPORTAÇÃO MANUAL É RECUSADA PELO MESMO MOTIVO** (o site chama a
+  mesma `conferir_lote`), então "atualizo à mão" não destrava.
+
+  O conserto do dia (mandado a ele, ensaiado num Postgres local:
+  recusava antes, aceita depois, rodar de novo não muda nada, texto de
+  erro do GEOCALL não é aprendido): `SELECT atualizar_tss_familia();`
+  e um INSERT que ensina à `tss_familia` os nomes que estão na carteira
+  aceita (`pendente_os`), com `firme = false` — não entram na regra da
+  família trocada, só deixam de contar como "nunca vistos" — e devolve
+  a lista do que faltava. **No banco dele eu não vi rodar.**
+
+  **RODADO POR ELE ÀS 13:04, E A LEITURA SE CONFIRMOU:** faltavam oito
+  nomes, que somam EXATAMENTE 100 linhas da carteira das 08:53, todos
+  serviços de verdade de famílias escondidas — VISTORIA (IDENTIFICAR
+  RESPONSABILIDADE 36, SOLICITAÇÃO DE CAIXA D'ÁGUA 37, SINISTRO 1,
+  INSTALAÇÕES DE ESGOTO 1), ABASTECIMENTO (CARRO TANQUE GRATUITO 17),
+  FISCALIZAÇÃO (FAR 6) e CORTE SUPRESSÃO ADM (2). 100 de 373 = 26,8%
+  (passava); os mesmos ~100 em ~335 = 30% (recusa). Não era arquivo
+  torto. **Enquanto a referência não se mantiver sozinha, serviço novo
+  de família escondida volta a somar para a recusa.**
+
+  **OS DOIS CONSERTOS FORAM FEITOS NO ROBÔ, no mesmo dia** *(Bryan,
+  16:19: "pode consertar")* — `robo-geocall/conferencia.js`, commit
+  `13c39f0` do repositório dos robôs (o anterior é o `5c48081`). Não há
+  SQL nem mudança no site.
+
+  1. **A referência aprende com cada carteira ACEITA**
+     (`ensinarReferencia`, passo 13a). Depois de gravar a carteira, o
+     robô lê a `tss_familia` e grava nela os nomes de serviço que
+     faltam, com `firme = false` e sem passar por cima do que existe
+     (`ignore-duplicates`). Só de arquivo que a conferência olhou e
+     aceitou; **só nome que vem numa família que já existe** (na
+     referência ou na lista das escondidas do `regras.js`) — linha
+     torta traz lixo nas duas colunas, e lixo não deve ser aprendido; o
+     que não aprendeu vai para o log com o porquê. Na rodada comum
+     (zero desconhecidos, pelo próprio veredito) não faz pedido nenhum.
+     O nome é aparado só de ESPAÇO, como o `trim()` do banco.
+     **Falhando, NÃO reprova a rodada** (a carteira está em dia, e
+     "robô parado" seria mentira na tela de todos): grita no log. É
+     desvio consciente da regra do passo 15 — escolha minha.
+  2. **Relatório recusado é rodada que FALHOU** (`fecharRodada`, no
+     fim do `executar`): levanta erro, código 1, o orquestrador escreve
+     "terminou com erro" e a batida não conta como boa — depois de 150
+     minutos sem rodada boa a faixa de "robô parado" acende.
+
+  **A prova na nuvem, sem mudar nada no banco:**
+  `node robo-geocall/conferencia.js testar` — lê a referência e reenvia
+  um serviço que já existe; diz se o robô consegue ler e gravar.
+
+  **O que eu vi:** o teste (`node robo-geocall/teste_conferencia.js`,
+  40 verificações, vinte sabotagens acusadas — uma, "ensinar sem
+  conferência", passou calada na primeira vez porque havia duas travas
+  no caminho) e o dia 31/12 de ponta a ponta num Postgres + PostgREST de
+  verdade com o `conferir_lote`: 100 desconhecidos em 373 aceito, os
+  mesmos 100 em 333 recusado, e aceito depois de ensinar. **O que eu
+  NÃO vi: nada disso no banco dele** — em especial se a chave de
+  serviço pode gravar na `tss_familia` (o `testar` diz; faltando, é
+  `GRANT SELECT, INSERT ON tss_familia TO service_role;`). A carteira
+  voltou a ser gravada às 15:53 (308 serviços), vista pelo site.
+
+  **O que continua como estava, e eu sei:** (a) **relatório recusado
+  das 17h em diante ainda vira a FOTO do dia** (o passo 14 roda com as
+  linhas recusadas) — num arquivo torto de verdade a foto sairia torta;
+  não mexi, é pergunta para ele; (b) a importação manual não ensina (o
+  robô ensina na rodada seguinte); (c) ninguém chama a
+  `atualizar_tss_familia()`: nome novo fica `firme = false` para sempre
+  e não entra na regra da família trocada; (d) a batida diz só
+  "terminou com erro (codigo 1)" — o motivo da recusa está no log, no
+  Telegram e na tarja vermelha do site.
 
 ## Famílias
 
@@ -2782,6 +2949,13 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   depois (o desenho das ruas do Mapa, a malha do Sugerir) se o nome do
   arquivo mudou na versão nova; o aviso encurta esse tempo, não o zera.
 
+  **TODA PUBLICAÇÃO VIRA "VERSÃO NOVA", ATÉ A QUE SÓ MEXE NUM TEXTO.**
+  O número é a hora da montagem, e a Vercel monta o site de novo a
+  cada envio para o `main` — inclusive quando só o `CLAUDE.md` mudou.
+  Mandar só anotação faz o aviso aparecer para todo mundo (e a TV
+  recarregar) sem nada ter mudado no site. **Anotação sozinha espera a
+  próxima publicação de verdade**, ou vai avisada a ele.
+
   **Escolhas minhas:** a faixa embaixo, no meio; os
   5 minutos; a hora do "Depois"; os 8 segundos da TV.
 
@@ -2799,6 +2973,12 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   `/versao.json` guardado de antes (cache), o aviso atrasa; o pedido
   vai com `no-store` e um número na ponta para evitar isso, mas eu não
   medi lá.
+
+  **O `/versao.json` ESTÁ NO AR (visto às 19:46 de 30/12/2026, colado
+  por ele):** `"versao": "1798662655891"`, feita às 17:30:55 — oito
+  segundos depois do commit `5f1bdc0`. A Vercel montou e publicou.
+  **O que continua sem ser visto: a faixa aparecendo de verdade**, que
+  só acontece na próxima publicação, e a TV recarregando sozinha.
 
 ## Saúde do banco e cópia de segurança
 
@@ -2877,7 +3057,8 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   cópia para outro lugar. Decisão dele quando chegar.
 
   **SE A CÓPIA PARAR, SÓ O ADMINISTRADOR É AVISADO.** Ela bate o ponto
-  como os robôs (`robo_batida`, robô `copia`, 3 dias de tolerância). No
+  como os robôs (`robo_batida`, robô `copia`; a tolerância eram 3 dias
+  e desde 01/01/2027 são 54 horas — ver "OS TRÊS CONSERTOS", abaixo). No
   site (`SO_ADMIN` e `paradosPara`, no `src/robos.js`): quem não é admin
   não vê faixa nenhuma por causa dela, o admin vê uma linha à parte
   dizendo que o site funciona normalmente, e a TV não a conta. **Robô
@@ -2899,9 +3080,191 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   das escolhas abaixo. Voltar atrás no site é desfazer o commit (o
   anterior é o `fddc080`); nos robôs, `copia_agendar.sh parar`.
 
-  **Escolhas minhas, ele ainda não viu:** fotos toda noite e banco por
-  semana; quantas cópias ficam; os 5 GB de reserva; os 3 dias antes do
-  aviso; e guardar só na nuvem (são dois lugares, Supabase e nuvem — um
+  **LIGADA EM 30/12/2026, 17:40, e o TESTE passou no Supabase de
+  verdade.** Ele rodou o `copia_agendar.sh` na nuvem: o `pg_dump` 17
+  está instalado, a `copia_leitor` entrou pelo Session pooler
+  (`aws-0-us-east-2`, porta 5432), o teste leu o banco (714,6 MB) e a
+  lista das fotos (22.004, 1.842,5 MB) e baixou a foto de teste. **O
+  disco da nuvem tem 92 GB livres** — as fotos cabem por anos, o aviso
+  dos 5 GB está longe. A agenda das 03:05 ficou gravada e a primeira
+  rodada começou em segundo plano. **O que AINDA não vi: essa primeira
+  rodada terminar** — o `pg_dump` do banco inteiro (o teste só lê
+  tamanhos e listas; esquema que a conta não consiga copiar só aparece
+  aqui), a conferência da cópia e as 22 mil fotos. Só o
+  `copia_agendar.sh ver` com uma rodada boa fecha isso.
+
+  **A PRIMEIRA RODADA TERMINOU BEM (visto às 19:40, pelo `ver` que ele
+  colou): `FIM ✓ cópia de segurança em dia`.** O banco inteiro foi
+  copiado e passou na conferência — `banco_2026-12-30.dump`, **46,2 MB**
+  (os 714,6 MB do banco, compactados), com 240.942 linhas na
+  `execucao`. As **22.004 fotos baixaram, nenhuma faltou** (1.842,5 MB).
+  Nenhum esquema precisou ser tirado (`COPIA_SEM_ESQUEMAS` ficou vazio)
+  e nenhuma cópia saiu suspeita. Sobraram 90 GB de disco. **O `ver` diz
+  "Fotos guardadas: 1.909 MB" contra 1.842,5 MB baixados e isso não é
+  foto a mais:** ele mede o espaço ocupado no disco (`du`), que
+  arredonda cada arquivo para cima. **Quanto a rodada levou eu não
+  sei** — o `ver` mostra só a hora em que começou (17:39); menos de
+  duas horas. **O que continua sem ser visto:** a rodada das 03:05
+  rodando sozinha pela agenda (esta foi disparada pelo `ligar`), a
+  segunda cópia do banco daqui a 7 dias com a comparação contra a
+  primeira, e voltar uma cópia para dentro de um projeto do Supabase.
+
+  **No painel novo do Supabase o Session pooler fica em Connect → aba
+  "Direct" (Connection string) → método "Session pooler"** — eu tinha
+  mandado procurar direto em "Connect" e ele não achou. O endereço vem
+  com `[YOUR-DATABASE-PASSWORD]`; o preparo aceita assim.
+
+  **A senha da `copia_leitor` foi colada na conversa** (ele colou a
+  tela do preparo, que traz o SQL com ela). É a conta que só lê;
+  recomendei trocar com `copia_agendar.sh senha` depois da primeira
+  rodada. **ELE DECIDIU NÃO TROCAR** *(Bryan, 30/12/2026, 19:44: "não
+  quero trocar a senha não, pode deixar assim")* — não voltar a
+  insistir; se um dia quiser, o comando é o mesmo. **O preparo imprime a senha na mesma tela em que pede para
+  colar o SQL — quem cola a tela para pedir ajuda cola a senha junto;**
+  vale o preparo avisar isso em cima do SQL.
+
+  **AS DUAS PRIMEIRAS RODADAS SOZINHAS FALHARAM (31/12 e 01/01, 03:05),
+  E EU NÃO SEI AINDA POR QUÊ.** *(Bryan, 01/01/2027, 09:58, só com a
+  print do quadro de robôs do Admin.)* O erro das duas: `password
+  authentication failed for user "copia_leitor"`, vindo do pooler do
+  Supabase — a mesma senha, o mesmo arquivo e o mesmo programa que
+  funcionaram em 30/12 (17:40 o teste, 19:33 o fim da primeira rodada).
+  O caminho da agenda e o do `ligar` são o mesmo `copia_cron.sh`; a
+  senha é só letras e números; o `copia.env` só é reescrito pelo
+  `preparar`. **O site dizia "em dia" porque a tolerância é de 3 dias**
+  — o aviso só acenderia em 02/01 à noite; quem mostrou foi a coluna
+  "última tentativa" do quadro. As fotos de 31/12 e 01/01 ficaram sem
+  cópia até a rodada seguinte que passar.
+
+  Duas causas possíveis: (1) **o pooler recusa a senha certa** — a
+  documentação do Supabase ("FATAL: Password authentication failed" e
+  "…after rotating database password", lidas em 01/01/2027) diz que o
+  pooler compartilhado guarda por um tempo a conferência de senha de
+  cada conta e manda "retry with bounded retries"; ela fala disso logo
+  depois de TROCAR a senha, não de madrugada, então é suspeita, não
+  diagnóstico; (2) **a senha do banco não é mais a do `copia.env`**
+  (alguém rodou de novo o SQL de uma tela antiga, ou o preparo).
+
+  O que mudou (commit `994be21` dos robôs): **a rodada insiste quando o
+  erro é de senha** — até 4 tentativas, 20 s entre elas
+  (`comTentativas`, no `comum/copia.js`); erro de rede continua falhando
+  na hora. O limite existe porque 10 recusas em 150 s fazem o pooler
+  bloquear o endereço por 2 minutos (documentação deles). **O registro
+  diz qual das duas causas foi:** "recusou a senha N vez(es) e aceitou
+  a MESMA senha na Nª tentativa" é a (1); "recusou … em 4 tentativas …
+  refaça: copia_agendar.sh senha" é a (2). O teste de conexão do
+  preparo passou a ser uma chamada só (quem insiste é o programa), e o
+  preparo avisa, em cima do SQL, para não copiar aquela parte da tela.
+  Teste: seção 9b do `teste_copia.js` (com um `psql` de mentira que
+  recusa as N primeiras vezes), dez sabotagens acusadas, e o ensaio
+  inteiro no Postgres local passando. **Não vi: nada disso no Supabase.**
+
+  **RODADO POR ELE EM 01/01/2027, 13:34, COM A VERSÃO QUE INSISTE: O
+  SUPABASE RECUSOU A SENHA NAS 4 TENTATIVAS, ao longo de 60 s.** É a
+  causa (2): a senha guardada na nuvem não é a que o banco aceita. A
+  (1) fica descartada — a documentação do Supabase ("Managing existing
+  sessions and pooler caching after database password rotation", lida
+  no mesmo dia) diz que a entrada compartilhada refaz a conferência da
+  senha a cada tentativa de entrar, e em até 15 s com movimento; quatro
+  tentativas em um minuto passariam. **COMO as duas ficaram diferentes
+  eu NÃO SEI:** nada nosso troca a senha depois do preparo (o
+  `copia.env` só é escrito pelo `preparar`; o SQL da conta só roda
+  quando ele cola). A data do `copia.env` diz de que lado mudou: igual
+  à do preparo (30/12, 17:3x) = mudou no banco; mais nova = alguém
+  refez o preparo na nuvem sem rodar o SQL. **Olhar a data ANTES de
+  refazer a senha** — o preparo guarda o arquivo antigo com `cp`, que
+  troca a data. O conserto é `copia_agendar.sh senha` (pede de novo o
+  endereço do Session pooler; aceita
+  `postgresql://postgres.<ref>:[YOUR-PASSWORD]@aws-0-us-east-2.pooler.supabase.com:5432/postgres`).
+  **Se voltar a falhar com a senha recém-feita, a causa é do lado do
+  Supabase e o caminho da cópia tem de mudar.** E ficou à vista um
+  buraco do aviso: duas noites de falha não acenderam nada (tolerância
+  de 3 dias); quem mostrou foi a coluna "última tentativa" do Admin.
+
+  **A CAUSA, VISTA ÀS 17:50 DE 01/01/2027: O PREPARO DA SENHA FOI
+  RODADO DE NOVO EM 30/12 ÀS 19:43 E O SQL NÃO FOI COLADO.** A data do
+  `copia.env` (lida antes de refazer) era 30/12 19:43, com um
+  `copia.env.bak-2026-12-301943` ao lado — um minuto antes de ele
+  dizer "não quero trocar a senha não". **O defeito é do script, e é
+  meu:** o `preparar` sorteia a senha e a grava no `copia.env` ANTES de
+  o SQL ser rodado; quem desiste no meio deixa a nuvem com uma senha
+  que o banco nunca recebeu, e nada avisa até as 03:05. O conserto
+  está abaixo ("OS TRÊS CONSERTOS"). **Ele refez a senha às
+  17:3x e a cópia voltou:** `FIM ✓`, 161 fotos baixadas (39,7 MB),
+  nenhuma faltou — as de 31/12 e 01/01 estão copiadas. E o log trouxe
+  "recusou a senha 1 vez e aceitou a MESMA senha na 2ª tentativa": é o
+  caso da documentação (logo depois de TROCAR a senha a entrada
+  compartilhada ainda recusa por alguns segundos), e a insistência do
+  `994be21` fez o trabalho dela no Supabase de verdade. **O que
+  continua sem ser visto: uma rodada das 03:05 passando sozinha** (a de
+  02/01 é a primeira que pode) e o quadro do Admin voltando a mostrar
+  rodada boa.
+
+  **OS TRÊS CONSERTOS (01/01/2027, 18:16).** *(Bryan, lidas as três
+  propostas — senha só troca depois de aceita, aviso mais cedo, e
+  publicar o "JWT expired" do quadro dos robôs: "Faz".)* Os dois
+  primeiros são o commit `a33eca9` do repositório dos robôs (o anterior
+  é o `994be21`); o terceiro é do site. Não há SQL.
+
+  1. **A SENHA NOVA SÓ VALE DEPOIS DE O BANCO ACEITÁ-LA.** O preparo
+     (`copia_agendar.sh senha`, ou o `ligar` na primeira vez) sorteia a
+     senha e a deixa À ESPERA no `nuvem/copia.env.nova`. O
+     `copia.env`, que é a senha que está valendo, não é tocado. Depois
+     do Enter o teste prova a NOVA primeiro (`copia.js testar-nova`):
+     aceita, ela vira o `copia.env` e o arquivo de antes fica guardado
+     ao lado COM A DATA QUE TINHA (`promoverPendente`; foi a data do
+     arquivo que contou a história em 01/01, e um `cp` comum a apaga);
+     recusada, prova a de antes e diz "o SQL não foi rodado, nada
+     mudou". **E a rodada de toda noite prova a guardada primeiro; só
+     se ela for recusada tenta a que está à espera, e a adota se
+     entrar** — é o caso de o SQL ter sido rodado e a janela fechada
+     antes do Enter. A segunda da fila ganha só 2 tentativas: 4 + 2
+     fica longe das 10 recusas em 150 s que fazem o Supabase bloquear
+     o endereço. Erro de rede não prova a outra senha. O `senha`
+     mantém o endereço guardado com um Enter (não pede o Session
+     pooler de novo), e o `ver` avisa quando há senha à espera.
+     **As duas senhas nunca vão para o registro.**
+  2. **O AVISO DA CÓPIA VEM NA SEGUNDA NOITE RUIM, não depois de 3
+     dias.** A tolerância que a cópia manda na batida foi de 4.320 para
+     **3.240 minutos (54 h)** — `TOLERANCIA`, no `nuvem/copia_cron.sh`.
+     A rodada é uma por noite, às 03:05: uma noite ruim cabe (entre
+     duas rodadas boas passam 48 h mais o que a rodada levar) e duas
+     acendem o aviso perto das 09h da segunda manhã. **A regra continua
+     no banco, num lugar só** (`atrasado`): o site e o vigia do
+     Telegram seguem sozinhos, e o aviso continua só para o
+     administrador (`SO_ADMIN`). Não mexi no site para isso. **O número
+     novo só chega ao banco na primeira rodada depois de ele atualizar
+     a nuvem** (cada batida, boa ou ruim, regrava a tolerância).
+     Baixar mais que ~50 h faria UMA noite ruim acusar; o teste trava
+     os dois lados.
+  3. **O "JWT expired" do quadro dos robôs foi publicado** (ver "Robô
+     parado avisa", no começo deste arquivo) — sozinho: a camada das
+     pessoas no mapa continua fora (`Mapa.jsx`, `equipesMapa.js`, o
+     `rastreio`), e a linha do `App.jsx` que a liga também.
+
+  **O `.gitignore` dos robôs NÃO cobria o arquivo à espera nem as
+  guardas** (`copia.env.nova`, `copia.env.bak-…`: a regra era `*.env`,
+  e nenhum dos dois termina assim). As guardas já existiam na nuvem
+  desde 30/12, fora do Git só porque ninguém as adicionou. Entrou a
+  linha `nuvem/copia.env*` no mesmo commit.
+
+  **O que eu vi e o que não vi.** Vi: as contas e a rodada com um
+  `psql` de mentira que só aceita UMA senha (seção 9c do
+  `teste_copia.js`, vista falhar antes); o script de verdade de ponta a
+  ponta com banco de mentira (9c2: primeira vez, SQL não rodado, SQL
+  rodado depois, caminho feliz, `ver`); o `ligar` com agenda de
+  mentira; dezenove sabotagens, todas acusadas — entre elas "o preparo
+  grava direto no copia.env", que é o defeito de 30/12 (acusou 6); e o
+  ensaio inteiro da cópia no Postgres local passando. **Não vi: nada
+  disso na nuvem nem no Supabase** — em especial uma troca de senha de
+  verdade pelo caminho novo (a próxima vez que ele rodar o `senha`) e
+  o aviso acendendo na segunda manhã (só acontece se a cópia falhar
+  duas noites).
+
+  **Escolhas minhas, ele ainda não viu:** as 54 horas; a rodada da
+  noite adotar sozinha a senha à espera; o `senha` manter o endereço
+  com um Enter; fotos toda noite e banco por
+  semana; quantas cópias ficam; os 5 GB de reserva; e guardar só na nuvem (são dois lugares, Supabase e nuvem — um
   terceiro, como o Google Drive, eu não fiz).
 
   **O QUE EU VI E O QUE NÃO VI.** Vi: as contas (38 verificações) e o
@@ -2926,7 +3289,7 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   **voltar uma cópia para dentro de um projeto do Supabase**, que nunca
   foi ensaiado. O ensaio foi em Postgres 16; o banco dele é 17.
 
-## Equipes no mapa em tempo real (ideia dele, nada feito)
+## Equipes no mapa em tempo real (piloto: receptor e camada do mapa escritos, nada no ar)
 
 - **ELE QUER VER AS EQUIPES NO MAPA, "COMO O LIFE360".** *(Bryan,
   30/12/2026: "colocarmos no celular de todas as equipes o nosso
@@ -2950,7 +3313,153 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   então guarda-se pouco e apaga-se o antigo; e rastrear funcionário
   pede regra escrita e ciência de cada um, só no horário de trabalho —
   celular da empresa facilita, não dispensa. **Nada foi construído nem
-  testado num celular.**
+  testado num celular.** *(Isto era de 30/12 à tarde; o que veio depois
+  está abaixo.)*
+
+- **O PILOTO COMEÇA PELO CELULAR PESSOAL DELE** *(Bryan, 30/12/2026,
+  23:13: "vamos usar meu celular pessoal de teste, também é android")*.
+  A primeira etapa é só provar o caminho celular → banco; **o mapa no
+  site ainda não existe** e só vem depois de uma posição chegar.
+
+  **AS PEÇAS (escritas e testadas aqui; NÃO publicadas, NÃO rodadas no
+  banco dele):**
+  - `supabase/functions/rastreio/index.ts` — o RECEPTOR, uma função do
+    Supabase (Edge Function). É a primeira do projeto: quem a põe no ar
+    é ele, colando o arquivo no painel (Edge Functions → Deploy a new
+    function → Via Editor) e **desligando o "Verify JWT"** (o celular
+    não manda login). Mudou o arquivo, colar de novo: o painel não lê o
+    repositório. Abrir o endereço dela no navegador responde se a chave
+    e o banco estão ligados (`"banco":"ok"`), e diz qual dos dois falta.
+  - `sql/rastreio.sql` — `rastreio_aparelho`, `rastreio_posicao`,
+    `rastreio_bruto` (os últimos 200 envios como chegaram, sem o
+    código) e as rotinas. **Gravar é só da chave de serviço**
+    (`rastreio_receber`); **ler é só de administrador**
+    (`rastreio_agora`, `rastreio_trajeto`, `rastreio_ver`). As três
+    tabelas são fechadas a toda conta. Guarda 30 dias.
+  - `scripts/teste_rastreio.mjs` — o receptor sem Supabase (71
+    verificações; entra sozinho no `npm test`).
+
+  **POR QUE FUNÇÃO DO SUPABASE, e não o banco direto nem a Vercel.**
+  O banco direto (PostgREST) é rígido demais: ele casa o envio com os
+  nomes dos argumentos, e o aplicativo mudou de formato duas vezes em
+  18 meses. A Vercel (onde já mora o `api/ouvidoria.js`) serviria, mas
+  40 celulares a um envio por minuto são ~600 mil chamadas por mês, e o
+  plano de lá eu não sei; o Supabase Pro inclui 2 milhões. E na função
+  a chave de serviço já vem do próprio Supabase: **nenhuma rotina nova
+  fica aberta ao anônimo e nenhuma chave é copiada à mão.**
+
+  **O CÓDIGO DO APARELHO É A SENHA DELE.** 12 letras e números, criado
+  por `rastreio_novo_aparelho('nome')`, mostrado UMA vez; no banco fica
+  só o embaralhado (sha256). Vai no campo "Device identifier" do
+  aplicativo. Chamar de novo com o mesmo nome TROCA o código (o antigo
+  para de valer) — é a saída para código perdido ou celular trocado.
+  O `rastreio_bruto` e o log nunca guardam o código (`mascarar`).
+  **Rodar o `rastreio.sql` de novo não troca código nenhum.**
+
+  **O APLICATIVO É O TRACCAR CLIENT, MAS O RECEPTOR NÃO DEPENDE DELE.**
+  Pesquisado em 30/12/2026 (fórum do Traccar): até a versão 8 ele
+  mandava os dados na consulta do endereço; a 9 (2025) passou a mandar
+  JSON (`{location:{timestamp, coords{...}, battery{...}}, device_id}`,
+  velocidade em m/s, bateria de 0 a 1); a 10 (fim de 2026) é outra
+  reescrita, e um relato diz que voltou à consulta. **Eu não sei o que
+  a versão da loja manda hoje** — por isso o receptor aceita os dois,
+  mais OwnTracks e JSON plano (GPSLogger), e guarda o envio cru. Há
+  relatos de o Android matar o serviço do aplicativo depois de parado
+  (Xiaomi); se acontecer no celular dele, o plano B é outro aplicativo,
+  sem mexer no nosso lado.
+
+  **UNIDADES, que cada formato manda diferente:** o banco guarda
+  velocidade em m/s e bateria de 0 a 100. Traccar 9: m/s e 0–1.
+  Protocolo antigo: `speed` em NÓS. OwnTracks: km/h. Ponto com hora no
+  futuro (mais de 10 min) ou com mais de 7 dias é recusado; zero-zero
+  também; o mesmo ponto reenviado não entra duas vezes (a chave é
+  aparelho + hora).
+
+  **O que eu vi e o que não vi.** Vi: o receptor (71 verificações, dez
+  sabotagens — nove acusadas; a décima, "banco fora vira 200", não
+  muda o resultado porque há uma segunda trava logo abaixo); o SQL num
+  Postgres local com 18 sabotagens, todas recusadas sem deixar nada; e
+  **o caminho inteiro de mentira** — o mesmo arquivo rodando no Deno
+  2.9, um PostgREST 13 de verdade e o Postgres: envio em cada formato
+  gravado, repetido reconhecido, código errado 403, e o anônimo barrado
+  nas rotinas e nas tabelas. **Não vi: nada disso no Supabase** — o
+  painel (os passos vêm da documentação, lida em 30/12), se a função
+  recebe `SUPABASE_SERVICE_ROLE_KEY` (ela também tenta a
+  `SUPABASE_SECRET_KEYS`), o que o Traccar da loja manda, e se o
+  celular dele continua mandando com a tela apagada. O `auth.uid()` do
+  meu banco de teste quebrava com a variável vazia (o do Supabase tem
+  `nullif`); corrigi o de teste, não o arquivo.
+
+  **A PRIMEIRA RODADA DELE FALHOU, E O DEFEITO ERA DO ENSAIO, NÃO DA
+  ROTINA (31/12/2026, 00:01).** O ensaio grava dois pontos, de "há 3
+  minutos" e "há 2 minutos", e exigia ao menos um "de hoje"; rodado um
+  minuto depois da meia-noite, os dois eram de 30/12 e a rotina, certa,
+  respondia zero. Eu tinha previsto um ponto de cada lado da meia-noite
+  (`IN (1, 2)`) e não os dois antes. Nada ficou criado no banco dele (o
+  arquivo é uma transação só). O conserto: o que se espera é CONTADO no
+  próprio ensaio, pelo dia de São Paulo de cada ponto, e a conta é
+  exata. E o ensaio ganhou um ponto fixo do FIM DE ONTEM (23:59:30 de
+  São Paulo, que já é "hoje" em UTC), mais o trajeto conferido dia a dia
+  (a véspera e o dia seguinte têm de vir vazios) — porque, de dia, com
+  os dois pontos em "hoje", uma rotina que contasse tudo ou usasse o dia
+  de Londres passava calada; e o trajeto sem o fim do dia passava a
+  qualquer hora. Reproduzido aqui deslocando os pontos (os dois ontem,
+  um de cada lado, os dois hoje): seis sabotagens da conta do dia, todas
+  acusadas nos três cenários, e as 18 antigas continuam recusadas.
+  **Ensaio que grava "há N minutos" e depois pergunta "de hoje" depende
+  da hora em que é rodado — todo ensaio com data precisa de um caso de
+  cada lado da meia-noite, montado, não esperado.**
+
+  **A ÚNICA FUNÇÃO, POR ENQUANTO, É MOSTRAR NO MAPA ONDE CADA CELULAR
+  ESTÁ.** *(Bryan, 31/12/2026, 00:28: "não quero nada demais, quero
+  apenas que mostre no nosso mapa onde estão as pessoas com o app no
+  celular, é muito complicado isso? por enquanto essa será a única
+  função".)* Eu vinha falando em trajeto do dia e ia esperar a primeira
+  posição chegar para começar o mapa; ele quer o ponto no mapa e mais
+  nada. **Não acrescentar trajeto, histórico, alerta nem relatório sem
+  ele pedir** — a `rastreio_trajeto` existe no banco e a tela não a
+  usa.
+
+  **A CAMADA ESTÁ ESCRITA (não publicada):** na aba Mapa, cada celular
+  é um ponto azul com aro branco e o nome ao lado, maior que o ponto de
+  um serviço, e um painel "Pessoas" em cima da coluna da direita com
+  cada um, há quanto tempo mandou e a hora ("há 2 min · 00:33"), um
+  link "Maps ↗" e a caixinha "no mapa" (`mapa-pessoas`). Clicar no nome
+  leva o mapa até a pessoa. A conta é o `src/equipesMapa.js` (roda
+  sozinha: `node scripts/teste_equipes_mapa.mjs`); a tela está no
+  `Mapa.jsx` (`lerEquipes`, `data-pessoas`).
+  - **Só administrador**, e a trava é do banco (`rastreio_agora`); o
+    site nem pergunta para outra conta. Se ele quiser que o Walber ou o
+    Yuri vejam, é caixinha nova + mexer na rotina.
+  - **Pergunta de 30 em 30 segundos**, por GET, só com a aba à vista. O
+    relógio dos "há N min" é o do BANCO, não o do computador.
+  - **Até 10 minutos é "ao vivo"; até uma hora o ponto fica apagado;
+    depois é "sem sinal"** (`AO_VIVO_MIN`, `SEM_SINAL_MIN`). Números
+    meus: eu não sei de quanto em quanto o aplicativo manda.
+  - **Quem está FORA do desenho do polo não ganha ponto, mas fica na
+    lista** ("fora da área do mapa"), com o link do Google Maps — o
+    celular de teste pode estar na casa dele. Quem nunca mandou aparece
+    como "ainda não mandou posição".
+  - **Sem o SQL, sem permissão ou sem aparelho cadastrado o mapa fica
+    como era**, e o site pergunta uma vez só. **Falha de leitura não
+    apaga ninguém:** os pontos da última leitura ficam e o painel diz
+    que não conseguiu ler.
+  - **Só na aba Mapa.** Na TV e nas outras telas não aparece.
+
+  Conferido: a conta (37 verificações; sabotada de três jeitos, acusou
+  8) e a tela num navegador com banco de mentira
+  (`teste_equipes_mapa.js`, sete cenários; seis sabotagens — conta
+  comum perguntando, falha apagando as pessoas, insistir sem a rotina,
+  ponto sem tamanho de tela, desenhar quem está fora do polo —, todas
+  acusadas). **Não vi: uma posição de verdade no mapa.** Se o ponto
+  cair deslocado, o suspeito é o GPS do celular (a precisão aparece
+  passando o mouse), não a projeção — é a mesma dos pinos dos serviços.
+
+  **O QUE FALTA, na ordem:** (1) ele rodar o SQL, pôr a função no ar e
+  configurar o aplicativo; (2) olhar `SELECT * FROM rastreio_ver();` e,
+  se vier vazio, o `rastreio_bruto`; (3) publicar a camada do mapa, quando ele
+  mandar; (4) regra escrita e ciência das equipes antes de qualquer
+  celular que não seja o dele.
 
 ## Robôs
 
@@ -3183,6 +3692,52 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   pendente das 00:50 ocupou as 80. Para ler o log do orquestrador,
   primeiro as linhas dele (`grep -E 'iniciando|concluido|terminou com
   erro|ENCERRADO'`), depois a janela do robô que falhou.
+
+- **O ÚLTIMO DIA DE CADA MÊS NUNCA ENTRAVA SOZINHO NAS EXECUÇÕES, E NO
+  DIA 1 O ROBÔ FALHAVA** (01/01/2027). *(Bryan, 08:41, só com a print da
+  faixa: "EXECUCOES: sem rodada boa há 32 h 04 (última: 31/12 00:36) —
+  está tentando e falhando (1 vez seguida)".)* O robô roda às 00:30 e
+  pedia "do dia 1 até hoje": na rodada do dia 31 o dia 31 ainda não
+  tinha acontecido, e na do dia 1 o pedido era "01/01 a 01/01" — o mês
+  novo com meia hora de vida. O trabalho do último dia do mês só
+  entrava se alguém rodasse o `PUXAR_MES_PASSADO` à mão. **Isso vale
+  para todo mês desde outubro; eu não sei em quais o fechamento foi
+  rodado à mão.**
+
+  O conserto (`robo-execucoes/periodo.js`, commit `5218563` dos robôs; teste
+  `node robo-execucoes/teste_periodo.js`, dez sabotagens acusadas — uma
+  passou calada na primeira vez, por o teste não ter como falhar): **do
+  dia 1 ao dia 5 o pedido são os últimos 31 dias, contando hoje**; do
+  dia 6 em diante, o mês corrente, como sempre. São 31 dias e não
+  "desde o dia 1 do mês passado" de propósito: é o tamanho do pedido do
+  fim de um mês longo, que o GEOCALL já entrega; pedido de 36 dias eu
+  nunca vi passar. Os cinco dias e os 31 são escolha minha. O que é
+  pedido por extenso (`--dias`, `--mes-passado`, datas,
+  `dias_execucoes`) não mudou.
+
+  **O que eu NÃO vi: o log da rodada que falhou** — a linha do erro de
+  00:30 de 01/01 eu deduzi pelo período, não li.
+
+  **PROVADO NO GEOCALL em 01/01/2027, 08:47 a 08:55, rodado por ele à
+  mão na nuvem** (`nuvem/rodar.sh execucoes`): o log abriu com "Começo
+  de mês: pedindo os últimos 31 dias (02/12/2026 a 01/01/2027)"; o
+  GEOCALL anunciou 12.108 ordens e o arquivo trouxe as 12.108 (11.250
+  baixas + 858 repetidas no mesmo dia); 6,0 MB, gerado em ~4,5 min; a
+  primeira entrega veio sem o fim do arquivo e a segunda fechou (o
+  `baixarAteFechar` de 15/12 fazendo o trabalho dele); as quatro abas
+  gravadas; 8,8 min no total. **A produção do período foi de 6.216 para
+  6.335 (+119) — é o dia 31/12 entrando.** Uma baixa que não veio mais
+  foi removida. O aviso "a produção mudou N" NÃO gritou: 119 é menos
+  de 10% — eu tinha previsto o alarme, errado.
+
+  **Dois tempos que cresceram, vistos nesse log:** refazer as
+  reincidências levou 16,8 s e refazer a série da produção 25,2 s (em
+  21/12 a view levava ~12 s). Os dois têm 120 s de limite, mas a série
+  dobrou em dez dias — vale olhar de novo antes de virar problema.
+
+  **O que continua sem ser visto:** a rodada das 00:30 rodando SOZINHA
+  com o pedido novo (a de 02/01 é a primeira), e por que exatamente a
+  de 01/01 falhou.
 
 - **O export de execuções tem QUATRO abas, e quem decide isso é a
   seção "Composição" da Busca Execução.** Marcadas as três caixas

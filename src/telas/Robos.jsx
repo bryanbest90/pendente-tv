@@ -2,7 +2,7 @@
    Robos.jsx — o aviso de robô parado: a faixa de cima e o quadro do Admin.
    O que é usado por mais de uma tela mora no src/nucleo.jsx.
    ════════════════════════════════════════════════════════════ */
-import { useState, useCallback, useEffect } from "react";
+import { useState, useCallback, useEffect, useRef } from "react";
 import { lerRobos, paradosPara, SO_ADMIN, fraseDoRobo, duracaoRobo, horaRobo } from "../robos.js";
 import { FONTE_UI, C } from "../nucleo.jsx";
 
@@ -15,10 +15,19 @@ import { FONTE_UI, C } from "../nucleo.jsx";
    número da tela está velho. Sem o SQL no banco não há faixa nem erro.
    Falha de leitura NÃO vira aviso de robô parado: "não consegui
    perguntar" não é "o robô parou". */
-export function useRobos(ativo){
+/* A SESSÃO É RENOVADA ANTES DE LER (01/01/2027). O token do Supabase
+   dura uma hora; esta leitura ia com o que estivesse guardado e, vencido,
+   o quadro do Admin mostrava "Não consegui ler agora (401 … JWT expired)"
+   — e a faixa de robô parado ficava cega até outra leitura do site
+   renovar a sessão. `antes` é o `tokenValido` do App: renova se falta
+   menos de um minuto e devolve false se a sessão acabou de vez (aí quem
+   fala é o App, mandando para o login). */
+export function useRobos(ativo,antes){
   const [est,setEst]=useState({robos:[],lido:false,ausente:false,erro:""});
+  const antesRef=useRef(antes); antesRef.current=antes;
   const ler=useCallback(async()=>{
     try{
+      if(antesRef.current&&!(await antesRef.current())) return;
       const r=await lerRobos();
       setEst(r.ausente?{robos:[],lido:true,ausente:true,erro:""}:{robos:r.robos,lido:true,ausente:false,erro:""});
     }catch(e){ setEst(a=>({...a,erro:e.message||String(e)})); }
