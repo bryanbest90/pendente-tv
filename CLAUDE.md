@@ -3192,7 +3192,47 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   "pode publicar se você acha que essa publicação já vai melhorar em
   algo")* — a abertura, a página parada, os pedaços e as quatro abas
   que pedem junto. Sem as "pessoas no mapa". Não há SQL. Voltar atrás
-  é desfazer o commit (o anterior é o `9c1f8a0`).
+  é desfazer o commit (o anterior é o `9c1f8a0`). **Foi às 14:45,
+  commit `c5fb682`** (`/versao.json` visto com 17:45:03 UTC); antes de
+  enviar, o teste inteiro rodou na árvore EXATA do commit: 42 de 42.
+
+  **MEDIDO DE NOVO DEPOIS DE PUBLICAR, no mesmo Chrome dele (~15h):**
+
+  | Onde | Antes | Depois |
+  |---|---|---|
+  | Abrir (até a carteira na tela) | ~5 s | **~1,5 s** |
+  | Pedidos da abertura | 56, o último aos 7,5 s | 28, o último aos 2,2 s |
+  | Cadastro | 1,6 s | 0,7 s |
+  | Itinerário | 2,5 s | 1,1 s |
+  | Etiquetas | 2,4 s | 1,0 s |
+  | Carteira | 1,6 s | ~1,0 s |
+  | Produção | 3,4–4,6 s | 3,2 s |
+  | IDG | 14 s | igual (é do banco — abaixo) |
+
+  A observação das vistorias virou UM pedido, como previsto. **A
+  Produção quase não melhorou, e a causa é minha:** pedir o TOTAL de
+  linhas (`count=exact`) numa VIEW custa caro — a primeira página da
+  `v_carteira_foto` levou 1.476 ms contra ~450 das outras. Eu tinha
+  escrito aqui mesmo "o `lerTabela` é só para tabela ou view leve" e
+  medido só o tempo das páginas, não o do total.
+
+- **LEITURA QUE JÁ FOI FEITA UMA VEZ NÃO PERGUNTA O TOTAL DE NOVO**
+  (`lerTabela(url,cab,{lembrar,aoPrimeira})`, 02/01/2027, feito depois
+  da medida acima). Com `lembrar:"foto"` o navegador guarda quantas
+  linhas vieram da última vez (`pt-linhas-foto`); na visita seguinte
+  TODAS as páginas saem juntas, inclusive a primeira, sem pedir o
+  total (até 8 juntas, teto de 60 páginas). Página pedida a mais volta
+  vazia; se todas vierem cheias, a leitura continua em fila até o fim
+  — nunca volta tabela pela metade. Na primeira visita do navegador é
+  o caminho do total, como antes. E **a série do gráfico da Produção é
+  pedida assim que a PRIMEIRA página da foto chega** (`aoPrimeira`: o
+  piso da série é o primeiro dia da foto, que está na primeira
+  página), em vez de esperar a foto inteira; se o piso final for
+  outro, pede de novo. Grupo 9 do `teste_paginas.mjs` (falhou em 2
+  antes) e o cenário P do `teste_abas_juntas.js` (sabotado sem o
+  `lembrar`: acusou 3). **O que eu espero e NÃO medi: Produção perto
+  de 1,5 s.** Só vale para a foto da Produção; as outras leituras do
+  `lerTabela` são de tabela, onde o total é barato.
 
 - **O QUE EU VI E O QUE NÃO VI.** Vi: o teste único inteiro (44 de
   44 de manhã; 45 de 45 às 14:05, com o `teste_abas_juntas.js`), com três testes novos (`teste_paginas.mjs`,
@@ -3202,6 +3242,121 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   do vistoriador.** O que mais merece olho depois de publicar: o
   gráfico chegando no lugar guardado (primeira abertura: a altura é de
   reserva, 470), o pulso das Notas, e a TV.
+
+## IDG — a conta sai pronta (02/01/2027)
+
+- **A ABA IDG LÊ UMA TABELA QUE O ROBÔ DE EXECUÇÕES REFAZ TODA NOITE**
+  (`sql/idg_pronta.sql`). É o conserto da lentidão de verdade medida
+  em 02/01 (14 s para abrir; `idg_periodo` 8,3 s → cortada → 4,1 s), e
+  o molde é o da Produção (`producao_pronta.sql`):
+  - `idg_pronta`: cópia da `v_idg` VIVA, coluna por coluna (`CREATE
+    TABLE … AS SELECT * FROM v_idg WITH NO DATA` — o arquivo não
+    escreve a lista de colunas, então serve à view que estiver no
+    banco). **Nenhuma regra do IDG foi copiada.**
+  - `idg_refazer()`: só a chave de serviço; 120 s de limite próprio;
+    `DELETE … WHERE true` + `INSERT … SELECT * FROM v_idg`; recusa
+    trocar tabela cheia por vazia.
+  - `idg_periodo(p_ini, p_fim)`: a MESMA que o site já chamava, mesma
+    resposta e mesma ordem. Lê a tabela quando ela está valendo; senão
+    a `v_idg_seguro`, como antes.
+  - `idg_pronta_estado()`: de quando é a tabela e se está valendo —
+    é o que a aba escreve no canto ("Conta feita às 00:34 de 02/01").
+
+  **A TRAVA DO `pode_idg` CONTINUA NO BANCO, agora em dois lugares que
+  têm de andar juntos:** a `v_idg_seguro` (como sempre) e a `ve_idg()`
+  (a mesma pergunta numa função), que a regra de leitura da tabela, a
+  `idg_periodo` e a `idg_pronta_estado` consultam. Quem não tem a
+  caixinha enxerga 0 linhas da tabela, recebe `[]` da função e nulo do
+  estado. **Mudando quem vê o IDG, mudar as duas.**
+
+  **TABELA VELHA NÃO É USADA: ela vale por 36 HORAS depois de refeita**
+  (`idg_pronta_vale()`, a regra num lugar só). Mais velha, ou vazia, a
+  função volta a ler a view — devagar e certa. É o que faz a ordem não
+  importar: rodar o SQL sem atualizar os robôs não congela o IDG, só o
+  deixa rápido por 36 horas. E nesse caso a aba DIZ, em âmbar ("a conta
+  pronta é de … e o robô não a refez — a aba está lendo direto do
+  banco, mais devagar"): plano B que não fala esconde plano A quebrado.
+  Uma noite de robô falhando = IDG lento a partir do meio-dia seguinte
+  (e a faixa de robô parado acende pelo caminho de sempre).
+
+  **QUEM REFAZ:** o `robo-execucoes`, no fim de cada rodada
+  (`comum/idg.js`, ao lado das Reincidências e da Produção). Função
+  ausente é uma linha no log; qualquer outra falha grita e a rodada
+  sai com código 1. **A régua (`isap_tss`) e as exceções
+  (`isap_excecao`) são mexidas à mão: quem mexer roda depois
+  `SELECT idg_refazer();`** — senão a aba mostra a conta antiga até a
+  madrugada. E se a `v_idg` ganhar ou perder coluna, rodar o
+  `idg_pronta.sql` de novo (ele recria a tabela; o robô, vendo o
+  formato diferente, manda fazer isso no log).
+
+  **O QUE A TABELA NÃO ACOMPANHA DURANTE O DIA, e eu sei:** execução
+  gravada fora do robô (o botão reserva de importar execuções do site
+  não chama o refazer) e hora de inserção (`os_entrada`) que chegue
+  depois da baixa — as duas entram na rodada da noite.
+
+  **A CONFERÊNCIA MORA NO ARQUIVO, que é uma transação só:** guarda o
+  que a conta de quem vê o IDG recebe pela VIEW (mês passado e este),
+  enche a tabela, compara tabela e view linha a linha nos dois
+  sentidos, troca a função e compara o que ela devolve com o "antes"
+  (os mesmos serviços, na mesma ordem); confere que quem vê enxerga a
+  tabela INTEIRA e quem não vê não enxerga nada; e ensaia a tabela de
+  37 horas (envelhece a marca, estraga a tabela de propósito, exige
+  que a resposta venha da view, refaz e devolve a marca). Falhando
+  qualquer uma, nada fica. No Postgres local (banco em UTC, a `v_idg`
+  e a `v_idg_seguro` VIVAS coladas do `diag_idg` dele, 40 mil
+  passagens, 29.725 serviços): **dezoito sabotagens, todas recusadas
+  sem deixar nada**; rodar de novo não muda nada; o desfazer volta à
+  view. **Uma sabotagem minha não valia na primeira vez** ("outra
+  ordem" num sub-SELECT que o `jsonb_agg … ORDER BY` reordenava); só
+  mexendo no `ORDER BY` do próprio agregado ela acusou.
+
+  **NO SITE** a única mudança é a linha "Conta feita às HH:MM de DD/MM"
+  no canto do cabeçalho da aba (`lerEstadoIdg`, `data-idg-conta`, no
+  `Idg.jsx`), na hora de SÃO PAULO. Banco sem o SQL, pergunta que
+  falhou ou resposta nula: não escreve nada. `teste_idg_pronta.js`
+  (cinco cenários; falhou em 6 antes; três sabotagens acusadas — hora
+  do computador, falha virando aviso, velha aparecendo como boa).
+
+  **ESCOLHAS MINHAS, ele não viu:** as 36 horas; a linha no canto e o
+  texto dela; e a tabela inteira refeita a cada rodada (não só o mês).
+
+  **RODADO POR ELE EM 02/01/2027, 15:19, E PASSOU NO BANCO DE VERDADE**
+  (as quatro linhas coladas por ele): a tabela tem **145.979 serviços,
+  iguais aos da `v_idg` linha a linha**; refazer levou **15,4 s** (o
+  limite é 120); de 01/12 a 02/01, como a conta que vê o IDG, 8.957
+  serviços, os mesmos da view e na mesma ordem — **pela view 10.578 ms,
+  pela tabela 1.124 ms na primeira vez e 522 ms na segunda**; conta sem
+  a caixinha enxerga 0 e recebe 0; e a tabela de 37 horas foi ignorada.
+  A view sozinha passou dos 8 s de novo (10,6 s), como de manhã.
+
+  **ELE PERGUNTOU SE PODE CONFIAR NO IDG** *("me preocupou você ter
+  dito que com 14s ele parou")*. O que os 14 s eram: ESPERA, não número
+  errado. O banco cortava o pedido aos 8 s e não devolvia NADA; o site
+  esperava 2 s e pedia de novo, e aí vinha a resposta inteira. A
+  `idg_periodo` devolve o período num pedido só — ou vem tudo ou não
+  vem nada; a tela nunca mostrou índice feito de meia resposta. E a
+  conferência acima comparou os 145.979 serviços um a um. **O que a
+  tabela NÃO muda é a diferença conhecida para o número da Sabesp**
+  (quem entra na conta — ver "IDG / ISAP": novembro, eles 81,51 e nós
+  ~85): isso é regra, não velocidade.
+
+  **PUBLICADO EM 02/01/2027, ~15h40** *(Bryan, colado o resultado:
+  "Pode publicar")* — no site, a linha "Conta feita às…" e a correção
+  da Produção (a leitura que não pergunta o total de novo); nos robôs,
+  o `comum/idg.js` chamado no fim da rodada de execuções. Sem as
+  "pessoas no mapa". Voltar atrás no site é desfazer o commit (o
+  anterior é o `c5fb682`); nos robôs, o anterior é o `a33eca9`; no
+  banco, o DESFAZER do fim do `idg_pronta.sql`.
+
+  **O QUE CONTINUA SEM SER VISTO:** a aba IDG abrindo de manhã cedo com
+  o banco frio (a medida que importa); a rodada das 00:30 refazendo a
+  tabela sozinha — a prova é a linha do canto da aba dizer "Conta feita
+  às 00:4x" do dia; e a Produção depois da correção (espero ~1,5 s, não
+  medi). **A tabela feita pelo SQL vale até ~03:20 de 04/01**: se a
+  nuvem não for atualizada (`git pull`) antes da rodada de 03/01 ou
+  04/01, a aba volta a ler a view e avisa em âmbar. **Enquanto o SQL
+  roda de novo (ele derruba e recria a tabela), quem abrir a aba IDG
+  naqueles segundos espera ou leva "o banco demorou".**
 
 ## Saúde do banco e cópia de segurança
 

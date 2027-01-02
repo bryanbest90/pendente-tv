@@ -175,9 +175,14 @@ function pisoDaSerie(foto,historico){
    2,5 a 3,8 s no banco de verdade, antes de a série do gráfico sequer
    ser pedida. Qualquer página que falhe é a foto inteira falhando (null),
    como antes. */
-async function fetchCarteiraFoto(token){
+async function fetchCarteiraFoto(token,aoPrimeira){
+  /* `lembrar`: a foto é uma VIEW, e pedir o total dela custava 1 s a
+     mais na primeira página (medido em 02/01/2027). Da segunda vez em
+     diante neste navegador as páginas saem todas juntas, sem o total.
+     `aoPrimeira`: a primeira página já traz o primeiro dia (a ordem é
+     por dia), que é tudo o que a série do gráfico espera da foto. */
   const r=await lerTabela(SUPABASE_URL+"/rest/v1/v_carteira_foto?select=dia,unidade,familia,no_prazo,fora_prazo,total&order=dia.asc,unidade.asc,familia.asc",
-    token?authHeaders(token):{...HEADERS});
+    token?authHeaders(token):{...HEADERS},{lembrar:"foto",aoPrimeira});
   return r.ok?r.linhas:null;
 }
 // Detalhe da produção. Usa a view quando existe (soma no banco, não no
@@ -901,14 +906,25 @@ export function ProducaoView({sess,onLogout,historico,entradaSerie,activeUnit}){
        A foto vem primeiro porque é a base do desenho e é ela que diz
        de que dia em diante vale a pena pedir o resto (`pisoDaSerie`). */
     (async()=>{
-      let ft=null;
-      try{ft=await fetchCarteiraFoto(tk);
+      /* A SÉRIE SAI ASSIM QUE A PRIMEIRA PÁGINA DA FOTO CHEGA (02/01/2027):
+         o que ela espera da foto é só o primeiro dia, e ele está na
+         primeira página. Antes esperava a foto inteira — sete páginas. Se
+         no fim o piso for outro (não deveria), a série é pedida de novo. */
+      let ft=null, adiantada=null;
+      try{ft=await fetchCarteiraFoto(tk,primeira=>{
+          if(adiantada||!primeira?.length) return;
+          const d=pisoDaSerie(primeira,historicoRef.current);
+          adiantada={desde:d,p:fetchProducaoDia(tk,d).catch(()=>({falha:{tipo:"conexao"}}))};
+        });
         if(vivo&&ft?.length>0)setFotoSerie(ft);}catch{}
       if(!vivo)return;
       const desde=pisoDaSerie(ft,historicoRef.current);
       let pd=null;
-      try{pd=await fetchProducaoDia(tk,desde);}
-      catch{pd={falha:{tipo:"conexao"}};}
+      if(adiantada&&adiantada.desde===desde) pd=await adiantada.p;
+      else{
+        try{pd=await fetchProducaoDia(tk,desde);}
+        catch{pd={falha:{tipo:"conexao"}};}
+      }
       if(!vivo)return;
       if(Array.isArray(pd)&&pd.length>0){setProducaoSerie(pd);setSerieFalha(null);return;}
       /* Não veio: a reserva abaixo desenha o gráfico ANTIGO, e a tela

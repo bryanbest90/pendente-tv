@@ -107,6 +107,17 @@ const aba=async(page,est,nome)=>{ await quieto(page,est); const i=est.log.length
     ok(juntos(f[1],f[2]),'a segunda e a terceira saíram juntas',f.map(e=>[e.ini,e.fim]));
     ok(f.filter(e=>e.total).length===1&&f[0]&&f[0].total,'o total é pedido uma vez só, na primeira',f.map(e=>e.total));
     ok(await page.locator('svg.recharts-surface').count()>=1,'e o gráfico da aba foi desenhado');
+    const s1=log.filter(e=>e.p==='rpc/producao_dia_serie')[0];
+    ok(!!s1&&s1.ini<Math.max(...f.map(e=>e.fim)),'a série do gráfico é pedida assim que a PRIMEIRA página da foto chega, sem esperar as outras',{serie:s1&&s1.ini,foto:f.map(e=>e.fim)});
+    // SEGUNDA VEZ neste navegador: o site lembra quantas linhas a foto tinha e não pede o total
+    // (medido no banco de verdade: contar o total da view custava 1 s a mais na primeira página).
+    await aba(page,est,'Pendente'); const log2=await aba(page,est,'Produção');
+    const f2=log2.filter(e=>e.p==='v_carteira_foto'), s2=log2.filter(e=>e.p==='rpc/producao_dia_serie')[0];
+    ok(f2.length===3&&f2.every(e=>!e.total),'na segunda vez a foto vem sem pedir o total',f2.map(e=>e.total));
+    ok(juntos(f2[0],f2[1])&&juntos(f2[1],f2[2]),'e as três páginas saem juntas, a primeira inclusive',f2.map(e=>[e.ini,e.fim]));
+    ok(!!s2&&s2.ini<Math.max(...f2.map(e=>e.fim))+30,'com a série saindo logo atrás da primeira página',{serie:s2&&s2.ini,foto:f2.map(e=>e.fim)});
+    ok(log2.filter(e=>e.p==='rpc/producao_dia_serie').length===1,'e a série é pedida UMA vez',log2.filter(e=>e.p==='rpc/producao_dia_serie').length);
+    ok(await page.locator('svg.recharts-surface').count()>=1,'o gráfico é desenhado de novo');
     ok(!est.erros.length,'sem erro de página',est.erros);
     await ctx.close(); }
 

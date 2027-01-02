@@ -71,7 +71,17 @@ export const fetch=async(url,opt)=>{
    chance quando o banco demora. SÓ PARA TABELA OU VIEW LEVE: a
    primeira página pede o total ao banco, e numa view pesada isso
    dobra a conta. */
-export const lerTabela=(url,cab)=>lerPaginas(fetch,url,cab||{...HEADERS});
+export const lerTabela=async(url,cab,{lembrar=null,aoPrimeira=null}={})=>{
+  /* `lembrar` (uma chave curta): guarda neste navegador quantas linhas a
+     leitura teve, e da vez seguinte pede todas as páginas juntas sem
+     perguntar o total (ver `palpite`, no paginas.js). Para VIEW em que
+     contar pesa. Palpite errado não faz mal: a leitura se corrige. */
+  let palpite=0; const k=lembrar?"pt-linhas-"+lembrar:null;
+  if(k){ try{ palpite=Number(localStorage.getItem(k))||0; }catch{ /* sem guarda, sem palpite */ } }
+  const r=await lerPaginas(fetch,url,cab||{...HEADERS},{palpite,aoPrimeira});
+  if(k&&r.ok){ try{ localStorage.setItem(k,String(r.linhas.length)); }catch{ /* idem */ } }
+  return r;
+};
 
 /* CONTAR QUANTAS VEZES UMA PEÇA FOI DESENHADA — só existe para o teste
    (scripts/teste_visual/teste_leveza.js), que liga o contador antes de

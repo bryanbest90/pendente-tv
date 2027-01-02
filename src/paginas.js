@@ -38,7 +38,17 @@ const falha = async (res) => {
   return { ok: false, status: res.status, texto };
 };
 
-export async function lerPaginas(busca, url, cab = {}) {
+/* `palpite` (02/01/2027): quantas linhas a leitura teve DA ÚLTIMA VEZ.
+   Medido no banco de verdade na foto da carteira (uma view): pedir o
+   total custava 1 s a mais na primeira página (1.476 ms contra ~450).
+   Com o palpite o total não é pedido e TODAS as páginas saem juntas, a
+   primeira inclusive; se a tabela cresceu, segue em fila até a página
+   curta; se encolheu, as páginas de sobra voltam vazias. Sem palpite
+   (primeira vez) vale o caminho do total. `aoPrimeira` entrega a
+   primeira página assim que ela chega, para quem só precisa do começo
+   para disparar a leitura seguinte. */
+const JUNTAS_PALPITE = 8, TETO_PALPITE = 60;
+export async function lerPaginas(busca, url, cab = {}, { palpite = 0, aoPrimeira = null } = {}) {
   const pedir = (de, comTotal) => busca(url, { headers: { ...cab, Range: de + "-" + (de + PAGINA - 1), ...(comTotal ? { Prefer: "count=exact" } : {}) } });
   // Uma página: as linhas, `null` se a faixa passou do fim (416), ou a falha.
   const ler = async (de, comTotal) => {
@@ -49,9 +59,27 @@ export async function lerPaginas(busca, url, cab = {}) {
     if (!Array.isArray(d)) return { erro: { ok: false, status: res.status, texto: "resposta inesperada do banco" } };
     return { linhas: d, res };
   };
+  const avisar = l => { if (aoPrimeira) { try { aoPrimeira(l); } catch { /* o aviso não derruba a leitura */ } } };
   try {
+    if (Number.isFinite(palpite) && palpite > 0) {
+      const n = Math.min(TETO_PALPITE, Math.max(1, Math.ceil(palpite / PAGINA)));
+      const partes = new Array(n); let prox = 0, erro = null;
+      const operario = async () => { while (prox < n && !erro) { const k = prox++; const r = await ler(k * PAGINA, false); if (r.erro) { erro = r.erro; return; } partes[k] = r.linhas; if (k === 0) avisar(r.linhas); } };
+      await Promise.all(Array.from({ length: Math.min(JUNTAS_PALPITE, n) }, operario));
+      if (erro) return erro;
+      const todas = [];
+      for (const p of partes) { for (const x of p) todas.push(x); if (p.length < PAGINA) return { ok: true, linhas: todas }; }
+      // Todas vieram cheias: há mais do que da última vez. Segue em fila.
+      for (let de = n * PAGINA; ; de += PAGINA) {
+        const r = await ler(de, false);
+        if (r.erro) return r.erro;
+        for (const x of r.linhas) todas.push(x);
+        if (r.linhas.length < PAGINA) return { ok: true, linhas: todas };
+      }
+    }
     const p0 = await ler(0, true);
     if (p0.erro) return p0.erro;
+    avisar(p0.linhas);
     const todas = p0.linhas.slice();
     if (p0.linhas.length < PAGINA) return { ok: true, linhas: todas };
 

@@ -9,15 +9,15 @@ const dorme = ms => new Promise(r => setTimeout(r, ms));
    quantos pedidos estavam abertos ao mesmo tempo. */
 function banco(n, { demora = 15, semTotal = false, falhaNa = null, mudaPara = null, teto = 1000 } = {}) {
   const linhas = Array.from({ length: n }, (_, i) => ({ i }));
-  const b = { pedidos: [], juntos: 0, maxJuntos: 0, comTotal: 0 };
+  const b = { pedidos: [], juntos: 0, maxJuntos: 0, comTotal: 0, noAr: new Set() };
   b.busca = async (url, opt = {}) => {
     const h = opt.headers || {}; const m = /(\d+)-(\d+)/.exec(h.Range || h.range || "");
     const de = m ? +m[1] : 0, ate = m ? +m[2] : teto - 1;
     const pediuTotal = /count=exact/.test(h.Prefer || "");
-    b.pedidos.push({ de, ate, pediuTotal, url }); if (pediuTotal) b.comTotal++;
-    b.juntos++; b.maxJuntos = Math.max(b.maxJuntos, b.juntos);
+    b.pedidos.push({ de, ate, pediuTotal, url, comAZeroNoAr: b.noAr.has(0) }); if (pediuTotal) b.comTotal++;
+    b.juntos++; b.maxJuntos = Math.max(b.maxJuntos, b.juntos); b.noAr.add(de);
     await dorme(demora);
-    b.juntos--;
+    b.juntos--; b.noAr.delete(de);
     if (falhaNa !== null && de === falhaNa) return { ok: false, status: 500, headers: { get: () => null }, json: async () => ({ message: "boom" }), text: async () => '{"code":"57014"}' };
     // a tabela pode mudar de tamanho entre o primeiro pedido e os outros
     const fonte = mudaPara !== null && de > 0 ? Array.from({ length: mudaPara }, (_, i) => ({ i })) : linhas;
@@ -99,6 +99,28 @@ console.log("8) lotes: vários pedidos pequenos saem juntos, e voltam NA ORDEM")
   ok(max === 2, "o limite de pedidos juntos é de quem chama", max); }
 { const r = await emLotes([1, 2, 3], 1, async x => { if (x[0] === 2) throw new Error("boom"); return x; }).then(() => "passou", e => e.message);
   ok(r === "boom", "lote que falha é a leitura falhando — não volta meia lista calada", r); }
+
+console.log("9) com o PALPITE de quantas linhas eram da última vez: sem pedir o total, e já a primeira página junto");
+{ const b = banco(6440); let primeira = null, quando = -1;
+  const r = await lerPaginas(b.busca, "u", {}, { palpite: 6440, aoPrimeira: l => { primeira = l.length; quando = b.pedidos.length; } });
+  ok(r.ok && r.linhas.length === 6440 && r.linhas.every((x, i) => x.i === i), "as 6.440 linhas, na ordem", r.linhas?.length);
+  ok(b.comTotal === 0, "o total NÃO é pedido (numa view, contar custa uma conta a mais)", b.comTotal);
+  ok(b.pedidos.length === 7 && b.pedidos.find(p => p.de === 1000)?.comAZeroNoAr === true, "sete pedidos, e a segunda página sai com a primeira ainda no ar", b.pedidos.map(p => [p.de, p.comAZeroNoAr]));
+  ok(primeira === 1000, "quem chama recebe a primeira página assim que ela chega", primeira); }
+{ const b = banco(6440); const r = await lerPaginas(b.busca, "u", {}, { palpite: 3000 });
+  ok(r.ok && r.linhas.length === 6440 && r.linhas.every((x, i) => x.i === i), "palpite PEQUENO (a tabela cresceu): segue lendo até o fim", r.linhas?.length); }
+{ const b = banco(2400); const r = await lerPaginas(b.busca, "u", {}, { palpite: 9000 });
+  ok(r.ok && r.linhas.length === 2400, "palpite GRANDE (a tabela encolheu): fica com o que existe", r.linhas?.length); }
+{ const b = banco(700); const r = await lerPaginas(b.busca, "u", {}, { palpite: 700 });
+  ok(r.ok && r.linhas.length === 700 && b.pedidos.length === 1, "tabela pequena: um pedido", b.pedidos.length); }
+{ const b = banco(5000); const r = await lerPaginas(b.busca, "u", {}, { palpite: 5000 });
+  ok(r.ok && r.linhas.length === 5000, "múltiplo exato de mil: as 5.000, sem faltar nem sobrar", { n: r.linhas?.length, pedidos: b.pedidos.length }); }
+{ const b = banco(6440, { falhaNa: 3000 }); const r = await lerPaginas(b.busca, "u", {}, { palpite: 6440 });
+  ok(!r.ok && r.status === 500, "uma página que falha continua sendo a leitura inteira falhando", r.ok); }
+{ const b = banco(6440); const r = await lerPaginas(b.busca, "u", {}, { palpite: 0 });
+  ok(r.ok && r.linhas.length === 6440 && b.comTotal === 1, "sem palpite (primeira vez): o caminho de sempre, pedindo o total", b.comTotal); }
+{ const b = banco(90000); await lerPaginas(b.busca, "u", {}, { palpite: 90000 });
+  ok(b.maxJuntos <= 8, "nunca mais de oito pedidos ao mesmo tempo, mesmo com palpite enorme", b.maxJuntos); }
 
 console.log(falhas ? `\n❌ ${falhas} FALHA(S)` : "\n✅ PASSOU");
 process.exit(falhas ? 1 : 0);

@@ -76,6 +76,24 @@ async function fetchIdg(tok,diaIni,diaFim){
   throw new Error("não consegui ler o IDG — falta rodar sql/isap_regua.sql e sql/isap_execucao.sql");
 }
 
+/* DE QUANDO É A CONTA (sql/idg_pronta.sql, 02/01/2027). A aba lê uma
+   tabela que o robô de execuções refaz toda noite; o banco diz de quando
+   ela é e se está valendo (`idg_pronta_estado`, a regra das 36 horas mora
+   lá). Banco sem o SQL, conta sem o IDG ou pergunta que falhou = null, e
+   a aba não escreve nada: falha de leitura não vira aviso. */
+async function lerEstadoIdg(tok){
+  try{
+    const r=await fetch(SUPABASE_URL+"/rest/v1/rpc/idg_pronta_estado",{headers:authHeaders(tok)});
+    if(!r.ok)return null;
+    const d=await r.json();
+    return d&&d.refeito_em&&!isNaN(Date.parse(d.refeito_em))?d:null;
+  }catch{ return null; }
+}
+// É um instante de verdade (a hora em que o robô refez): vai para o
+// relógio de São Paulo, não o do computador.
+const FMT_CONTA=new Intl.DateTimeFormat("pt-BR",{timeZone:"America/Sao_Paulo",day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit",hour12:false});
+const quandoDaConta=iso=>{ const p=Object.fromEntries(FMT_CONTA.formatToParts(new Date(iso)).map(x=>[x.type,x.value])); return {hora:p.hour+":"+p.minute,dia:p.day+"/"+p.month}; };
+
 // A régua: qual frente e qual prazo de cada serviço. Serve para projetar
 // a carteira ABERTA — o serviço que ainda não foi baixado mas já passou
 // do prazo é um "fora" contratado, que entra no índice no dia em que for
@@ -121,6 +139,14 @@ export function IdgView({sess,rawRows}){
   const [regua,setRegua]=useState(null);
   const [loading,setLoading]=useState(true);
   const [erro,setErro]=useState("");
+  const [conta,setConta]=useState(null);       // de quando é a conta pronta (ou null)
+
+  // Junto com as linhas, sem segurar a tela: relida a cada troca de período,
+  // que é quando a pessoa está olhando para um número novo.
+  useEffect(()=>{let vivo=true;
+    lerEstadoIdg(sess.access_token).then(d=>{ if(vivo)setConta(d); });
+    return()=>{vivo=false;};
+  },[sess.access_token,ini,fim]);
 
   useEffect(()=>{let vivo=true;
     (async()=>{
@@ -337,6 +363,13 @@ export function IdgView({sess,rawRows}){
     <div style={{display:"flex",alignItems:"center",gap:10,marginBottom:14,flexWrap:"wrap"}}>
       <span style={{fontSize:12,padding:"2px 10px",borderRadius:8,background:"rgba(139,92,246,0.1)",color:"#8b5cf6",border:"1px solid rgba(139,92,246,0.25)",fontWeight:700}}>🔒 restrito</span>
       <span style={{fontSize:12,color:C.textDim}}>{sess.perfil?.nome||sess.perfil?.email}</span>
+      {conta&&(()=>{ const q=quandoDaConta(conta.refeito_em);
+        return conta.valendo
+          ? <span data-idg-conta data-valendo="sim" title="O robô de execuções refaz esta conta toda noite, depois de buscar as baixas. O que foi baixado depois dessa hora entra na próxima rodada."
+              style={{fontSize:12,color:C.textDim,marginLeft:"auto"}}>Conta feita às {q.hora} de {q.dia}</span>
+          : <span data-idg-conta data-valendo="nao" title="A conta pronta só vale por 36 horas. Passando disso a aba volta a calcular na hora, como era antes — o número está certo, só demora mais."
+              style={{fontSize:12,color:C.amber,fontWeight:700,marginLeft:"auto"}}>⚠ A conta pronta é de {q.dia} às {q.hora} e o robô de execuções não a refez — a aba está lendo direto do banco, mais devagar</span>;
+      })()}
     </div>
 
     {/* filtros */}
