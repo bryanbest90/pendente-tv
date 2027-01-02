@@ -11,11 +11,22 @@
     <meta name="theme-color" content="#0b1220" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Pendente" />
-    <!-- Visual "painel": Saira na interface, Azeret Mono nos numeros.
-         Carrega sempre; so esse visual usa. -->
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira:wght@300;400;500;600;700&family=Azeret+Mono:wght@400;500;600&display=swap" />
+    <!-- As letras do visual DE SEMPRE (Saira e Azeret Mono) só são baixadas
+         por quem usa esse visual (?visual=antigo). O visual de todo mundo
+         usa as letras do sistema, e esta folha de estilo, pedida a outro
+         site, segurava a PRIMEIRA tela de todos — medido do computador do
+         Bryan em 02/01/2027: 242 ms, para letras que ninguém via. A regra
+         de qual visual vale é a do visualDaqui() do src/App.jsx. -->
+    <script>
+      (function(){ try{
+        var q=new URLSearchParams(location.search).get("visual");
+        var antigo=q==="antigo"||(q!=="novo"&&localStorage.getItem("pt-visual")==="antigo");
+        if(!antigo) return;
+        var l=document.createElement("link"); l.rel="stylesheet";
+        l.href="https://fonts.googleapis.com/css2?family=Saira:wght@300;400;500;600;700&family=Azeret+Mono:wght@400;500;600&display=swap";
+        document.head.appendChild(l);
+      }catch(e){} })();
+    </script>
     <title>Pendente TV — Controle de Prazos</title>
   </head>
   <body>

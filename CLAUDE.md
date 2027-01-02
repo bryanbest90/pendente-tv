@@ -109,8 +109,9 @@ registro, volta a ser "corrigida" errado meses depois.
     robô para, repete de 6 em 6 horas e avisa quando volta.
 
   **A LEITURA DOS ROBÔS RENOVA A SESSÃO ANTES** (`useRobos(ativo,
-  tokenValido)`, 01/01/2027 — publicado no mesmo dia, às 18h30,
-  por ordem dele: "Faz"). Na mesma
+  tokenValido)`, 01/01/2027 — publicado no mesmo dia, às 18:36,
+  por ordem dele: "Faz"; commit `9c1f8a0`, o anterior é o `5f1bdc0`; a
+  Vercel montou na hora — `/versao.json` visto com 18:36:45). Na mesma
   print o quadro do Admin dizia "Não consegui ler agora (401 … JWT
   expired)": a leitura de 2 em 2 minutos ia com o token que estivesse
   guardado, e só não falhava porque o vigia da carteira renova a sessão
@@ -2980,6 +2981,228 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   **O que continua sem ser visto: a faixa aparecendo de verdade**, que
   só acontece na próxima publicação, e a TV recarregando sozinha.
 
+## Lentidão — a abertura, a página parada e os pedaços (02/01/2027)
+
+- **ELE PEDIU UMA PASSADA GERAL.** *(Bryan, 02/01/2027, 12:09: "vejo
+  algumas lentidões que acredito que podem ser melhoradas, analise
+  linha a linha do código, vamos melhorar ele de uma vez por todas".)*
+  Ele não disse ONDE vê a lentidão; o que foi feito saiu de MEDIR. As
+  ferramentas ficaram em `scripts/medir/` (`medir.cjs`: abre o site com
+  um banco de mentira que DEMORA e imprime cada pedido em ordem;
+  `cpu.cjs`: quanto o processador trabalha em cada clique).
+
+  **A MEDIDA DE VERDADE QUE EU TENHO:** do computador dele, um pedido
+  mínimo ao banco leva **~190 ms** (ida e volta até o Supabase, que
+  fica nos EUA); oito pedidos JUNTOS levam 450 ms no total; o arquivo
+  do site (423 KB comprimido) baixou em 257 ms; e a folha de letras
+  do Google segurava a primeira tela por 242 ms. **O resto foi medido
+  com banco de mentira a 200 ms por pedido** — a ORDEM dos pedidos e a
+  proporção valem; o número exato no banco dele, não.
+
+- **A ABERTURA ERA UMA FILA, E A TELA ESPERAVA O FIM DELA.** Ao abrir o
+  site já logado: perfil → régua → total → carteira → histórico do
+  gráfico (página por página; são ~7) → série de entradas (~5 páginas)
+  → notas, um pedido esperando o outro, e SÓ ENTÃO a tela saía do
+  "Carregando". A carteira já estava na mão em 1,1 s e aparecia em
+  3,7 s. Agora (`comecarCarga` e a carga da tela, no `App.jsx`):
+  - perfil, régua, total, carteira e notas saem **ao mesmo tempo**;
+    a tela espera só régua + carteira + notas;
+  - o histórico e a série de entradas saem juntos e **não seguram a
+    tela**; o gráfico chega depois, num **lugar já guardado** para ele
+    (`graficoEsperando`; a altura é a que o gráfico teve da última vez
+    neste navegador, `pt-grafico-alt`) — a tabela não pula;
+  - as páginas de uma mesma tabela saem **juntas** (`lerTabela`, no
+    núcleo; a conta é o `src/paginas.js`, `node
+    scripts/teste_paginas.mjs`).
+  **Medido (banco de mentira, 200 ms por pedido): a carteira aparece
+  em 0,44 s em vez de 3,7 s; num computador 4x mais lento, 1,1 s em
+  vez de 4,1 s.** O gráfico chega ~0,45 s depois da carteira.
+
+  **A RÉGUA CONTINUA SENDO ESPERADA antes de aplicar o prazo** (sem ela
+  a tela piscaria de verde para vermelho). **A ordem "número velho com
+  cara de novo" não mudou:** a carteira guardada no navegador continua
+  sendo só o plano B de quando a leitura falha.
+
+  **`lerTabela` É SÓ PARA TABELA OU VIEW LEVE.** A primeira página pede
+  o TOTAL ao banco (`Prefer: count=exact`), e numa view pesada (as que
+  releem a `execucao`) isso dobra a conta, e as páginas juntas são
+  várias contas pesadas ao mesmo tempo. Essas têm função própria (um
+  pedido só) ou continuam em fila. **Uma página que falha é a leitura
+  inteira falhando — nunca volta meia tabela.** Conferido no Supabase
+  de verdade (pelo navegador dele, com a chave pública, na
+  `pendente_meta`): o total chega no cabeçalho e a página lê; faixa
+  depois do fim devolve lista vazia.
+
+- **O LOGIN QUE SÓ TEM A VISTORIA NÃO ESPERA A CARTEIRA** e não baixa o
+  histórico do gráfico (`soTemVistoria`). A tela dele lê outra tabela;
+  a carteira só serve para a observação, no fim. Se ele concluir uma
+  vistoria ANTES de a carteira chegar (segundos), a observação entra
+  depois pelo acerto de sempre (`useAcertoNotasVistoria`).
+
+- **A PÁGINA PARADA GASTAVA O PROCESSADOR O TEMPO TODO, E ERA UMA
+  ANIMAÇÃO.** O destaque pulsando do item "Notas" da lateral (e do
+  botão do Gás) animava a SOMBRA, o que obriga o navegador a repintar a
+  tela sessenta vezes por segundo, para sempre, em toda página aberta.
+  Medido (processador 4x mais lento): ~950 ms de trabalho a cada 3 s
+  com a página parada; sem a animação, 1 ms. Agora a sombra é fixa,
+  numa camada por cima (`.pulso-ambar::after`), e o que anima é a
+  TRANSPARÊNCIA dela, que a placa de vídeo faz sozinha: ~30 ms a cada
+  3 s. O pisca do alerta da TV (`.tv-pisca`) e a barra da fila da
+  Análise foram pelo mesmo caminho.
+  **REGRA: animação SEM FIM só de `opacity` ou `transform`.** Sombra,
+  cor, margem ou tamanho animados sem fim voltam a gastar a máquina de
+  todo mundo; o cenário E do `teste_abertura.js` acusa.
+  **O desenho do pulso mudou um pouco e ele ainda não viu:** antes a
+  sombra CRESCIA; agora ela aparece e some no lugar.
+
+- **O MAPA DA TV NÃO É MAIS REDESENHADO A CADA QUADRO.** Eram o mapa
+  inteiro e os ~900 pontos, 60 vezes por segundo, para sempre — na
+  máquina mais fraca da casa. Parado: 20 vezes por segundo se há anel
+  pulsando (quem vence hoje), 4 se não há; com o mouse em cima do mapa
+  ou a câmera mexendo, a cada quadro, como antes; e na hora quando
+  troca a frente, a lista ou o ponto em destaque. O anel fica um pouco
+  menos liso (20 por segundo) — **escolha minha, ele não viu.** E o
+  canvas só reescreve os `data-…` quando mudam (reescrever igual fazia
+  a página recalcular estilo a cada desenho). TV parada, medido: de
+  ~3.350 ms de trabalho a cada 5 s para ~1.100.
+
+- **AS LETRAS DO VISUAL ANTIGO SÓ SÃO BAIXADAS POR QUEM USA O VISUAL
+  ANTIGO** (`index.html`). A folha do Google (Saira, Azeret Mono) era
+  pedida por todos e segurava a primeira tela — até a de login — por
+  letras que o visual de todo mundo não usa. O `?visual=antigo`
+  continua igual, com as letras dele.
+
+- **O GRÁFICO, O PAINEL E AS LINHAS SÓ SÃO REDESENHADOS QUANDO MUDA O
+  QUE MOSTRAM** (`React.memo` em `HistoricoChart`, `Dashboard` e
+  `FamilyRow`). Eram refeitos a cada coisa que mudava em qualquer
+  lugar: um aviso que aparece e some, o relógio do minuto, a leitura
+  das vistorias, abrir uma janela. **Para isso valer, o que o `App`
+  passa a eles tem de ser o MESMO objeto entre um desenho e outro**
+  (`useMemo`/`useCallback`); função escrita na hora (`x=>…`) numa
+  dessas três desfaz o ganho, sem erro nenhum. O `contarDesenho` do
+  núcleo só existe para o teste provar isso (`teste_leveza.js`).
+
+- **AS OUTRAS ABAS SÃO ARQUIVOS SEPARADOS** (`aba()`, no `App.jsx`). O
+  site era um arquivo de 1,4 MB (435 KB comprimido); a primeira tela
+  agora leva 866 KB (257 comprimido) e cada aba é um pedaço. **Com a
+  carteira na tela e a página parada, os pedaços das abas QUE A CONTA
+  TEM são buscados sozinhos** — clicando depois, abre na hora.
+  - **ABA NOVA:** entra pelo `aba(()=>import(...),"Nome")` e na lista
+    `PECA_DA_ABA`, não por `import` no topo do `App.jsx` (voltaria para
+    o arquivo principal). Login, Pendente, janela de OS, Notas, Robôs e
+    Vistoria ficam no principal: são a primeira tela.
+  - **PEDAÇO QUE NÃO VEM** (página aberta antes de uma publicação, nos
+    primeiros segundos; ou internet que caiu): a aba diz o que houve e
+    oferece "Recarregar a página" (`data-aba-falhou`). Não fica em
+    branco. É o preço conhecido: o nome dos arquivos muda a cada
+    publicação.
+  - **O gráfico (recharts, 113 KB comprimido) ainda vai no arquivo
+    principal.** Dá para separar; exige tirar o `HistoricoChart` do
+    `Pendente.jsx` para um arquivo dele. Não fiz.
+
+- **MEDIDO NO BANCO DE VERDADE EM 02/01/2027, 13:40** *(perguntei se
+  ele queria a medida com os dados reais; ele: "quero")*, pelo Chrome
+  dele, logado por ele, com o site ANTIGO no ar (o de 01/01, 18:36):
+
+  | Onde | Tempo | O que pesa |
+  |---|---|---|
+  | Abrir (depois da senha) | ~5 s | a fila: 7 páginas do histórico, 5 da série de entradas, notas |
+  | **IDG** | **14,4 s a 1ª vez**, 4,9 s depois | `idg_periodo`: 8,3 s → **500 (cortado pelo limite)**, 2 s de espera, 4,1 s |
+  | Produção | 3,4 a 4,6 s | 7 páginas da `v_carteira_foto` em fila (240–470 ms cada), depois a série (0,8–0,9 s) |
+  | Itinerário | 2,5 s | 4 lotes de `coord_rua` em fila (~0,6 s cada) |
+  | Mapa | 2,5 s | UM pedido, a `v_pendente_mapa` |
+  | Etiquetas | 2,4 s | lotes de OS em fila |
+  | Carteira | 1,6 s (0,5 na 2ª) | `v_tss_familia` (1,5 s fria) |
+  | Cadastro | 1,6 s | 5 páginas da `ligacao_rua` em fila |
+  | Reincidências | 1,2 s | o pacote (um pedido) |
+  | Análise · CONVIAS | ~1 s | — |
+
+  **O IDG É A LENTIDÃO DE VERDADE, E É DO BANCO.** Para um período de
+  DOIS dias (01 e 02/01) a primeira leitura passou dos 8 s: a view
+  relê a `execucao` inteira qualquer que seja o período. Um pedido só
+  (10/12) não bastou, como não bastou na Produção (21/12). O conserto
+  é o mesmo molde — a conta feita uma vez por quem grava, numa tabela
+  pronta — e **só se escreve depois de ler a view viva**: `SELECT linha
+  FROM diag_idg();` (a função já está no banco, só lê) devolve os
+  tempos e a definição viva da `v_idg` e da `v_idg_seguro`. **A
+  `v_pendente_mapa` (2,5 s) também é do banco; não mexi.**
+
+  **O QUE O BANCO DE MENTIRA NÃO MOSTROU: ~28 PEDIDOS SEGUIDOS DE
+  OBSERVAÇÃO EM TODA ABERTURA.** O `useAcertoNotasVistoria` lia a nota
+  de cada vistoria concluída, uma por pedido, um depois do outro:
+  5,6 s de pedidos (não segurava a tela, mas ocupava a conexão, e
+  cresce com cada vistoria feita). Agora é UM pedido para todas; quem
+  for de fato gravar relê a própria OS logo antes.
+
+  **E QUATRO ABAS PEDIAM EM FILA; AGORA PEDEM JUNTO** (feito no mesmo
+  dia, sem SQL): a foto da Produção e a lista de ruas do Cadastro pelo
+  `lerTabela`; os lotes de ruas (`carregarRuas`, no núcleo — vale para
+  o Itinerário, a janela de OS e o Replay) e os lotes de OS das
+  Etiquetas pelo `emLotes` do `src/paginas.js` (até 4 juntos, o
+  resultado na ORDEM dos lotes). No `carregarRuas`, lote que falha
+  fica fora do cache e **não segura mais os outros** (antes a leitura
+  parava ali). A `v_carteira_foto` é view, e o `lerTabela` é "só para
+  tabela ou view leve": entrou porque foi MEDIDA (240–470 ms por
+  página). **Não passar view que relê a `execucao` por ele.**
+  Teste: `teste_abas_juntas.js` (falhou em 7 antes, passa depois) e o
+  grupo 8 do `teste_paginas.mjs` (duas sabotagens acusadas).
+  **O que eu espero, e NÃO medi:** Produção ~1,5 s, Cadastro e
+  Itinerário abaixo de 1 s, abertura perto de 1 s. Só a medida depois
+  de publicar diz.
+
+  **COMO MEDIR DE NOVO** (a ferramenta é a própria página): no Chrome
+  dele, `performance.getEntriesByType('resource')` dá o começo, a
+  duração e o `responseStatus` de cada pedido ao Supabase. **Pedido em
+  andamento NÃO aparece** — só entra na lista quando termina; esperar
+  "sem pedido novo há 1,5 s" fez o IDG parecer ter UM pedido de 190 ms,
+  com o de 8 s ainda no ar. E trocar o `window.fetch` da página não
+  enxerga nada: o site guarda o dele ao carregar.
+
+  **EM QUAL NAVEGADOR EU CONSIGO MEDIR.** O painel do navegador do
+  aplicativo do Claude que eu controlo fica no DESKTOP-RHSQNK7 (o
+  outro computador dele); em casa ele vê um painel que NÃO é o meu —
+  perdi quatro mensagens dele até entender isso (*"... eu to dentro do
+  claude..."*). O cartão de login do painel recusa a tela do site
+  ("não parece um login simples"). O que funcionou: o **Chrome dele
+  pela extensão** (o de casa é o que tem a tela de 3440 de largura),
+  abrindo a aba para ele digitar a senha. A sessão do site é por ABA
+  (não passa de uma aba para outra) e sobrevive ao F5 na mesma aba.
+  **Antes de pedir para ele achar um painel: conferir em qual
+  computador o painel está.**
+
+  **E cada aba relê tudo toda vez que é aberta** (ela é desmontada ao
+  sair): não mexi, porque guardar dado de aba é o tipo de mudança que
+  vira "número velho com cara de novo".
+
+  **O `diag_idg()` RODADO POR ELE ÀS 14:34 CONFIRMA, E TRAZ A VIEW
+  VIVA.** Para 01 e 02/01 (59 serviços): **10.609 ms na primeira vez,
+  787 ms na segunda** — a conta inteira é a mesma qualquer que seja o
+  período; o que muda é a `execucao` estar ou não na memória do banco.
+  A `v_idg` viva é `v_execucao_final` + `isap_tss` + a busca da hora
+  de inserção na `os_entrada` (uma por serviço) + `isap_excecao`, e a
+  `v_idg_seguro` tem 20 colunas (a 20ª é `horas_transmissao`) com a
+  trava do `pode_idg`. **O conserto (a fazer, com SQL): a tabela
+  pronta, refeita pelo robô de execuções, lida pela MESMA
+  `idg_periodo`, com a trava do `pode_idg` dentro da função** — o
+  molde do `producao_pronta.sql`. O que muda no IDG durante o dia é
+  só a régua (`isap_tss`) e as exceções, mexidas à mão: quem mexer
+  nelas refaz a tabela.
+
+  **PUBLICADO EM 02/01/2027, ~15h** *(Bryan, visto o resumo e a medida:
+  "pode publicar se você acha que essa publicação já vai melhorar em
+  algo")* — a abertura, a página parada, os pedaços e as quatro abas
+  que pedem junto. Sem as "pessoas no mapa". Não há SQL. Voltar atrás
+  é desfazer o commit (o anterior é o `9c1f8a0`).
+
+- **O QUE EU VI E O QUE NÃO VI.** Vi: o teste único inteiro (44 de
+  44 de manhã; 45 de 45 às 14:05, com o `teste_abas_juntas.js`), com três testes novos (`teste_paginas.mjs`,
+  `teste_abertura.js`, `teste_leveza.js`) que falhavam antes e passam
+  depois; dezessete sabotagens, todas acusadas; e as medidas acima.
+  **Não vi: nada disso com o banco dele, nem numa TV, nem no celular
+  do vistoriador.** O que mais merece olho depois de publicar: o
+  gráfico chegando no lugar guardado (primeira abertura: a altura é de
+  reserva, 470), o pulso das Notas, e a TV.
+
 ## Saúde do banco e cópia de segurança
 
 - **O RETRATO DE 30/12/2026, 16:53** (consulta rodada por ele; **plano
@@ -3260,6 +3483,15 @@ foto diária e no histórico, que é o que alimenta o gráfico.
   verdade pelo caminho novo (a próxima vez que ele rodar o `senha`) e
   o aviso acendendo na segunda manhã (só acontece se a cópia falhar
   duas noites).
+
+  **NA NUVEM DESDE 01/01/2027, 20:17, E O TESTE PASSOU COM O CÓDIGO
+  NOVO** (colado por ele: `994be21..a33eca9`, depois `TESTE OK`): a
+  senha guardada entrou de primeira pelo Session pooler, sem recusa;
+  banco 717,2 MB; as 22.165 fotos já guardadas, nenhuma a baixar; 90,2
+  GB livres. Isso prova o caminho comum (senha guardada, nada à
+  espera). **Continua sem ser visto:** uma troca de senha pelo caminho
+  novo, a rodada das 03:05 de 02/01 sozinha (é ela que grava as 54 h
+  no banco), e o quadro do Admin mostrando rodada boa.
 
   **Escolhas minhas, ele ainda não viu:** as 54 horas; a rodada da
   noite adotar sozinha a senha à espera; o `senha` manter o endereço

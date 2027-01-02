@@ -4,6 +4,7 @@
    ════════════════════════════════════════════════════════════ */
 import React, { useState, useMemo, useEffect } from "react";
 import { SUPABASE_URL, HEADERS, authHeaders } from "../supabase.js";
+import { emLotes as lotesJuntos } from "../paginas.js";
 import {
   lerXLSX, fetch, FONTE_UI, numStyle, RAIO, norm, C, A, tokenFresco, TAGS, corDaTag, fmtDia,
   Etiqueta, COR_NOTA, diaISO, lerAteOFim
@@ -44,12 +45,11 @@ import {
 
    Como são poucas OS, filtrar por in.(...) é barato — bem mais
    barato que baixar os 13 mil registros de execução do mês. */
+/* Os lotes saem JUNTOS (02/01/2027): em fila, as três buscas de 250 OS
+   levavam 2,4 s no banco de verdade. O resultado volta na ordem dos lotes. */
 const emLotes=async(numeros,fn,tam=120)=>{
   const out=[];
-  for(let i=0;i<numeros.length;i+=tam){
-    const parte=await fn(numeros.slice(i,i+tam));
-    if(parte) out.push(...parte);
-  }
+  for(const parte of await lotesJuntos(numeros,tam,fn)) if(parte) out.push(...parte);
   return out;
 };
 const listaIn=ns=>"("+ns.map(n=>`"${String(n).replace(/"/g,"")}"`).join(",")+")";

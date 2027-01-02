@@ -15,7 +15,7 @@ import {
   familiaTssVisivel, VALID_ATCS, UNITS, norm, osKey, isGloballyExcludedTss, C, A, fetchDiarioOS,
   REGUA_ISAP, dataBR, fetchEntradasDoPeriodo, fmtDiaShort, fmtDiaFull, COR_NOTA, diaISO,
   minutosResiduais, SummaryCard, Check, dateInputStyle, btnTiny, ICONE_ABA, Icone, matchGasStreet,
-  acharNota, fmtISO
+  acharNota, fmtISO, contarDesenho
 } from "../nucleo.jsx";
 import { OSModal } from "./OSModal.jsx";
 
@@ -425,7 +425,15 @@ function OSExitModal({diaA,diaB,activeUnit,familyFilter,onClose}){
   </div>;
 }
 
-export function HistoricoChart({historico,entradaSerie,execucaoSerie,movimentoSerie,producaoSerie,serieFalha,aoReler,sess,activeUnit,abrirPlanilhaEntradas,semSaidas}){
+/* O GRÁFICO SÓ É REDESENHADO QUANDO MUDA O QUE ELE MOSTRA (`React.memo`,
+   02/01/2027). Ele é a peça mais cara da tela (centenas de formas), e
+   era refeito a cada coisa que mudava em QUALQUER lugar do site: um
+   aviso que aparece e some, o relógio de minuto em minuto, a leitura
+   das vistorias, abrir uma janela. Agora só refaz quando chega série
+   nova ou troca a unidade. O mesmo vale para o painel (`Dashboard`) e
+   para cada linha de família (`FamilyRow`), mais abaixo. */
+export const HistoricoChart=React.memo(function HistoricoChart({historico,entradaSerie,execucaoSerie,movimentoSerie,producaoSerie,serieFalha,aoReler,sess,activeUnit,abrirPlanilhaEntradas,semSaidas}){
+  contarDesenho("grafico");
   const [showChart,setShowChart]=useState(true);
   const [diffModal,setDiffModal]=useState(null);
   const [exitModal,setExitModal]=useState(null);
@@ -814,7 +822,7 @@ export function HistoricoChart({historico,entradaSerie,execucaoSerie,movimentoSe
     {exitModal&&<OSExitModal diaA={exitModal.diaA} diaB={exitModal.diaB} activeUnit={activeUnit} familyFilter={familyFilter} onClose={()=>setExitModal(null)}/>}
     {sumiuModal&&<SumiramModal dia={sumiuModal.dia} sess={sess} activeUnit={activeUnit} familyFilter={familyFilter} onClose={()=>setSumiuModal(null)}/>}
   </div>;
-}
+});
 /* ── Family Row ── */
 /* A lista do que foi solicitado no dia.
    Não dá para reaproveitar o OSModal: ele trabalha com as linhas do
@@ -990,7 +998,7 @@ function EntradaModal({titulo,dia,linhas,onClose}){
   </div>;
 }
 
-function FamilyRow({fam,rows,excludedTSS,onToggleTSS,onToggleAll,idx,diaEntrada,entradaInfo,unidadeLabel}){
+const FamilyRow=React.memo(function FamilyRow({fam,rows,excludedTSS,onToggleTSS,onToggleAll,idx,diaEntrada,entradaInfo,unidadeLabel}){
   const [expanded,setExpanded]=useState(false);const [modal,setModal]=useState(null);
   const [entradaModal,setEntradaModal]=useState(null);   // {titulo, linhas}
   const [subAberto,setSubAberto]=useState(()=>new Set());
@@ -1165,7 +1173,7 @@ function FamilyRow({fam,rows,excludedTSS,onToggleTSS,onToggleAll,idx,diaEntrada,
     {modal&&<OSModal rows={modal.rows} familia={fam} tssName={modal.tssName} tipo={modal.tipo} unidadeLabel={unidadeLabel} onClose={()=>setModal(null)}/>}
     {entradaModal&&<EntradaModal titulo={entradaModal.titulo} dia={diaEntrada} linhas={entradaModal.linhas} onClose={()=>setEntradaModal(null)}/>}
   </>;
-}
+});
 export function Sidebar({novo,abas,activeTab,setActiveTab,activeUnit,setActiveUnit,unitCounts,collapsed,setCollapsed,nNotas,onNotas,tagsNotas,onBuscarOS,onBuscarEndereco,onSair,onAdmin,
                   regionais=[],regional=null,setRegional=()=>{},regCounts={}}){
   const [busca,setBusca]=useState("");
@@ -1277,14 +1285,20 @@ export function Sidebar({novo,abas,activeTab,setActiveTab,activeUnit,setActiveUn
         O traco em cima e do agrupador, nao do item, para o item
         manter o formato dos vizinhos. */}
     <div style={{borderTop:`1px solid ${C.border}`,marginTop:novo?0:6,paddingTop:novo?5:8}}>
-      <div onClick={()=>onNotas(null)} title="Todos os serviços com observação"
+      {/* O PULSO É PELA OPACIDADE, NÃO PELA SOMBRA (02/01/2027). A sombra
+          animada obrigava o navegador a repintar a tela sessenta vezes
+          por segundo, para sempre, em toda página aberta — medido: a
+          página PARADA gastava o processador o tempo todo, e sem a
+          animação gastava nada. A sombra agora é fixa, numa camada por
+          cima (`.pulso-ambar::after`, no App.jsx), e o que anima é só a
+          transparência dela, que a placa de vídeo faz sozinha. */}
+      <div onClick={()=>onNotas(null)} title="Todos os serviços com observação" className={nNotas>0?"pulso-ambar":undefined}
         style={{padding:novo?(collapsed?"7px 0":"6px 10px"):(collapsed?"12px 0":"10px 16px"),margin:novo?(collapsed?"1px 6px":"1px 8px"):(collapsed?"2px 6px":"2px 8px"),
           borderRadius:RAIO,cursor:"pointer",
           background:nNotas>0?FUNDO_NOTA_ATIVO:"transparent",
           borderLeft:`2px solid ${nNotas>0?COR_NOTA:"transparent"}`,
           transition:"all 0.15s",display:"flex",alignItems:"center",
-          justifyContent:collapsed?"center":"flex-start",gap:10,
-          ...(nNotas>0?{animation:"gasPulse 2s infinite"}:{})}}
+          justifyContent:collapsed?"center":"flex-start",gap:10}}
         onMouseEnter={e=>{if(!nNotas)e.currentTarget.style.background=HOVER_NOTA;}}
         onMouseLeave={e=>{if(!nNotas)e.currentTarget.style.background="transparent";}}>
         {collapsed
@@ -1435,9 +1449,25 @@ function Inicial({perfil,tam=30}){
 }
 
 /* ── Dashboard ── */
-export function Dashboard({rows,excludedTSS,sortBy,onToggleTSS,onToggleAll,onSort,unitLabel,historico,entradaSerie,activeUnit,
-                    diaEntrada,setDiaEntrada,entradaInfo,entradaMin,abrirPlanilhaEntradas,semSaidas}){
+/* O LUGAR DO GRÁFICO (02/01/2027). A carteira aparece antes de o
+   histórico chegar; sem guardar o lugar, a tabela das famílias nasceria
+   em cima e PULARIA para baixo quando o gráfico entrasse — e quem já
+   estava com o mouse numa linha clicaria em outra. O lugar tem a altura
+   que o gráfico teve da última vez NESTE navegador (`pt-grafico-alt`);
+   na primeira vez, uma altura de reserva. */
+const ALT_GRAFICO_RESERVA=470;
+function lerAltGrafico(){ try{ const n=Number(localStorage.getItem("pt-grafico-alt")); return n>=120&&n<=1200?n:ALT_GRAFICO_RESERVA; }catch{ return ALT_GRAFICO_RESERVA; } }
+
+export const Dashboard=React.memo(function Dashboard({rows,excludedTSS,sortBy,onToggleTSS,onToggleAll,onSort,unitLabel,historico,entradaSerie,activeUnit,
+                    diaEntrada,setDiaEntrada,entradaInfo,entradaMin,abrirPlanilhaEntradas,semSaidas,graficoEsperando}){
+  contarDesenho("painel");
   const totalEntradas=entradaInfo?.total??0;
+  const temGrafico=!!(historico&&historico.length>0);
+  const caixaGraf=useRef(null);
+  useEffect(()=>{ if(!temGrafico) return;
+    // mede depois de o gráfico assentar (a série de entradas chega junto)
+    const t=setTimeout(()=>{ const h=caixaGraf.current?.offsetHeight; if(h>=120){ try{ localStorage.setItem("pt-grafico-alt",String(Math.round(h))); }catch{} } },900);
+    return()=>clearTimeout(t); },[temGrafico]);
   /* `foraRows` são as MESMAS linhas que o cartão "Fora do prazo" conta:
      a lista que ele abre sai daqui, então o número do cartão e o tamanho
      da lista são iguais por construção. */
@@ -1473,8 +1503,12 @@ export function Dashboard({rows,excludedTSS,sortBy,onToggleTSS,onToggleAll,onSor
       </div>
       <Bar prazo={totalPrazo} fora={totalFora} total={total}/>
     </div>
-    {historico&&historico.length>0&&<HistoricoChart historico={historico} entradaSerie={entradaSerie} activeUnit={activeUnit}
-      abrirPlanilhaEntradas={abrirPlanilhaEntradas} semSaidas={semSaidas}/>}
+    {temGrafico
+      ?<div ref={caixaGraf} style={{display:"flow-root"}}><HistoricoChart historico={historico} entradaSerie={entradaSerie} activeUnit={activeUnit}
+        abrirPlanilhaEntradas={abrirPlanilhaEntradas} semSaidas={semSaidas}/></div>
+      :graficoEsperando&&<div data-grafico-esperando style={{height:lerAltGrafico(),boxSizing:"border-box",paddingBottom:16}}>
+          <div style={{height:"100%",boxSizing:"border-box",background:C.card,borderRadius:RAIO,border:`1px solid ${C.border}`,
+            padding:"14px 18px",fontSize:12,color:C.textDim}}>Evolução da Carteira — carregando…</div></div>}
     <div style={{fontSize:12,color:C.textDim,marginBottom:10,padding:"0 4px",display:"flex",gap:16,flexWrap:"wrap"}}>
       <span>Clique na família para filtrar TSS</span>
       <span>Clique nos números para ver as OS</span>
@@ -1544,7 +1578,7 @@ export function Dashboard({rows,excludedTSS,sortBy,onToggleTSS,onToggleAll,onSor
       </div>
     </div>
   </>;
-}
+});
 /* ══════════════════════════════════════════════════════════
    A LISTA DO CARTÃO "FORA DO PRAZO"                  (29/12/2026)
    (Bryan: "faça o card de fora do prazo da aba pendente ser clicável,

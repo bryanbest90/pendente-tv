@@ -19,26 +19,80 @@ import {
   familiaTssVisivel, VALID_ATCS, UNITS, norm, C, A, aplicarVisual, loadSess, saveSess, authRefresh,
   tokenFresco, fetchPerfil, REGUA_ISAP, carregarReguaIsap, dataBR, fmtDate, fetchEntradasDoPeriodo,
   fmtDiaShort, TAGS, corDaTag, TAGS_DA_OS, Etiqueta, NOTA_TAB, filtroNotaReg, notaCache,
-  usarNotasDe, fetchTodasNotas, diaISO, ICONE_ABA, Icone, veVistoria
+  usarNotasDe, fetchTodasNotas, diaISO, ICONE_ABA, Icone, veVistoria, lerTabela
 } from "./nucleo.jsx";
-import { AdminPainel } from "./telas/Admin.jsx";
-import { AnaliseView } from "./telas/Analise.jsx";
-import { CadastroView } from "./telas/Cadastro.jsx";
-import { CarteiraView } from "./telas/Carteira.jsx";
-import { ConviasView } from "./telas/Convias.jsx";
-import { EtiquetasView } from "./telas/Etiquetas.jsx";
-import { IdgView } from "./telas/Idg.jsx";
-import { ItinerarioView } from "./telas/Itinerario.jsx";
 import { LoginModal } from "./telas/Login.jsx";
-import { MapaView } from "./telas/Mapa.jsx";
 import { NotasModal, NotaModal } from "./telas/Notas.jsx";
 import { OSModal } from "./telas/OSModal.jsx";
 import { PlanilhaEntradasModal, Sidebar, Dashboard, useGasAlerts, ProjecaoModal, GasAlertModal, AlertaPrazo } from "./telas/Pendente.jsx";
-import { ProducaoView } from "./telas/Producao.jsx";
-import { ReincidenciasView } from "./telas/Reincidencias.jsx";
 import { useRobos, FaixaRobos } from "./telas/Robos.jsx";
 import { useVistorias, JanelaVazamento, useAcertoNotasVistoria, VistoriaTela } from "./telas/Vistoria.jsx";
-import { TvTela } from "./telas/Tv.jsx";
+
+/* ══════════════════════════════════════════════════════════
+   AS OUTRAS ABAS VÊM EM PEDAÇOS SEPARADOS                (02/01/2027)
+
+   O site era UM arquivo de 1,4 MB: quem abria a Pendente baixava e o
+   navegador lia também a Produção, o CONVIAS, o Itinerário, a Análise,
+   o Mapa, a TV… antes de mostrar qualquer coisa. Agora a primeira tela
+   leva só o que ela usa (login, Pendente, janelas de OS e de notas,
+   vistoria); cada uma das outras abas é um arquivo à parte.
+
+   PARA NINGUÉM ESPERAR NO CLIQUE: assim que a carteira está na tela e
+   a página fica parada, os pedaços das abas QUE A CONTA TEM são
+   buscados sozinhos (`buscar`, no efeito mais abaixo). Clicando depois
+   disso, a aba abre na hora, como sempre.
+
+   PEDAÇO QUE NÃO VEM. O nome de cada arquivo muda a cada publicação.
+   Página aberta ANTES de uma publicação que ainda não tinha buscado o
+   pedaço (os primeiros segundos, ou internet que caiu) não o acha mais
+   no servidor. A aba então DIZ isso e oferece recarregar — não fica em
+   branco. É o mesmo caso do desenho das ruas do Mapa, e o aviso de
+   versão nova (src/AvisoVersao.jsx) cobre o resto.
+
+   Não é o `React.lazy`: ele mostra o "carregando" por um instante
+   mesmo com o pedaço já em casa. Esta versão desenha direto quando o
+   pedaço já chegou. `mudo` = enquanto carrega não mostra nada (a TV,
+   que é uma tela por cima).
+   ══════════════════════════════════════════════════════════ */
+function aba(carregar,nome,{mudo=false}={}){
+  let Peca=null, indo=null;
+  const buscar=()=>indo||(indo=carregar().then(m=>{ if(!m[nome]) throw new Error("peça ausente: "+nome); Peca=m[nome]; })
+    .catch(e=>{ indo=null; throw e; }));
+  function Aba(props){
+    const [erro,setErro]=useState(null);
+    const [vez,setVez]=useState(0);
+    useEffect(()=>{ if(Peca) return; let vivo=true; setErro(null);
+      buscar().then(()=>{ if(vivo) setVez(v=>v+1); },e=>{ if(vivo) setErro(e||new Error("falha")); });
+      return()=>{ vivo=false; }; },[vez]);
+    if(Peca) return <Peca {...props}/>;
+    if(mudo) return null;
+    if(erro) return <div data-aba-falhou style={{border:`1px solid ${A(C.amber,"66")}`,background:C.amberBg,borderRadius:12,padding:"22px 20px",fontSize:13.5,lineHeight:1.55,color:C.text,maxWidth:640,margin:"24px auto"}}>
+      <b style={{color:C.amber}}>⚠ Não consegui carregar esta parte do site.</b>
+      <div style={{color:C.textMuted,marginTop:6}}>Se o site foi atualizado há pouco, é isso: esta página é da versão anterior. Recarregue a página e a aba abre. Se não for, confira a internet e tente de novo.</div>
+      <div style={{display:"flex",gap:8,marginTop:14,flexWrap:"wrap"}}>
+        <button onClick={()=>window.location.reload()} style={{fontSize:13,fontWeight:700,padding:"8px 16px",borderRadius:8,cursor:"pointer",border:`1px solid ${C.accent}`,background:C.accentBg,color:C.accent,fontFamily:"inherit"}}>Recarregar a página</button>
+        <button onClick={()=>setVez(v=>v+1)} style={{fontSize:13,padding:"8px 16px",borderRadius:8,cursor:"pointer",border:`1px solid ${C.border}`,background:"transparent",color:C.textMuted,fontFamily:"inherit"}}>Tentar de novo</button>
+      </div></div>;
+    return <div data-aba-carregando style={{padding:"48px 20px",textAlign:"center",fontSize:13,color:C.textDim}}>Carregando…</div>;
+  }
+  Aba.buscar=()=>buscar().catch(()=>{ /* quem avisa é a aba, quando for aberta */ });
+  return Aba;
+}
+const CarteiraView=aba(()=>import("./telas/Carteira.jsx"),"CarteiraView");
+const EtiquetasView=aba(()=>import("./telas/Etiquetas.jsx"),"EtiquetasView");
+const MapaView=aba(()=>import("./telas/Mapa.jsx"),"MapaView",{mudo:true});   // é uma janela do tamanho da tela
+const ProducaoView=aba(()=>import("./telas/Producao.jsx"),"ProducaoView");
+const ItinerarioView=aba(()=>import("./telas/Itinerario.jsx"),"ItinerarioView");
+const IdgView=aba(()=>import("./telas/Idg.jsx"),"IdgView");
+const AnaliseView=aba(()=>import("./telas/Analise.jsx"),"AnaliseView");
+const ConviasView=aba(()=>import("./telas/Convias.jsx"),"ConviasView");
+const ReincidenciasView=aba(()=>import("./telas/Reincidencias.jsx"),"ReincidenciasView");
+const CadastroView=aba(()=>import("./telas/Cadastro.jsx"),"CadastroView");
+const AdminPainel=aba(()=>import("./telas/Admin.jsx"),"AdminPainel",{mudo:true});
+const TvTela=aba(()=>import("./telas/Tv.jsx"),"TvTela",{mudo:true});
+// O pedaço de cada aba, pelo id dela (para buscar adiantado).
+const PECA_DA_ABA={carteira:CarteiraView,etiquetas:EtiquetasView,mapa:MapaView,producao:ProducaoView,itinerario:ItinerarioView,
+  idg:IdgView,analise:AnaliseView,convias:ConviasView,reincidencias:ReincidenciasView,cadastro:CadastroView};
 
 /* O VISUAL NOVO É O DE TODO MUNDO (Bryan, 10/12/2026: "pode aplicar
    para todos"). O de sempre continua inteiro no código e na folha de
@@ -60,7 +114,19 @@ function lerTema(){try{return localStorage.getItem("pt-tema")==="claro"?"claro":
 /* ── Storage ── */
 function saveLocal(obj){try{localStorage.setItem("sabesp-filters-v1",JSON.stringify(obj));}catch{}}
 function loadLocal(){try{const d=localStorage.getItem("sabesp-filters-v1");return d?JSON.parse(d):null;}catch{return null;}}
-function cacheRows(rows,updatedAt){try{localStorage.setItem("sabesp-cache-v2",JSON.stringify({rows,updatedAt}));}catch{}}
+/* GUARDAR A CARTEIRA NO NAVEGADOR É FEITO DEPOIS DE DESENHAR
+   (02/01/2027). São ~1,5 MB de texto montados e gravados de uma vez;
+   feito na hora, a tela esperava por isso antes de mostrar a carteira
+   que acabou de chegar. A gravação é a mesma, só sai da frente.
+   `cacheVez` é a trava do Sair: gravação que ficou para depois NÃO
+   pode reescrever a carteira no disco de quem acabou de sair. */
+let cacheVez=0;
+function cacheRows(rows,updatedAt){
+  const vez=++cacheVez;
+  const gravar=()=>{ if(vez!==cacheVez) return; try{localStorage.setItem("sabesp-cache-v2",JSON.stringify({rows,updatedAt}));}catch{} };
+  if(typeof requestIdleCallback==="function") requestIdleCallback(gravar,{timeout:3000}); else setTimeout(gravar,0);
+}
+function esquecerCache(){ cacheVez++; try{localStorage.removeItem("sabesp-cache-v2");}catch{} }
 /* O CACHE VOLTA SEM A MARCA DO PRAZO, e isso conserta um número velho
    com cara de novo. O `aplicarPrazoIsap` reescreve o "Tempo Residual"
    contra o relógio daquele instante e carimba a linha com `__regua`
@@ -111,20 +177,17 @@ function loadCache(){try{
 async function fetchRows(){
   let ultimo=null;
   for(let tentativa=1;tentativa<=4;tentativa++){
-    const metaRes = await fetch(SUPABASE_URL+"/rest/v1/pendente_meta?id=eq.1&select=updated_at,total_rows",{headers:HEADERS});
+    /* A testemunha e as linhas saem JUNTAS (02/01/2027): eram dois
+       pedidos em fila, e cada ida ao banco custa uns 190 ms. Se a
+       carteira for trocada entre um e outro, a conta abaixo não fecha
+       e a leitura é refeita — a mesma defesa de antes. */
+    const [metaRes,lidas]=await Promise.all([
+      fetch(SUPABASE_URL+"/rest/v1/pendente_meta?id=eq.1&select=updated_at,total_rows",{headers:HEADERS}),
+      lerTabela(SUPABASE_URL+"/rest/v1/pendente_os?select=dados&order=id.asc")]);
     const meta = await metaRes.json();
+    if(!lidas.ok) throw new Error("Erro "+lidas.status);
     const updatedAt = meta[0]?.updated_at || null;
-    const allRows = [];
-    let from = 0, pageSize = 1000;
-    while(true){
-      const res = await fetch(SUPABASE_URL+"/rest/v1/pendente_os?select=dados&order=id.asc",{headers:{...HEADERS,"Range":from+"-"+(from+pageSize-1)}});
-      if(!res.ok && res.status !== 206) throw new Error("Erro "+res.status);
-      const data = await res.json();
-      if(!data?.length) break;
-      data.forEach(r=>allRows.push(r.dados));
-      if(data.length < pageSize) break;
-      from += pageSize;
-    }
+    const allRows = lidas.linhas.map(r=>r.dados);
     // Sem total gravado (banco antigo, meta ilegível) não há o que
     // conferir: segue como sempre foi, em vez de travar a tela.
     const esperado=Number(meta[0]?.total_rows);
@@ -135,6 +198,19 @@ async function fetchRows(){
     if(tentativa<4) await new Promise(r=>setTimeout(r,2500));
   }
   return ultimo;
+}
+/* A CARGA COMEÇA JUNTO COM O PERFIL (02/01/2027). Ao reabrir o site
+   com a sessão guardada, o perfil era pedido primeiro e a carteira só
+   depois de ele voltar: uma ida ao banco (~190 ms) em fila, à toa — a
+   carteira não depende do perfil, só do token. Agora os dois saem
+   juntos: quem retoma a sessão chama `comecarCarga`, e a carga da
+   tela (mais abaixo) aproveita o que já está a caminho. Se o perfil
+   não vier (conta apagada), a sessão cai e isto é jogado fora. */
+let preCarga=null;
+function comecarCarga(tok){
+  return { tok, pRegua:carregarReguaIsap(),
+    pRows:fetchRows().then(data=>({data}),erro=>({erro})),
+    pNotas:fetchTodasNotas().then(n=>({n}),erro=>({erro})) };
 }
 const avisoIncompleta=d=>`Carteira incompleta no servidor: ${d.rows.length} de ${d.esperado} serviços — o robô pode estar gravando.`;
 
@@ -327,32 +403,13 @@ function contarEntradas(linhas,aceita){
    motivo: sem ele o Postgres não promete ordem entre as páginas, e a
    paginação passa a poder repetir e pular linha. */
 async function fetchEntradaSerie(){
-  const out=[];let from=0;const ps=1000;
-  for(;;){
-    const r=await fetch(SUPABASE_URL+"/rest/v1/v_entrada_serie?select=dia,unidade,familia,entradas,aproximadas&order=dia.asc,unidade.asc,familia.asc",
-      {headers:{...HEADERS,"Range":from+"-"+(from+ps-1)}});
-    if(!r.ok&&r.status!==206) return null;   // view não criada: o gráfico volta ao que era
-    const d=await r.json();
-    if(!d?.length) break;
-    out.push(...d);
-    if(d.length<ps) break;
-    from+=ps;
-  }
-  return out;
+  const r=await lerTabela(SUPABASE_URL+"/rest/v1/v_entrada_serie?select=dia,unidade,familia,entradas,aproximadas&order=dia.asc,unidade.asc,familia.asc");
+  return r.ok?r.linhas:null;   // view não criada: o gráfico volta ao que era
 }
 async function fetchHistorico(){
-  const allRows=[];let from=0;const ps=1000;
-  while(true){
-    const res=await fetch(SUPABASE_URL+"/rest/v1/pendente_historico?select=dia,unidade,familia,no_prazo,fora_prazo,total&order=dia.asc,unidade.asc,familia.asc",
-      {headers:{...HEADERS,"Range":from+"-"+(from+ps-1)}});
-    if(!res.ok&&res.status!==206) throw new Error("Erro historico "+res.status);
-    const data=await res.json();
-    if(!data?.length) break;
-    allRows.push(...data);
-    if(data.length<ps) break;
-    from+=ps;
-  }
-  return allRows;
+  const r=await lerTabela(SUPABASE_URL+"/rest/v1/pendente_historico?select=dia,unidade,familia,no_prazo,fora_prazo,total&order=dia.asc,unidade.asc,familia.asc");
+  if(!r.ok) throw new Error("Erro historico "+r.status);
+  return r.linhas;
 }
 /* ── Desde quando a OS está na carteira ──────────────────────
    O pendente do GEOCALL é uma foto do agora: não diz há quanto
@@ -401,6 +458,33 @@ function veItinerario(perfil){
   if(!perfil) return false;
   return perfil.pode_itinerario===undefined||perfil.pode_itinerario===null
     ? !!perfil.pode_producao : !!perfil.pode_itinerario;
+}
+
+/* As abas que esta conta enxerga. Uma lista só: a fileira do topo
+   (visual de sempre), o menu da lateral (visual novo) e a busca
+   adiantada dos pedaços leem daqui. */
+function abasDaConta(perfil,emRegional){
+  return emRegional?[{id:"pendente",label:"Pendente",icon:"📋"}]:[{id:"pendente",label:"Pendente",icon:"📋"},
+              ...(perfil?.pode_carteira?[{id:"carteira",label:"Carteira",icon:"📊"}]:[]),
+              ...(perfil?.pode_etiquetas?[{id:"etiquetas",label:"Etiquetas",icon:"🏷"}]:[]),
+              ...(perfil?.pode_mapa?[{id:"mapa",label:"Mapa",icon:"🗺"}]:[]),
+              ...(perfil?.pode_producao?[{id:"producao",label:"Produção",icon:"👷"}]:[]),
+              ...(veItinerario(perfil)?[{id:"itinerario",label:"Itinerário",icon:"🚚"}]:[]),
+              ...(perfil?.pode_idg?[{id:"idg",label:"IDG",icon:"🎯"}]:[]),
+              ...(perfil?.pode_analise?[{id:"analise",label:"Análise",icon:"📷"}]:[]),
+              ...(perfil?.pode_convias?[{id:"convias",label:"CONVIAS",icon:"🚧"}]:[]),
+              ...(perfil?.pode_reincidencias?[{id:"reincidencias",label:"Reincidências",icon:"🔁"}]:[]),
+              ...(perfil?.pode_cadastro?[{id:"cadastro",label:"Cadastro",icon:"🚰"}]:[]),
+              ...(veVistoria(perfil)?[{id:"vistoria",label:"Vistoria",icon:"💧"}]:[])];
+}
+
+/* "SÓ VISTORIADOR" = tem a caixinha Vistoria e nenhuma outra de
+   trabalho (o Mapa toda conta tem). Fora do componente porque a carga
+   da abertura também pergunta: o login que só tem a Vistoria não baixa
+   o histórico do gráfico, que ele nunca vê. */
+function soTemVistoria(p){
+  if(!p||!p.pode_vistoria) return false;
+  return !Object.keys(p).some(k=>p[k]===true&&(k==="admin"||k==="analise_admin"||(k.startsWith("pode_")&&k!=="pode_vistoria"&&k!=="pode_mapa")));
 }
 
 // "-392d,21h,9m" — o mesmo formato que o GEOCALL manda, para a tela,
@@ -704,6 +788,7 @@ export default function App(){
   const [sideCollapsed,setSideCollapsed]=useState(false);
   const [historico,setHistorico]=useState(null);
   const [entradaSerie,setEntradaSerie]=useState(null);   // v_entrada_serie; null = view não existe
+  const [grafEsperando,setGrafEsperando]=useState(false); // o histórico do gráfico ainda está a caminho
   const [showGasModal,setShowGasModal]=useState(false);
   const [showProjecao,setShowProjecao]=useState(false);
   const [notas,setNotas]=useState([]);
@@ -792,8 +877,9 @@ export default function App(){
   useEffect(()=>{if(!sess?.access_token)return;let vivo=true;
     (async()=>{
       if(!await tokenValido()||!vivo) return;
-      try{const m=await fetchEntradaMaisAntiga();if(vivo)setEntradaMin(m);}catch{}
-      try{const a=await fetchUltimaAuditoria();if(vivo)setAuditoria(a);}catch{}
+      // os dois juntos: um não depende do outro
+      fetchEntradaMaisAntiga().then(m=>{if(vivo)setEntradaMin(m);}).catch(()=>{});
+      fetchUltimaAuditoria().then(a=>{if(vivo)setAuditoria(a);}).catch(()=>{});
     })();
     return()=>{vivo=false;};
   },[sess?.access_token,tokenValido]);
@@ -905,6 +991,7 @@ export default function App(){
       s.access_token=novo.access_token;s.refresh_token=novo.refresh_token;s.expires_at=novo.expires_at;
     }
     usarSessao(tok);   // antes do fetchPerfil, não depois
+    preCarga=comecarCarga(tok);   // a carteira sai junto com o perfil
     const perfil=await fetchPerfil(tok);
     /* PELA LISTA, como na tela de login. Esta cópia ficou para trás
        quando eu consertei a de lá, e é o mesmo defeito: ela não
@@ -920,7 +1007,7 @@ export default function App(){
          (Bryan, 04/12/2026: "caso ela não tenha, ela pode fazer o
           cadastro, apenas login e senha, mas enxergará apenas a aba
           pendente") */
-    if(!perfil){saveSess(null);setRestaurando(false);return;}
+    if(!perfil){preCarga=null;saveSess(null);setRestaurando(false);return;}
     const atual={...s,perfil};
     saveSess(atual);setSess(atual);setRestaurando(false);
   })();},[]);
@@ -941,7 +1028,7 @@ export default function App(){
   const sair=useCallback(()=>{
     usarSessao(null);saveSess(null);setSess(null);setRawRows(null);
     usarNotasDe(null);setRegional(null);setRegDados({});
-    try{localStorage.removeItem("sabesp-cache-v2");}catch{}
+    esquecerCache();
     setActiveTab("pendente");flash("Sessão encerrada");
   },[]);
 
@@ -967,10 +1054,31 @@ export default function App(){
     const local=loadLocal();
     if(local){if(local.excluded?.length>0)setExcludedTSS(new Set(local.excluded));if(local.sortBy)setSortBy(local.sortBy);if(local.activeUnit)setActiveUnit(local.activeUnit);}
     let loaded=false;
-    // a régua primeiro: sem ela, aplicarPrazoIsap devolve as linhas
-    // intactas e a tela mostraria o prazo do GEOCALL por um instante,
-    // piscando de verde para vermelho quando a régua chegasse
-    await carregarReguaIsap();
+    /* TUDO SAI JUNTO, E A TELA SÓ ESPERA O QUE ELA MOSTRA PRIMEIRO
+       (02/01/2027). Até aqui era uma FILA: a régua, depois a carteira,
+       depois o histórico do gráfico página por página, depois a série
+       de entradas, depois as notas — e só no fim a tela saía do
+       "Carregando". Medido com o banco a 200 ms por pedido (é o que
+       leva do computador do Bryan): a carteira já estava na mão em
+       1,1 s e a tela só aparecia em 3,7 s.
+
+       Agora os cinco pedidos saem ao mesmo tempo. A tela espera a
+       régua, a carteira e as notas (é o que a capa e a lateral
+       mostram); o gráfico chega logo depois, no lugar que já ficou
+       guardado para ele (`grafEsperando`), e a tabela não pula.
+
+       A RÉGUA CONTINUA SENDO ESPERADA ANTES DE APLICAR O PRAZO: sem
+       ela, `aplicarPrazoIsap` devolve as linhas intactas e a tela
+       mostraria o prazo do GEOCALL por um instante, piscando de verde
+       para vermelho quando a régua chegasse. */
+    const {pRegua,pRows,pNotas}=preCarga&&preCarga.tok===sess.access_token?preCarga:comecarCarga(sess.access_token);
+    preCarga=null;
+    // O login que só tem a Vistoria não vê o gráfico: não baixa o histórico.
+    const pGraf=soTemVistoria(sess?.perfil)?null:Promise.all([
+      fetchHistorico().catch(e=>{console.warn("Historico indisponivel:",e.message);return null;}),
+      fetchEntradaSerie().catch(()=>null)]);
+    setGrafEsperando(!!pGraf);
+    await pRegua;
     /* Carteira INCOMPLETA no servidor (ver fetchRows) não entra no
        lugar da última completa, nem vai para o cache: prefere-se o
        cache, que está velho mas inteiro. Só não havendo cache nenhum
@@ -978,21 +1086,27 @@ export default function App(){
        para ler de novo no próximo minuto, sem esperar o robô mexer no
        `pendente_meta`. (08/12/2026) */
     let parcial=null;
-    try{const data=await fetchRows();
-      if(data.incompleta){parcial=data;vigia.current.forcar=true;}
+    {const {data,erro}=await pRows;
+      if(erro) flash("Erro Supabase: "+erro.message);
+      else if(data.incompleta){parcial=data;vigia.current.forcar=true;}
       else if(data.rows?.length>0){setRawRows(aplicarPrazoIsap(data.rows));setUpdatedAt(data.updatedAt);cacheRows(data.rows,data.updatedAt);loaded=true;}
-    }catch(e){flash("Erro Supabase: "+e.message);}
+    }
     if(!loaded){const cached=loadCache();
       if(cached?.rows?.length>0){setRawRows(aplicarPrazoIsap(cached.rows));setUpdatedAt(cached.updatedAt);
         flash(parcial?avisoIncompleta(parcial)+" Mostrando a última completa.":"Usando dados em cache");}
       else if(parcial?.rows?.length>0){setRawRows(aplicarPrazoIsap(parcial.rows));setUpdatedAt(parcial.updatedAt);
         flash(avisoIncompleta(parcial)+" Os números desta tela estão parciais.");}}
-    try{const hist=await fetchHistorico();if(hist?.length>0)setHistorico(hist);}catch(e){console.warn("Historico indisponivel:",e.message);}
-    try{const es=await fetchEntradaSerie();if(es?.length>0)setEntradaSerie(es);}catch{}
     // Nota indisponivel nao derruba a tela, mas tambem nao pode
     // passar por "nenhuma nota": o menu some e ninguem desconfia.
-    try{setNotas(await fetchTodasNotas());}catch(e){console.warn("Notas indisponiveis:",e.message);}
+    {const {n,erro}=await pNotas;
+      if(erro) console.warn("Notas indisponiveis:",erro.message); else setNotas(n);}
     setLoading(false);
+    if(pGraf){
+      const [hist,es]=await pGraf;
+      if(hist?.length>0)setHistorico(hist);
+      if(es?.length>0)setEntradaSerie(es);
+      setGrafEsperando(false);
+    }
   })();},[sess?.access_token,tokenValido]);
 
   const handleFile=useCallback(async(file)=>{
@@ -1443,10 +1557,7 @@ export default function App(){
      carteira. */
   useAcertoNotasVistoria({vist,rows:rawRows,sess,ligado:!emRegional,
     aoGravar:async()=>{try{setNotas(await fetchTodasNotas());}catch(e){console.warn("Notas:",e.message);}}});
-  const soVistoria=useMemo(()=>{
-    const p=sess?.perfil; if(!p||!p.pode_vistoria) return false;
-    return !Object.keys(p).some(k=>p[k]===true&&(k==="admin"||k==="analise_admin"||(k.startsWith("pode_")&&k!=="pode_vistoria"&&k!=="pode_mapa")));
-  },[sess?.perfil]);
+  const soVistoria=useMemo(()=>soTemVistoria(sess?.perfil),[sess?.perfil]);
   /* O MODO TV (29/12/2026): um painel por cima do site, para a tela da
      parede. Entra pelo botão ou abrindo o site com ?tv=1, e FICA: a
      escolha é guardada neste navegador (`pt-tv`), para a TV voltar
@@ -1460,6 +1571,17 @@ export default function App(){
     try{ if(new URLSearchParams(window.location.search).has("tv")){ localStorage.setItem("pt-tv","1"); window.history.replaceState(null,"",window.location.pathname); } }catch{}
   },[sess]);
   useEffect(()=>{ if(soVistoria&&activeTab!=="vistoria") setActiveTab("vistoria"); },[soVistoria,activeTab]);
+  /* BUSCA ADIANTADA DOS PEDAÇOS DAS ABAS (ver `aba`, no topo): com a
+     carteira na tela e a página parada. Só as abas que a conta tem; o
+     login que só tem a Vistoria não busca nada. */
+  useEffect(()=>{
+    if(loading||!sess?.perfil||soVistoria) return;
+    const buscar=()=>{ for(const a of abasDaConta(sess.perfil,false)) PECA_DA_ABA[a.id]?.buscar();
+      if(sess.perfil.admin) AdminPainel.buscar();
+      TvTela.buscar(); };
+    if(typeof requestIdleCallback==="function"){ const h=requestIdleCallback(buscar,{timeout:2500}); return()=>cancelIdleCallback(h); }
+    const t=setTimeout(buscar,900); return()=>clearTimeout(t);
+  },[loading,sess?.perfil,soVistoria]);
   /* Tocar na notificação do celular abre as vistorias: com o site fechado
      ele abre em /?vistoria=1; com o site já aberto, o carteiro (public/sw.js)
      manda o recado para a página. */
@@ -1496,7 +1618,11 @@ export default function App(){
      Supabase..." para sempre e nunca alcancava o login. Derrubou o
      site inteiro em 05/12/2026, um dia depois de a sessao encurtar.
      Agora so se pergunta pelos dados depois de haver quem os peca. */
-  if(loading)return<div style={{minHeight:"100vh",background:C.bg,display:"flex",alignItems:"center",justifyContent:"center",color:C.textDim,fontFamily:"'Inter',sans-serif",flexDirection:"column",gap:12}}>
+  /* O LOGIN QUE SÓ TEM A VISTORIA NÃO ESPERA A CARTEIRA (02/01/2027).
+     A tela dele lê outra tabela (as vistorias); a carteira só serve
+     para escrever a observação no fim, minutos depois. No celular, em
+     4G, esperar a carteira inteira era a maior parte da abertura. */
+  if(loading&&!(soVistoria&&activeTab==="vistoria"))return<div style={{minHeight:"100vh",background:C.bg,display:"flex",alignItems:"center",justifyContent:"center",color:C.textDim,fontFamily:"'Inter',sans-serif",flexDirection:"column",gap:12}}>
     <div style={{width:32,height:32,border:`3px solid ${C.border}`,borderTop:`3px solid ${C.accent}`,borderRadius:"50%",animation:"spin 0.8s linear infinite"}}/>
     <span>Carregando dados do Supabase…</span><style>{`@keyframes spin{to{transform:rotate(360deg)}}`}</style>
   </div>;
@@ -1506,18 +1632,7 @@ export default function App(){
      (visual de sempre) e o menu da lateral (visual novo) leem daqui. */
   /* Na regional, por enquanto só a Pendente (16/12/2026: "por enquanto
      só com a aba pendente"). Voltar ao polo é clicar numa unidade. */
-  const abasVisiveis=emRegional?[{id:"pendente",label:"Pendente",icon:"📋"}]:[{id:"pendente",label:"Pendente",icon:"📋"},
-              ...(sess?.perfil?.pode_carteira?[{id:"carteira",label:"Carteira",icon:"📊"}]:[]),
-              ...(sess?.perfil?.pode_etiquetas?[{id:"etiquetas",label:"Etiquetas",icon:"🏷"}]:[]),
-              ...(sess?.perfil?.pode_mapa?[{id:"mapa",label:"Mapa",icon:"🗺"}]:[]),
-              ...(sess?.perfil?.pode_producao?[{id:"producao",label:"Produção",icon:"👷"}]:[]),
-              ...(veItinerario(sess?.perfil)?[{id:"itinerario",label:"Itinerário",icon:"🚚"}]:[]),
-              ...(sess?.perfil?.pode_idg?[{id:"idg",label:"IDG",icon:"🎯"}]:[]),
-              ...(sess?.perfil?.pode_analise?[{id:"analise",label:"Análise",icon:"📷"}]:[]),
-              ...(sess?.perfil?.pode_convias?[{id:"convias",label:"CONVIAS",icon:"🚧"}]:[]),
-              ...(sess?.perfil?.pode_reincidencias?[{id:"reincidencias",label:"Reincidências",icon:"🔁"}]:[]),
-              ...(sess?.perfil?.pode_cadastro?[{id:"cadastro",label:"Cadastro",icon:"🚰"}]:[]),
-              ...(veVistoria(sess?.perfil)?[{id:"vistoria",label:"Vistoria",icon:"💧"}]:[])];
+  const abasVisiveis=abasDaConta(sess?.perfil,emRegional);
 
   return <SessaoCtx.Provider value={sess}><div style={{minHeight:"100vh",background:C.bg,color:C.text,fontFamily:FONTE_UI,display:"flex"}}>
     {/* A LATERAL APARECE SEMPRE, e não só quando há dados. Ela
@@ -1691,7 +1806,7 @@ export default function App(){
             </div>
             <div style={{display:"flex",gap:8}}>
               {!emRegional&&gas.alerts.length>0&&<button onClick={()=>setShowGasModal(true)}
-                style={{fontSize:12,color:C.amber,cursor:"pointer",fontWeight:700,padding:"4px 14px",borderRadius:6,border:"1px solid rgba(245,158,11,0.4)",background:C.amberBg,display:"flex",alignItems:"center",gap:6,animation:"gasPulse 2s infinite"}}>
+                style={{fontSize:12,color:C.amber,cursor:"pointer",fontWeight:700,padding:"4px 14px",borderRadius:6,border:"1px solid rgba(245,158,11,0.4)",background:C.amberBg,display:"flex",alignItems:"center",gap:6}} className="pulso-ambar">
                 🔥 Gás ({gas.alerts.length})
               </button>}
               {/* Importar o pendente à mão. O robô faz isso sozinho; este
@@ -1731,7 +1846,7 @@ export default function App(){
             ?<Dashboard rows={filteredRows} excludedTSS={excludedTSS} sortBy={sortBy} onToggleTSS={toggleTSS} onToggleAll={toggleAllTSS} onSort={doSort} unitLabel={labelVista}
                historico={dadosReg.historico||null} entradaSerie={null} activeUnit="geral"
                diaEntrada={diaEntrada} setDiaEntrada={setDiaEntrada} entradaInfo={entradaInfoReg} entradaMin={null} semSaidas/>
-            :<Dashboard rows={filteredRows} excludedTSS={excludedTSS} sortBy={sortBy} onToggleTSS={toggleTSS} onToggleAll={toggleAllTSS} onSort={doSort} unitLabel={currentUnit.label} historico={historico} entradaSerie={entradaSerie} activeUnit={activeUnit}
+            :<Dashboard rows={filteredRows} excludedTSS={excludedTSS} sortBy={sortBy} onToggleTSS={toggleTSS} onToggleAll={toggleAllTSS} onSort={doSort} unitLabel={currentUnit.label} historico={historico} entradaSerie={entradaSerie} activeUnit={activeUnit} graficoEsperando={grafEsperando}
             diaEntrada={diaEntrada} setDiaEntrada={setDiaEntrada} entradaInfo={entradaInfo} entradaMin={entradaMin}
             abrirPlanilhaEntradas={abrirPlanilhaEntradas}/>}
         </div>}
@@ -1770,6 +1885,6 @@ export default function App(){
       {activeTab==="vistoria"&&<VistoriaTela vist={vist} roboParado={robosParados(robos.robos).find(r=>r.robo==="vistoria")||null} sess={sess} rows={rawRows} particular={soVistoria} aoFechar={soVistoria?null:()=>setActiveTab("pendente")} aoSair={sair}
         aoGravarNota={async()=>{try{setNotas(await fetchTodasNotas());}catch(e){console.warn("Notas:",e.message);}}}/>}
     </div>
-    <style>{`@keyframes fadeIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}@keyframes modalIn{from{opacity:0;transform:scale(0.95)}to{opacity:1;transform:scale(1)}}@keyframes gasPulse{0%,100%{box-shadow:0 0 0 0 rgba(245,158,11,0.3)}50%{box-shadow:0 0 12px 4px rgba(245,158,11,0.15)}}@keyframes analiseFila{0%{margin-left:-30%}100%{margin-left:100%}}@keyframes vazEntra{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:translateY(0)}}@keyframes prazoPisca{0%,100%{box-shadow:0 8px 24px rgba(0,0,0,0.45)}50%{box-shadow:0 0 16px 4px var(--c-red)}}@keyframes vazPisca{0%,100%{box-shadow:0 8px 24px rgba(0,0,0,0.45)}50%{box-shadow:0 0 16px 4px var(--c-accent)}}::-webkit-scrollbar{width:6px;height:6px}::-webkit-scrollbar-track{background:transparent}::-webkit-scrollbar-thumb{background:${C.border};border-radius:3px}`}</style>
+    <style>{`@keyframes fadeIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}@keyframes modalIn{from{opacity:0;transform:scale(0.95)}to{opacity:1;transform:scale(1)}}.pulso-ambar{position:relative}.pulso-ambar::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;box-shadow:0 0 12px 4px rgba(245,158,11,0.15);opacity:0;animation:pulsoOp 2s ease infinite;will-change:opacity}@keyframes pulsoOp{0%,100%{opacity:0}50%{opacity:1}}@keyframes analiseFila{0%{transform:translateX(-100%)}100%{transform:translateX(334%)}}@keyframes vazEntra{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:translateY(0)}}@keyframes prazoPisca{0%,100%{box-shadow:0 8px 24px rgba(0,0,0,0.45)}50%{box-shadow:0 0 16px 4px var(--c-red)}}@keyframes vazPisca{0%,100%{box-shadow:0 8px 24px rgba(0,0,0,0.45)}50%{box-shadow:0 0 16px 4px var(--c-accent)}}::-webkit-scrollbar{width:6px;height:6px}::-webkit-scrollbar-track{background:transparent}::-webkit-scrollbar-thumb{background:${C.border};border-radius:3px}`}</style>
   </div></SessaoCtx.Provider>;
 }

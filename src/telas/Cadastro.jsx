@@ -4,7 +4,7 @@
    ════════════════════════════════════════════════════════════ */
 import { useState, useEffect } from "react";
 import { SUPABASE_URL, authHeaders } from "../supabase.js";
-import { fetch, FONTE_UI, C, tokenFresco } from "../nucleo.jsx";
+import { fetch, lerTabela, FONTE_UI, C, tokenFresco } from "../nucleo.jsx";
 
 
 /* ══════════════════════════════════════════════════════════
@@ -87,16 +87,18 @@ let ruasCadastroCache=null;   // {lista, quando}
 async function fetchRuasCadastro(sess){
   if(ruasCadastroCache&&Date.now()-ruasCadastroCache.quando<6*3600000) return ruasCadastroCache.lista;
   const cab=authHeaders(await tokenFresco(sess));
+  /* As páginas saem JUNTAS (02/01/2027: eram cinco em fila, 1,6 s no
+     banco de verdade). A segunda chance de quando o banco demora é a do
+     `fetch` do núcleo, que o `lerTabela` usa. O erro sobe com o status e
+     o corpo, porque é por eles que se sabe que a tabela pronta não existe. */
   const paginar=async caminho=>{
-    const out=[];const ps=1000;
-    for(let from=0;;from+=ps){
-      const r=await lerCadastro(SUPABASE_URL+caminho,{...cab,"Range":from+"-"+(from+ps-1)});
-      const d=await r.json();
-      if(!d?.length) break;
-      out.push(...d);
-      if(d.length<ps) break;
+    const r=await lerTabela(SUPABASE_URL+caminho,{...cab});
+    if(!r.ok){
+      const txt=String(r.texto||"");
+      if(EH_DEMORA(txt)) throw new Error("O banco demorou demais para responder agora. Tente de novo em um instante — não há nada quebrado.");
+      const e=new Error("Cadastro: "+r.status+" "+txt.slice(0,140)); e.status=r.status; e.corpo=txt; throw e;
     }
-    return out;
+    return r.linhas;
   };
   let lista;
   try{

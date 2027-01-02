@@ -159,7 +159,8 @@ export const MapaDoDia=forwardRef(function MapaDoDia({rep,ruas,quadro,gordo=1,me
       ctx.globalAlpha=.95; ctx.fillStyle=p.cor; ctx.beginPath(); ctx.arc(x,y,(p.r||2.8)*esc,0,7); ctx.fill(); }
     ctx.globalAlpha=1;
     if(destaque){ ctx.strokeStyle="#fff"; ctx.lineWidth=1.7*esc; ctx.beginPath(); ctx.arc(ox+destaque.x*k,oy+destaque.y*k,((destaque.r||2.8)+2.6)*esc,0,7); ctx.stroke(); }
-    cv.dataset.modo="pontos"; cv.dataset.pontos=String((lista||[]).length);
+    // só escreve quando muda: atributo reescrito a cada desenho faz a página recalcular estilo à toa
+    const np=String((lista||[]).length); if(cv.dataset.modo!=="pontos") cv.dataset.modo="pontos"; if(cv.dataset.pontos!==np) cv.dataset.pontos=np;
   },[medir,porNomes,gordo]);
 
   // ── a câmera: quem mexe é o mouse, direto no canvas ──

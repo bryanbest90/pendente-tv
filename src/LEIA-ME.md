@@ -14,6 +14,10 @@ nucleo.jsx   o que mais de uma tela usa
 
 A seta só desce: **o núcleo não usa nenhuma tela, e nenhuma tela usa o App**. É isso que impede os arquivos de dependerem em círculo. Algumas telas usam outra tela pronta (a Pendente usa a janela de OS, que usa a de notas; a Produção usa o gráfico da Pendente; o Admin usa o quadro dos robôs) — sempre para baixo, nunca de volta.
 
+## O que o navegador baixa primeiro, e o que vem depois
+
+Desde 02/01/2027 o site não é mais um arquivo só. A primeira tela leva o `App.jsx`, o `nucleo.jsx` e as telas `Login`, `Pendente`, `OSModal`, `Notas`, `Robos` e `Vistoria`. **As outras abas são pedaços separados**, ligados no `App.jsx` pela função `aba()` e buscados sozinhos quando a página fica parada. Aba nova entra por ali (e na lista `PECA_DA_ABA`), não por `import` no topo do `App.jsx`.
+
 ## Para achar uma peça pelo nome
 
 ```
@@ -57,6 +61,7 @@ grep -rn "function NomeDaPeca\|const NomeDaPeca" src/
 | arquivo | linhas | o que é |
 |---|---|---|
 | `supabase.js` | 39 | O endereço e a chave do banco, e o cabeçalho que leva o token de quem entrou. |
+| `paginas.js` | 100 | Ler uma tabela inteira com as páginas ao mesmo tempo (o `lerTabela` do núcleo; só para tabela ou view leve) e mandar vários lotes de uma pergunta juntos (`emLotes`). |
 | `conta.js` | 152 | Criar conta, confirmar o e-mail, entrar (as chamadas e as frases de erro). |
 | `robos.js` | 62 | Ler a situação dos robôs e escrever a frase do aviso. |
 | `vistoria.js` | 304 | As regras da vistoria (estados, prazo, nota, fotos, notificação). |

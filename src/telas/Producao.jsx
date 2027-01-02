@@ -5,7 +5,7 @@
 import { useState, useRef, useMemo, useEffect } from "react";
 import { SUPABASE_URL, HEADERS, authHeaders } from "../supabase.js";
 import {
-  lerIdgDoMes,
+  lerIdgDoMes, lerTabela,
   fetch, FONTE_NUM, familiaTssVisivel, VALID_ATCS, UNITS, norm, C, fmtDiaShort, fmtDiaFull,
   SummaryCard, dateInputStyle, fmtISO, diasAtras
 } from "../nucleo.jsx";
@@ -171,20 +171,14 @@ function pisoDaSerie(foto,historico){
   return /^\d{4}-\d{2}-\d{2}$/.test(m)?m:"";
 }
 
+/* AS PÁGINAS SAEM JUNTAS (02/01/2027). Eram sete, uma depois da outra:
+   2,5 a 3,8 s no banco de verdade, antes de a série do gráfico sequer
+   ser pedida. Qualquer página que falhe é a foto inteira falhando (null),
+   como antes. */
 async function fetchCarteiraFoto(token){
-  const cab=token?authHeaders(token):HEADERS;
-  const out=[];let from=0;const ps=1000;
-  for(;;){
-    const r=await fetch(SUPABASE_URL+"/rest/v1/v_carteira_foto?select=dia,unidade,familia,no_prazo,fora_prazo,total&order=dia.asc,unidade.asc,familia.asc",
-      {headers:{...cab,"Range":from+"-"+(from+ps-1)}});
-    if(!r.ok&&r.status!==206) return null;
-    const d=await r.json();
-    if(!d?.length) break;
-    out.push(...d);
-    if(d.length<ps) break;
-    from+=ps;
-  }
-  return out;
+  const r=await lerTabela(SUPABASE_URL+"/rest/v1/v_carteira_foto?select=dia,unidade,familia,no_prazo,fora_prazo,total&order=dia.asc,unidade.asc,familia.asc",
+    token?authHeaders(token):{...HEADERS});
+  return r.ok?r.linhas:null;
 }
 // Detalhe da produção. Usa a view quando existe (soma no banco, não no
 // navegador); se ela não existe ainda, lê a tabela e soma aqui.

@@ -11,6 +11,7 @@
    ════════════════════════════════════════════════════════════ */
 import React from "react";
 import { SUPABASE_URL, SUPABASE_KEY, HEADERS, authHeaders, usarSessao } from "./supabase.js";
+import { lerPaginas, emLotes } from "./paginas.js";
 
 
 /* O `xlsx` PESA ~870 KB e é usado em quatro cliques: três importações
@@ -62,6 +63,22 @@ export const fetch=async(url,opt)=>{
   await new Promise(ok=>setTimeout(ok,2000));
   return fetchDoNavegador(url,opt);
 };
+
+/* LER UMA TABELA INTEIRA, COM AS PÁGINAS AO MESMO TEMPO (02/01/2027;
+   a conta e o porquê estão no src/paginas.js). Devolve
+   `{ok:true,linhas}` ou `{ok:false,status,texto}` — nunca meia tabela.
+   Cada página passa pelo `fetch` de cima, então também ganha a segunda
+   chance quando o banco demora. SÓ PARA TABELA OU VIEW LEVE: a
+   primeira página pede o total ao banco, e numa view pesada isso
+   dobra a conta. */
+export const lerTabela=(url,cab)=>lerPaginas(fetch,url,cab||{...HEADERS});
+
+/* CONTAR QUANTAS VEZES UMA PEÇA FOI DESENHADA — só existe para o teste
+   (scripts/teste_visual/teste_leveza.js), que liga o contador antes de
+   a página abrir. Sem ele ligado, isto não faz nada. É o único jeito
+   de provar de fora que o gráfico NÃO foi redesenhado: a tela fica
+   igual nos dois casos. */
+export const contarDesenho=nome=>{ const c=globalThis.__ptDesenhos; if(c) c[nome]=(c[nome]||0)+1; };
 
 // A sessao do login precisa chegar la no fundo, no modal de OS, e
 // so para saber se aparece o lapis de cadastrar coordenada. Passar
@@ -778,8 +795,10 @@ export async function carregarRuas(chaves){
   // Lotes de 80 para a URL nao passar de ~4 KB: nome de rua com
   // acento e espaco incha ao ser codificado, e servidor nenhum
   // garante URL longa.
-  for(let i=0;i<faltam.length;i+=80){
-    const lote=faltam.slice(i,i+80);
+  /* OS LOTES SAEM JUNTOS (02/01/2027): eram um depois do outro, e na aba
+     Itinerário quatro lotes levavam 2,5 s no banco de verdade. Lote que
+     falha fica fora do cache (tenta de novo depois) e não segura os outros. */
+  await emLotes(faltam,80,async lote=>{
     // Nome de rua tem parenteses e ponto ("VIELA QUATRO(HERMOGENES
     // F .L .FILHO)"), que o PostgREST le como sintaxe se vierem
     // soltos. Por isso cada valor vai entre aspas.
@@ -810,7 +829,7 @@ export async function carregarRuas(chaves){
       console.warn("coord_rua:",e.message||e);
       return;
     }
-  }
+  });
 }
 export function ruaKey(s){
   let r=String(s??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toUpperCase()
@@ -1213,23 +1232,14 @@ export function padronizarNota(txt){
 // devolveria so as 1000 primeiras e as mais antigas sumiriam sem
 // aviso, que e o erro que ja nos mordeu no historico.
 export async function fetchTodasNotas(){
-  const todas=[];let de=0;const ps=1000;
-  while(true){
-    let res=await fetch(SUPABASE_URL+"/rest/v1/"+NOTA_TAB+"?select="+SEL_NOTA+filtroNotaReg()+"&order=atualizado_em.desc,numero_os.asc,tss.asc",
-      {headers:{...HEADERS,"Range":de+"-"+(de+ps-1)}});
-    if(!res.ok&&res.status!==206&&SEL_NOTA!==SEL_NOTA_ANTIGO){
-      SEL_NOTA=SEL_NOTA_ANTIGO;
-      res=await fetch(SUPABASE_URL+"/rest/v1/"+NOTA_TAB+"?select="+SEL_NOTA+filtroNotaReg()+"&order=atualizado_em.desc,numero_os.asc,tss.asc",
-        {headers:{...HEADERS,"Range":de+"-"+(de+ps-1)}});
-    }
-    if(!res.ok&&res.status!==206) throw new Error("Erro notas "+res.status);
-    const d=await res.json();
-    if(!d?.length) break;
-    for(const x of d) todas.push(x);
-    if(d.length<ps) break;
-    de+=ps;
+  const url=()=>SUPABASE_URL+"/rest/v1/"+NOTA_TAB+"?select="+SEL_NOTA+filtroNotaReg()+"&order=atualizado_em.desc,numero_os.asc,tss.asc";
+  let r=await lerTabela(url());
+  if(!r.ok&&SEL_NOTA!==SEL_NOTA_ANTIGO){
+    SEL_NOTA=SEL_NOTA_ANTIGO;
+    r=await lerTabela(url());
   }
-  return todas;
+  if(!r.ok) throw new Error("Erro notas "+r.status);
+  return r.linhas;
 }
 export const diaISO=d=>new Date(d.getTime()-d.getTimezoneOffset()*6e4).toISOString().slice(0,10);
 
@@ -1504,16 +1514,10 @@ export async function lerIdgDoMes(tok,dia){
    seguiam. A ordenação termina na chave da tabela, para as páginas não
    repetirem nem pularem linha. Falha continua voltando [], como era. */
 export async function lerAteOFim(url,cab=HEADERS){
-  const out=[];const ps=1000;
-  for(let from=0;;from+=ps){
-    const r=await fetch(url,{headers:{...cab,"Range":from+"-"+(from+ps-1)}});
-    if(!r.ok&&r.status!==206) return [];
-    const d=await r.json();
-    if(!d?.length) break;
-    out.push(...d);
-    if(d.length<ps) break;
-  }
-  return out;
+  // As páginas saem juntas (lerTabela, 02/01/2027). São leituras por
+  // lista de OS, que o banco resolve pelo índice: contar o total é barato.
+  const r=await lerTabela(url,{...cab});
+  return r.ok?r.linhas:[];
 }
 async function fetchDesfechos(de,ate){
   const out=[];let from=0;const ps=1000;

@@ -129,11 +129,21 @@ export function TvTela({rows,rawRows,updatedAt,unidadeLabel,atc=null,sess,robos,
   const [dica,setDica]=useState(null);               // o que está embaixo do mouse: {x,y,w,h,itens}
   const [perto,setPerto]=useState(false);            // o mapa está aproximado?
   const vivos=useRef({}); vivos.current={frentes,modo,vezId:vez.id};
-  useEffect(()=>{ let id, ultima="", seg=lerSeg(), atual=null, frac=0;
+  /* O MAPA NÃO É REDESENHADO SESSENTA VEZES POR SEGUNDO À TOA (02/01/2027).
+     Era: a cada quadro, o mapa inteiro e os ~900 pontos, para sempre — numa
+     TV de parede, que é a máquina mais fraca da casa. O que se mexe sozinho
+     é só o anel de quem vence hoje. Agora: com o mouse em cima do mapa (ou a
+     câmera mexendo) desenha a cada quadro, como antes; parado, 20 vezes por
+     segundo se há anel pulsando, 4 se não há; e na hora quando troca a frente,
+     a lista de pontos ou o ponto em destaque. */
+  useEffect(()=>{ let id, ultima="", seg=lerSeg(), atual=null, frac=0, feito={lista:null,dest:null,t:0,pulso:false};
     const passo=()=>{ const {frentes,modo}=vivos.current, agora=Date.now();
       const v=frenteNoMapa({agoraMs:agora,frentes,seg,modo,atual,mouseMs:mouse.current.mapa});
       const f=frentes.find(x=>x.id===v.id)||frentes[0]; atual=f.id; if(v.frac!=null) frac=v.frac;
-      mapa.current?.desenharPontos(f.pontos,(agora/1000)%1e6,destaque.current);
+      const dest=destaque.current, pulso=f.pontos===feito.lista?feito.pulso:f.pontos.some(p=>p.pulsa);
+      const cada=agora-mouse.current.mapa<1500?0:pulso?50:250;
+      if(mapa.current&&(f.pontos!==feito.lista||dest!==feito.dest||agora-feito.t>=cada)){
+        mapa.current.desenharPontos(f.pontos,(agora/1000)%1e6,dest); feito={lista:f.pontos,dest,t:agora,pulso}; }
       const chave=f.id+"|"+(v.parado||"")+"|"+Math.floor(frac*100); if(chave!==ultima){ ultima=chave; setVez({id:f.id,frac,parado:v.parado}); }
       id=requestAnimationFrame(passo); };
     id=requestAnimationFrame(passo); return()=>cancelAnimationFrame(id); },[]);
@@ -221,14 +231,15 @@ export function TvTela({rows,rawRows,updatedAt,unidadeLabel,atc=null,sess,robos,
             <div style={par}><small style={{fontSize:20,color:P.mu,display:"block"}}>No prazo</small><b data-tv-prazo style={{fontSize:74,lineHeight:1.05,color:P.vd,...NUM}}>{rows?resumo.noPrazo:"—"}</b></div>
             <div style={par}><small style={{fontSize:20,color:P.mu,display:"block"}}>Fora do prazo</small><b data-tv-fora style={{fontSize:74,lineHeight:1.05,color:P.vm,...NUM}}>{rows?resumo.fora:"—"}</b></div>
           </div>
+          <div className={semEq>0?"tv-pisca":undefined} style={{marginTop:18,borderRadius:16,position:"relative"}}>
           <div data-tv-alerta data-estado={!nVence?"nada":semEq===null?"nao-sei":semEq>0?"sem-equipe":"com-equipe"}
-            style={{marginTop:18,borderRadius:16,padding:"14px 18px",fontSize:23,lineHeight:1.3,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis",
-              border:`2px solid ${!nVence?P.bd:semEq>0?P.vm:P.am}`,background:!nVence?P.card2:semEq>0?"#2a1216":"#2a2110",
-              animation:semEq>0?"tvPisca 2.4s infinite":undefined}}>
+            style={{borderRadius:16,padding:"14px 18px",fontSize:23,lineHeight:1.3,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis",
+              border:`2px solid ${!nVence?P.bd:semEq>0?P.vm:P.am}`,background:!nVence?P.card2:semEq>0?"#2a1216":"#2a2110"}}>
             {!nVence?<span style={{color:P.mu}}>Nada vence hoje.</span>
               :<>⏰ <b style={{color:semEq>0?P.vm:P.am,fontSize:38,...NUM}}>{nVence}</b> vence{nVence===1?"":"m"} hoje
                 {semEq===null?<div style={{fontSize:19,color:P.mu,whiteSpace:"normal"}}>{emRua.falha?"não consegui ler quem saiu com equipe":al.estado==="cedo"?"quem saiu com equipe chega às 08:30":al.estado==="lendo"?"lendo quem saiu com equipe…":"o Resumo do Dia não chegou: não sei quem está com equipe"}</div>
                   :semEq>0?<> · <b style={{color:P.vm,fontSize:38,...NUM}}>{semEq}</b> sem equipe</>:<span style={{color:P.mu}}> · todos com equipe</span>}</>}
+          </div>
           </div>
           {/* A lista acompanha a FRENTE que está no mapa (Bryan, 29/12/2026, 13:00: "o painel ao lado deve mostrar
               também os fora do prazo de acordo com a frente"). Em "Todas" é a carteira inteira, por família; numa
@@ -351,6 +362,8 @@ export function TvTela({rows,rawRows,updatedAt,unidadeLabel,atc=null,sess,robos,
       <button data-tv-cheia onClick={telaCheia} style={{font:"inherit",fontWeight:700,color:P.tx,background:P.card,border:`1px solid ${P.bd}`,borderRadius:8,padding:"6px 12px",cursor:"pointer"}}>⛶ Tela cheia</button>
       <button data-tv-sair onClick={aoSair} style={{font:"inherit",fontWeight:700,color:P.tx,background:P.card,border:`1px solid ${P.bd}`,borderRadius:8,padding:"6px 12px",cursor:"pointer"}}>✕ Sair do modo TV</button>
     </div>
-    <style>{`@keyframes tvPisca{50%{box-shadow:0 0 34px #ff7a7a66}}`}</style>
+    {/* O pisca é pela OPACIDADE de uma camada com a sombra fixa (02/01/2027):
+        sombra animada faz a TV repintar a tela sessenta vezes por segundo. */}
+    <style>{`.tv-pisca::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;box-shadow:0 0 34px #ff7a7a66;opacity:0;animation:tvPiscaOp 2.4s ease infinite;will-change:opacity}@keyframes tvPiscaOp{50%{opacity:1}}`}</style>
   </div>;
 }

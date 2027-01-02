@@ -202,10 +202,16 @@ export function useAcertoNotasVistoria({vist,rows,sess,ligado,aoGravar}){
     for(const {a} of pend) feitos.current.add(chaveVist(a));
     (async()=>{
       let gravou=0;
+      /* AS OBSERVAÇÕES DE TODAS, NUM PEDIDO SÓ (02/01/2027). Era um pedido por
+         vistoria, um depois do outro, em TODA abertura do site: medido no banco
+         de verdade, 28 vistorias concluídas eram 28 pedidos e 5,6 s. Quem for
+         de fato gravar relê a própria OS logo antes (`gravarNotaDaVistoria`). */
+      const todas=[...new Set(pend.map(({a})=>String(a.numero_os).trim()))];
+      for(const os of todas) notaCache.delete(os);
+      await carregarNotas(todas);
       for(const {a,linha} of pend){
         try{
           const os=String(a.numero_os).trim();
-          notaCache.delete(os); await carregarNotas([os]);
           if(!notaCache.has(os)){ feitos.current.delete(chaveVist(a)); continue; }   // a leitura falhou: tenta na próxima
           const nota=acharNota(os,String(linha["TSS"]).trim()), propria=nota&&!nota.soHerdada?nota:null;
           if(temLinhaDeVistoria(propria?.nota)) continue;
